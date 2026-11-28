@@ -256,3 +256,7 @@
 @media(prefers-reduced-motion:reduce){.bp-nav-enter>.bp-app-page{animation:none}}
 
 .bp-history-more{display:block;margin:0 auto 12px;padding:8px 12px;min-height:44px;border:1px solid #526577;border-radius:12px;background:#f5f6f8;color:#24374b;font-size:12px}
+
+.bp-thread[data-virtual-history]{overflow-anchor:none}
+.bp-history-spacer{display:block;flex:none;pointer-events:none}
+.bp-history-full{min-height:44px;font-size:12px!important;white-space:nowrap;background:transparent;color:inherit;border:0;padding:4px 6px}
