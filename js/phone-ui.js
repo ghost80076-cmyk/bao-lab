@@ -287,8 +287,9 @@
   function updateClock() {
     if (!root || document.hidden) return;
     const now = new Date();
-    const time = config.storyTime || now.toLocaleTimeString(config.locale, {hour:'2-digit',minute:'2-digit',hour12:false});
-    const date = config.storyDate || new Intl.DateTimeFormat(config.locale, {month:'long',day:'numeric',weekday:'long'}).format(now);
+    const storyClock=window.BAOPhonePlayerCore?.clockDisplay(config,GameState.current);
+    const time = storyClock?.time || config.storyTime || now.toLocaleTimeString(config.locale, {hour:'2-digit',minute:'2-digit',hour12:false});
+    const date = storyClock?.date || config.storyDate || new Intl.DateTimeFormat(config.locale, {month:'long',day:'numeric',weekday:'long'}).format(now);
     root.querySelectorAll('[data-phone-clock]').forEach(node => { if (node.textContent !== time) node.textContent = time; });
     root.querySelectorAll('[data-phone-date]').forEach(node => { if (node.textContent !== date) node.textContent = date; });
   }

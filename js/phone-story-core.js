@@ -297,6 +297,7 @@
     '【作品手機動態（僅此卡啟用）】',
     '手機 UI 是既有故事的呈現方式，不是新世界。不得為了更新手機而增加事件密度、讓 NPC 全知，或代玩家編造未說過的話。',
     '只有本輪故事確實產生此手機主人可合理看見的新訊息、通話、貼文或日程時，才在故事正文結束後附加一次下列資料區塊；沒有變動時絕對不要輸出。',
+    'NPC 可在一般故事回合依自己的作息、既有日程、所在地、關係與知情範圍主動聯絡、參與群聊或公開發文，不必等玩家開啟手機。忙碌、睡眠、無訊號或不願回覆均可合理成立；不可把沉默當成必須補發訊息的理由。時間推進與日程到期只是機會，不代表事件已發生，不替玩家行動，不複製 NPC 私人日程至手機。只有確實已送達此手機、或已公開且可見的活動才寫入區塊。沿用故事時間，不使用裝置時間推算 NPC 行為；沒有時間依據就省略時間欄位。',
     OPEN,
     '{"chat":[{"from":"them","time":"23:41","text":"..."}],"tweets":[{"id":"school-event-1","authorId":"npc-a","authorName":"某同學","authorHandle":"@someone","text":"...","date":"今天","eventId":"已知事件ID","sourceKind":"hearsay"},{"id":"school-reply-1","replyTo":"school-event-1","authorId":"npc-b","authorName":"另一位同學","text":"我看到的不是這樣","date":"今天"}],"calls":[{"group":"今天","items":[{"name":"...","type":"未接","time":"23:40","count":"1"}]}],"events":[{"time":"明天","title":"..."}],"instagram":{"messages":[{"from":"them","text":"...","delay":0}]}}',
     CLOSE,
