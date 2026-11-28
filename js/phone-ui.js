@@ -425,7 +425,7 @@
           start=previous.count===phoneRows.length?Math.min(start,previous.start):previous.bottom?start:0;
         }
         const view=readingThread;
-        const virtualEligible=windowed&&historyPlan.entries.length===0&&phoneRows.length>=100&&!phoneRows.some(item=>item.kind==='voice');
+        const virtualEligible=windowed&&phoneRows.length>=100;
         let virtual=virtualEligible&&!previous?.fullHistory;
         if(virtual&&previous?.bottom)start=Math.max(0,phoneRows.length-HISTORY_PAGE_SIZE);
         if(virtualEligible&&previous?.fullHistory)start=0;
@@ -459,12 +459,21 @@
           ?previous.heights.slice():Array(phoneRows.length).fill(96);
         const rows=()=>[...thread.querySelectorAll(':scope > [data-phone-message-index]')];
         const sum=(from,to)=>{let total=0;for(let i=from;i<to;i++)total+=heights[i];return total;};
+        const rowHeight=row=>row.getBoundingClientRect().height+parseFloat(getComputedStyle(row).marginBottom||0);
         function measure(){
-          for(const row of rows()){
-            const i=Number(row.dataset.phoneMessageIndex);
-            const h=row.getBoundingClientRect().height+parseFloat(getComputedStyle(row).marginBottom||0);
-            if(Number.isFinite(h)&&h>0)heights[i]=h;
+          let changed=false;
+          const mounted=rows();
+          const extra=new Map();
+          for(const photo of thread.querySelectorAll(':scope > [data-phone-photo-index]')){
+            const i=Number(photo.dataset.phonePhotoIndex);
+            extra.set(i,(extra.get(i)||0)+rowHeight(photo));
           }
+          for(const row of mounted){
+            const i=Number(row.dataset.phoneMessageIndex);
+            const h=rowHeight(row)+(extra.get(i)||0);
+            if(Number.isFinite(h)&&h>0&&Math.abs(heights[i]-h)>.5){heights[i]=h;changed=true;}
+          }
+          return changed;
         }
         function spacers(){
           topSpacer.style.height=sum(0,start)+'px';
@@ -482,26 +491,35 @@
           let before=bottomSpacer;
           for(let i=nextEnd-1;i>=next;i--){
             const row=existing.get(i)||makeMessageRow(phoneRows[i],i);
-            if(row.nextSibling!==before)thread.insertBefore(row,before);
+            // Retained rows are already in chronological order. Do not move
+            // them (or their focused controls) just because a photo intervenes.
+            if(!row.isConnected)thread.insertBefore(row,before);
             before=row;
+            while(before.previousElementSibling?.dataset.phonePhotoIndex===String(i))before=before.previousElementSibling;
           }
           start=next;end=nextEnd;view.start=start;
+          dmPhotos?.refreshHistory?.();
           measure();spacers();
         }
         function restoreAnchor(anchor){
           const node=thread.querySelector('[data-phone-message-index="'+anchor.i+'"]');
-          if(node)thread.scrollTop+=node.getBoundingClientRect().top-thread.getBoundingClientRect().top+anchor.offset;
+          if(node){
+            let first=node;
+            while(first.previousElementSibling?.dataset.phonePhotoIndex===String(anchor.i))first=first.previousElementSibling;
+            const delta=first.getBoundingClientRect().top-thread.getBoundingClientRect().top+anchor.offset;
+            if(Math.abs(delta)>1)thread.scrollTop+=delta;
+          }
         }
         function scrollWindow(){
           raf=0;
           if(!virtual||readingThread!==view||!thread.isConnected)return;
-          measure();
-          const anchor=anchorPosition();
           const atBottom=thread.scrollHeight-thread.clientHeight-thread.scrollTop<=24;
+          const anchor=anchorPosition();
+          const changed=measure();if(changed)spacers();
           const lastStart=Math.max(0,phoneRows.length-HISTORY_PAGE_SIZE);
-          if(!atBottom&&anchor.i>=start+8&&anchor.i<end-12)return;
+          if(!atBottom&&anchor.i>=start+8&&anchor.i<end-12){if(changed)restoreAnchor(anchor);return;}
           const next=atBottom?lastStart:Math.min(lastStart,Math.max(0,anchor.i-16));
-          if(next===start)return;
+          if(next===start){if(changed){if(atBottom)thread.scrollTop=thread.scrollHeight;else restoreAnchor(anchor);}return;}
           reconcile(next,Math.min(phoneRows.length,next+HISTORY_PAGE_SIZE));
           if(atBottom)thread.scrollTop=thread.scrollHeight;else restoreAnchor(anchor);
         }
@@ -520,8 +538,8 @@
         }
         // Never detach a row while its interactive control is being used.
         // The complete accessible history is also available without scrolling.
-        const onFocus=e=>{if(e.target.closest?.('[data-phone-message-index]'))expandHistory();};
-        const onPointer=e=>{if(e.target.closest?.('[data-phone-message-index] button,[data-phone-message-index] summary,[data-phone-message-index] a'))expandHistory();};
+        const onFocus=e=>{if(e.target.closest?.('[data-phone-message-index],[data-phone-photo-index]'))expandHistory();};
+        const onPointer=e=>{if(e.target.closest?.('[data-phone-message-index] button,[data-phone-message-index] summary,[data-phone-message-index] a,[data-phone-photo-index] button,[data-phone-photo-index] a'))expandHistory();};
         if(virtual){
           view.heights=heights;
           thread.dataset.virtualHistory='1';
@@ -531,7 +549,11 @@
           thread.addEventListener('focusin',onFocus);
           thread.addEventListener('pointerdown',onPointer);
           view.layout=()=>{if(virtual){measure();spacers();}};
-          view.cleanup=()=>{if(raf)cancelAnimationFrame(raf);raf=0;thread.removeEventListener('scroll',schedule);thread.removeEventListener('focusin',onFocus);thread.removeEventListener('pointerdown',onPointer);};
+          const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>schedule()):null;
+          observer?.observe(thread);
+          thread.addEventListener('load',schedule,true);
+          thread.addEventListener('error',schedule,true);
+          view.cleanup=()=>{if(raf)cancelAnimationFrame(raf);raf=0;observer?.disconnect();thread.removeEventListener('load',schedule,true);thread.removeEventListener('error',schedule,true);thread.removeEventListener('scroll',schedule);thread.removeEventListener('focusin',onFocus);thread.removeEventListener('pointerdown',onPointer);};
         }else{
           if(start>0){updateEarlier();thread.append(earlier);}
           insertRows(start,phoneRows.length);
@@ -596,7 +618,7 @@
               };
               rows().forEach(row=>{const index=Number(row.dataset.phoneMessageIndex);decorateRow(row,phoneRows[index],index);});
             }
-            dmPhotos=window.BAOPhoneDMPhotos?.mount({form,thread,target,active,refresh:render,historyPlan});
+            dmPhotos=window.BAOPhoneDMPhotos?.mount({form,thread,target,active,refresh:render,historyPlan,onHistoryChange:()=>view.layout?.()});
             const state=ownerState,card=ownerCharacter,photoDraft=dmPhotos;
             const recipientValid=()=>{
               if(GameState.current!==state||App.activeCharacter!==card)return false;

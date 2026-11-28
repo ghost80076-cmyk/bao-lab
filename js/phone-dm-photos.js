@@ -63,7 +63,7 @@
       return {entries,canPage};
     }catch(_){return null;}
   }
-  function mount({form,thread,target,active,refresh,historyPlan}) {
+  function mount({form,thread,target,active,refresh,historyPlan,onHistoryChange}) {
     const scope = assets.scope();
     const controls = node('div');
     controls.className='bp-dm-photo-controls';
@@ -106,32 +106,49 @@
     let receipts=[];
     const delivery = target.x?Promise.resolve([]):assets.list(scope.storyId).then(all=>assets.visible(all,scope).filter(r=>r.dmKey===target.key));
     let saved=null;
-    const mounted=new Set();
+    const mounted=new Map(),collected=new Set();
+    function release(entry,record){
+      record.cleanup?.();record.node.remove();mounted.delete(entry);
+    }
+    function place(row,bubble,anchor){
+      if(!anchor){if(!bubble.isConnected)thread.append(bubble);return;}
+      if(row.image){if(bubble.nextSibling!==anchor)anchor.before(bubble);}
+      else if(bubble.previousSibling!==anchor)anchor.after(bubble);
+    }
     function paintVisible(){
       if(target.x||!saved||!current()||!historyPlan)return;
       const anchors=new Map([...thread.querySelectorAll(':scope > [data-phone-message-index]')].map(node=>[Number(node.dataset.phoneMessageIndex),node]));
+      for(const [entry,record] of mounted){
+        if(entry.index!==undefined&&!anchors.has(entry.index))release(entry,record);
+      }
       for(const entry of historyPlan.entries){
-        if(mounted.has(entry))continue;
         const {row,index}=entry;
         const anchor=anchors.get(index);
-        if(index!==undefined&&!anchor)continue; // history not yet loaded
+        if(index!==undefined&&!anchor)continue;
+        const prior=mounted.get(entry);
+        if(prior)continue; // retained anchors never move during window reconciliation
         const bubble=node('div');bubble.className='bp-chat-row'+(row.image?' bp-mine':'');
+        if(index!==undefined)bubble.dataset.phonePhotoIndex=String(index);
+        let cleanup=null;
         if(row.image){
           const img=node('img');img.alt='你傳給'+target.name+'的照片';img.loading='lazy';
-          img.src=BAOStoryImagesCore.validate(row.image).data;bubble.append(img);
+          const validImage=BAOStoryImagesCore.validate(row.image);
+          img.src=validImage.data;img.width=validImage.width;img.height=validImage.height;bubble.append(img);
+          cleanup=()=>img.removeAttribute('src');
         }else{
           const senderId=target.group?row.senderId:target.senderId;
           const senderName=target.group?(target.memberNames?.[senderId] || senderId):target.name;
           const record=saved.find(r=>r.messageId===row.message.id && r.dmOffer===row.signature);
           if(record){
-            const thumb=generation.thumbnail(record);cleanups.push(thumb.cleanup);
+            const thumb=generation.thumbnail(record);cleanup=thumb.cleanup;
             bubble.append(node('small',senderName+' 已傳送照片'),thumb.img,node('span',record.title));
-            if(!record.inPhone){
+            if(!record.inPhone&&!collected.has(record.id)){
               const collect=node('button','收藏至 Phone 相簿');collect.type='button';
               collect.onclick=async()=>{
+                if(!current())return;
                 collect.disabled=true;
                 try{
-                  await assets.collect(record.id);collect.remove();
+                  await assets.collect(record.id);collected.add(record.id);collect.remove();
                 }catch(error){status.textContent=error.message;collect.disabled=false;}
               };
               bubble.append(collect);
@@ -152,10 +169,8 @@
           }
         }
         bubble.classList.add('bp-dm-photo');
-        if(!anchor)thread.append(bubble);
-        else if(row.image)anchor.before(bubble);
-        else anchor.after(bubble);
-        mounted.add(entry);
+        place(row,bubble,anchor);
+        mounted.set(entry,{node:bubble,cleanup});
       }
     }
     const refreshHistory=()=>{try{paintVisible();}catch(_){if(current())status.textContent='無法讀取私訊照片。';}};
@@ -174,6 +189,7 @@
       const anchor=[...thread.querySelectorAll(':scope > [data-phone-message-index]')].find(n=>n.getBoundingClientRect().bottom>bounds.top);
       const top=anchor?.getBoundingClientRect().top;
       paintVisible();
+      onHistoryChange?.();
       if(bottom)thread.scrollTop=thread.scrollHeight;
       else if(anchor&&Number.isFinite(top))thread.scrollTop+=anchor.getBoundingClientRect().top-top;
     }
@@ -181,7 +197,7 @@
     return {ready, current, refreshHistory, group:target.group===true,x:target.x===true,replyTo:target.replyTo||'',prefix:target.prefix,get image(){return draft;}, get busy(){return busy;},
       get confirmedRoute(){return !confirmRoute.hidden && confirmed.checked?routeKey:'';},
       get receipt(){return receipts.length?'（這段'+(target.group?'群聊':'私訊')+'之前已收到照片：'+receipts.slice(-3).join('、')+'）':'';},
-      error:text=>{status.textContent=text;},cleanup(){dead=true;cleanups.forEach(fn=>fn());}};
+      error:text=>{status.textContent=text;},cleanup(){dead=true;for(const [entry,record] of mounted)release(entry,record);cleanups.forEach(fn=>fn());}};
   }
   function mountXPosts({cards,rows,active,refresh}) {
     const scope=assets.scope(),cleanups=[];let dead=false;

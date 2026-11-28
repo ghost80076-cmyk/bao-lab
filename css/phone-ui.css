@@ -260,3 +260,6 @@
 .bp-thread[data-virtual-history]{overflow-anchor:none}
 .bp-history-spacer{display:block;flex:none;pointer-events:none}
 .bp-history-full{min-height:44px;font-size:12px!important;white-space:nowrap;background:transparent;color:inherit;border:0;padding:4px 6px}
+
+/* Reserve media space during virtual scrolling, before a lazy thumbnail decodes. */
+.bp-thread[data-virtual-history] .bp-dm-photo img{aspect-ratio:1;object-fit:contain;height:auto;background:var(--yoru-surface,#171321)}
