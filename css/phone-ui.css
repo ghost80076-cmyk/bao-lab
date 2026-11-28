@@ -248,3 +248,9 @@
 .bp-voice-message-button{min-height:44px;align-self:flex-start;margin:2px 0}
 .bp-voice-messages:empty{display:none}
 .bp-voice-messages .yoru-story-voice-message{border-color:#e5cb00;background:#fff7c3;color:#25220b}
+
+/* Lightweight navigation feedback; never animate the input or outer overlay. */
+.bp-app-header{touch-action:pan-y}
+@keyframes bp-nav-enter{from{opacity:.65;transform:translateX(5px)}to{opacity:1;transform:translateX(0)}}
+.bp-nav-enter>.bp-app-page{animation:bp-nav-enter 140ms ease-out}
+@media(prefers-reduced-motion:reduce){.bp-nav-enter>.bp-app-page{animation:none}}
