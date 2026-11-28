@@ -62,6 +62,7 @@
  function pauseForInput(){if(sharedSession())stopSequence();else disableAutomatic();}
  function disableAutomatic(){
    clearTimeout(automatic?.custom?.expiry);clearInterval(automatic?.custom?.watch);
+   automatic?.custom?.replay?.clear();
    automatic=null;
    stopSequence();
    tell('');
@@ -105,9 +106,9 @@
    const cast=castFor(session),version=Core.storyVoiceSource(message);
    const current=()=>same(session)&&inStory()&&(!manual||!App.__requestPending)&&!document.getElementById('bao-phone-stage')&&(!session.shared||(automatic===session&&sharedConfigCurrent(session)))&&
      (manual?Chat.messages.some(m=>m.id===message.id&&Core.storyVoiceSource(m)===version):automatic===session&&Core.storyVoiceSource(Chat.messages.at(-1))===version);
-   playLines(session,replyDialogue(session,message,cast),current);
+   playLines(session,replyDialogue(session,message,cast),current,undefined,['story',message.id,version]);
  }
- function playLines(session,lines,current,report){
+ function playLines(session,lines,current,report,replayIdentity=null){
    const say=t=>{tell(t);report?.(t);};
    stopSequence();
    if(!current())return;
@@ -123,23 +124,35 @@
      if(sequence!==seq||automatic!==session)return;
      const visible=current();disableAutomatic();tell(msg);if(visible)report?.(msg);
    }
-   async function remoteLine(text,voice){
+   async function remoteLine(text,voice,speakerId){
      const custom=session.custom;
      if(!current()){stopSequence();return;}
-     try{if(!custom.budget.reserve(text)){remoteFailure('已達本次自訂配音上限，需重新授權。');return;}}catch(_){remoteFailure('台詞長度超過配音限制，已停止。');return;}
+     const key=custom.replay&&replayIdentity?JSON.stringify([replayIdentity,speakerId,text,custom.cfg.endpoint,custom.cfg.model,custom.cfg.speed,voice]):null;
+     const cached=key?custom.replay.get(key):null;
+     if(!cached){
+       try{if(!custom.budget.reserve(text)){remoteFailure('已達本次自訂配音上限，需重新授權。');return;}}catch(_){remoteFailure('台詞長度超過配音限制，已停止。');return;}
+     }
      const remaining=custom.budget.remaining(),controller=new AbortController();seq.controller=controller;
-     say('自訂配音生成中；剩餘 '+remaining.requests+' 次、'+remaining.characters+' 字元。');
-     seq.timeout=setTimeout(()=>remoteFailure('自訂配音連線逾時，已停止；不自動重試。'),60000);
+     if(!cached){say('自訂配音生成中；剩餘 '+remaining.requests+' 次、'+remaining.characters+' 字元。');seq.timeout=setTimeout(()=>remoteFailure('自訂配音連線逾時，已停止；不自動重試。'),60000);}
      try{
-       const blob=await Core.synthesize({...custom.cfg,voice},text,{signal:controller.signal});
+       const blob=cached||await Core.synthesize({...custom.cfg,voice},text,{signal:controller.signal});
        if(sequence!==seq||!current())return;
        clearTimeout(seq.timeout);seq.controller=null;
        seq.url=URL.createObjectURL(blob);const audio=new Audio(seq.url);seq.audio=audio;
-       audio.onended=()=>{if(sequence===seq&&seq.audio===audio)next();};
+       audio.onended=()=>{
+         if(sequence!==seq||seq.audio!==audio)return;
+         if(key&&current()&&automatic===session&&blob.size<=16*1024*1024){
+           const cache=custom.replay;
+           cache.delete(key);cache.set(key,blob);
+           let bytes=[...cache.values()].reduce((sum,value)=>sum+value.size,0);
+           while(cache.size>8||bytes>16*1024*1024){const oldest=cache.keys().next().value;bytes-=cache.get(oldest).size;cache.delete(oldest);}
+         }
+         next();
+       };
        audio.onerror=()=>remoteFailure('自訂語音無法解碼，已停止。');
        seq.timeout=setTimeout(()=>remoteFailure('自訂配音播放逾時，已停止。'),180000);
        await audio.play();
-       if(sequence===seq&&seq.audio===audio&&current())say('正在播放自訂角色語音；剩餘 '+remaining.requests+' 次、'+remaining.characters+' 字元。');
+       if(sequence===seq&&seq.audio===audio&&current())say((cached?'正在重播本機暫存語音（未新增請求）；':'正在播放自訂角色語音；')+'剩餘 '+remaining.requests+' 次、'+remaining.characters+' 字元。');
      }catch(_){remoteFailure('自訂配音失敗或瀏覽器阻擋播放，已停止；請手動確認服務及播放權限。');}
    }
    function next(){
@@ -152,7 +165,7 @@
        if(session.custom){
          const voice=session.custom.voices.get(speakerId);
          if(!voice){skipped++;continue;}
-         void remoteLine(text,voice);return;
+         void remoteLine(text,voice,speakerId);return;
        }
        const p=Core.profile(profiles[Core.profileKey(cardId,speakerId)]);
        const voice=Core.selectVoice(available,p);
@@ -904,8 +917,9 @@
      basic.append(device);
      if(storedTTS){
        const sharedConsent=field('我同意本章節故事及手機私訊／群聊的已選角色文字送至上述 TTS 接口，可能收費','input');sharedConsent.input.type='checkbox';
+       const replayConsent=field('本章節暫存已播放的自訂語音，重播不重新生成（最多 8 段／16 MiB，授權失效即清除）','input');replayConsent.input.type='checkbox';
        for(const node of [ttsKey.input,grant.input])node.addEventListener('input',()=>{sharedConsent.input.checked=false;});
-       const details=el('details');details.append(el('summary','使用已保存的自訂聲線（BYOK）'),el('p',storedTTS.endpoint+' · '+storedTTS.model+' · '+storedTTS.voices.length+' 個角色聲線。只傳送明確播放的角色文字；開啟故事自動配音後才會自動朗讀新故事回覆。不自動朗讀手機歷史訊息。'),ttsKey.wrap,grant.wrap,sharedConsent.wrap);
+       const details=el('details');details.append(el('summary','使用已保存的自訂聲線（BYOK）'),el('p',storedTTS.endpoint+' · '+storedTTS.model+' · '+storedTTS.voices.length+' 個角色聲線。只傳送明確播放的角色文字；開啟故事自動配音後才會自動朗讀新故事回覆。不自動朗讀手機歷史訊息。'),ttsKey.wrap,grant.wrap,sharedConsent.wrap,replayConsent.wrap);
        const enable=btn('啟用共用自訂聲線',()=>{
          if(!valid()||!inStory()||App.__requestPending||!sharedConsent.input.checked){setStatus('請先確認自訂服務傳送範圍及可能費用。');return;}
          const live=readCustom()[customId];
@@ -916,11 +930,11 @@
            if(!cfg||!selected.size)throw Error('沒有可用的角色聲線。');
            const preset=grant.input.value,limits=Core.autoTTSLimits(preset);
            disableAutomatic();cancelSpeech();clearLocal();
-           const custom={cfg,voices:selected,budget:Core.autoTTSBudget(preset),expiry:null,watch:null};
+           const custom={cfg,voices:selected,budget:Core.autoTTSBudget(preset),expiry:null,watch:null,replay:replayConsent.input.checked?new Map():null};
            const session={...current,custom,shared:true,autoStory:false,savedIdentity:JSON.stringify(live)};automatic=session;
            custom.expiry=setTimeout(()=>{if(automatic===session){disableAutomatic();tell('共用自訂聲線授權已到期。');}},limits.durationMs);
            custom.watch=setInterval(()=>{if(automatic===session&&(!same(session)||!inStory()||!sharedConfigCurrent(session)))disableAutomatic();},250);
-           ttsKey.input.value='';sharedConsent.input.checked=false;sourceStatus.textContent='目前播放來源：自訂';
+           ttsKey.input.value='';sharedConsent.input.checked=false;replayConsent.input.checked=false;sourceStatus.textContent='目前播放來源：自訂';
            tell('已啟用共用自訂聲線；尚未送出請求。');setStatus('已啟用共用自訂聲線；尚未送出請求。');
          }catch(e){setStatus(e.message||'無法啟用自訂聲線。');}
        });
@@ -1201,7 +1215,7 @@
      const rows=target.threadId?patch?.threads?.[0]?.messages:patch?.chat;
      const spoken=(rows||[]).map(m=>m.text).join('\n');
      if(!spoken||spoken.length>1200){report('角色未提供可播放的通話台詞，故事回合已保留。');sync();return;}
-     reply={senderId:target.senderId,senderName:target.name,text:spoken,messageId:message.id,version:replyVersion(message)};answer.textContent=spoken;
+     reply={senderId:target.senderId,senderName:target.name,text:spoken,messageId:message.id,version:replyVersion(message),replayIdentity:['call',message.id,replyVersion(message)]};answer.textContent=spoken;
      report('角色已回覆。');sync();
      if(shouldPlay&&autoPlay.input.checked&&playbackSource()===source&&sharedSession()===grant)playPhoneMessage({...reply,target,active:replyCurrent,status:report});
    });
@@ -1222,7 +1236,7 @@
    watch=setInterval(()=>{if(!valid()){finish();return;}if(speechTurn&&!speechValid(speechTurn)){cancelMic();report('通話範圍已變更，未送出。');}if(reply&&!replyCurrent()&&!busy&&!speechTurn){reply=null;answer.textContent='';stopSequence();report('回覆已變更，請重新確認。');}sync();},250);sync();
    try{modal.showModal();}catch(_){finish();}
  }
- function playPhoneMessage({senderId,senderName,text,target,active:valid,status}){
+ function playPhoneMessage({senderId,senderName,text,target,active:valid,status,replayIdentity}){
    if(!inStory()||App.__requestPending||!valid?.())return;
    const current=scope(),cast=castFor(current),session=sharedSession()||current;
    const report=t=>{if(valid())status?.(t);};
@@ -1239,7 +1253,8 @@
    const profile=Core.profile(read()[Core.profileKey(cast.cardId,actor.id)]);
    if(session.shared&&!session.custom.voices.has(actor.id)){report('此角色未設定自訂聲線；請調整設定或切換裝置聲線。');return;}
    if(!session.shared&&Core.selectVoice(window.speechSynthesis?.getVoices?.()||[],profile)?.localService!==true){report('此角色沒有可用的本地聲線，請在角色語音設定中調整。');return;}
-   playLines(session,[{speakerId:actor.id,text:line}],()=>same(current)&&inStory()&&!App.__requestPending&&valid()&&(!session.shared||(automatic===session&&sharedConfigCurrent(session))),report);
+   const identity=replayIdentity?['phone',target.threadId,[...allowed].sort(),replayIdentity,Chat.messages.length,Core.storyVoiceSource(Chat.messages.at(-1))]:null;
+   playLines(session,[{speakerId:actor.id,text:line}],()=>same(current)&&inStory()&&!App.__requestPending&&valid()&&(!session.shared||(automatic===session&&sharedConfigCurrent(session))),report,identity);
  }
  document.getElementById('chat-view')?.addEventListener('bao:phone-stage-visibility',()=>{cancelQuickInput();stopSequence();});
  window.addEventListener('storage',event=>{if(event.key===CUSTOM_STORE&&automatic?.shared&&!sharedConfigCurrent(automatic))disableAutomatic();});
