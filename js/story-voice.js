@@ -612,6 +612,7 @@
    const localAudio=el('audio');localAudio.controls=true;localAudio.preload='metadata';localAudio.hidden=true;localAudio.setAttribute('aria-label','本機音檔預覽');
    const localInfo=el('p');localInfo.setAttribute('aria-live','polite');
    let localReady=false,localDuration=null,localExtension='',metadataTimer=null,localBlob=null,localSaving=false,collectionEpoch=0,nativeJob=null;
+   let holdPointer=null,holdY=0;
    let nativeRoute=null;
    try{nativeRoute=Core.nativeAudioRoute(App.config?.api);}catch(_){}
    const routeStillCurrent=()=>{
@@ -624,7 +625,7 @@
      job.stream?.getTracks().forEach(t=>t.stop());job.chunks.length=0;
    }
    function clearLocal(){
-     localEpoch++;cancelNative();nativeConsent.input.checked=false;storyConsent.input.checked=false;nativeResult.input.value='';nativeStatus.textContent='';releaseRecording();clearTimeout(metadataTimer);
+     localEpoch++;holdPointer=null;cancelNative();nativeConsent.input.checked=false;storyConsent.input.checked=false;nativeResult.input.value='';nativeStatus.textContent='';releaseRecording();clearTimeout(metadataTimer);
      localAudio.onloadedmetadata=localAudio.onerror=null;localAudio.pause();
      localAudio.removeAttribute('src');localAudio.load();
      if(localURL)URL.revokeObjectURL(localURL);localURL=null;
@@ -632,9 +633,11 @@
      syncLocal();
    }
    function syncLocal(){
-     localStart.disabled=Boolean(localJob)||!supported();
-     localStop.disabled=localJob?.phase!=='recording';
-     localFile.input.disabled=Boolean(localJob);
+     localStart.disabled=Boolean(localJob)||localSaving||!supported();
+     localStop.disabled=localJob?.phase!=='recording'||!!localJob?.held;
+     localFile.input.disabled=Boolean(localJob)||localSaving;
+     hold.disabled=localSaving||!supported()||!!(localJob&&!localJob.held);
+     hold.setAttribute('aria-pressed',String(!!localJob?.held&&localJob.phase!=='stopping'));
      localDownload.disabled=!localReady;
      localSave.disabled=!localReady||localSaving||Boolean(nativeJob)||!window.BAOStoryVoiceAssets||!current.storyId||!current.chapterId;
      localSend.disabled=localSave.disabled||!window.BAOStoryVoiceMessages||!Chat.messages.at(-1)?.id;
@@ -645,17 +648,18 @@
    }
    const localLive=()=>valid()&&inStory()&&!App.__requestPending;
    function localFail(message){clearLocal();if(valid())localInfo.textContent=message;}
-   async function previewLocal(blob,epoch,recordedSeconds=null){
+   async function previewLocal(blob,epoch,recordedSeconds=null,sendOnRelease=false){
      try{
        const result=await Core.localAudioDraft(blob);
        if(epoch!==localEpoch||!localLive())return;
        localBlob=result.blob;localURL=URL.createObjectURL(result.blob);localExtension=result.extension;
        localAudio.onloadedmetadata=()=>{
-         if(epoch!==localEpoch||!localLive())return;
+         if(epoch!==localEpoch||!localLive()||localReady)return;
          const seconds=Number.isFinite(localAudio.duration)?localAudio.duration:recordedSeconds;
          if(!Number.isFinite(seconds)||seconds<=0||seconds>Core.AUDIO_DRAFT_MAX_SECONDS){localFail('音檔須為可辨識長度且不超過 60 秒。');return;}
          clearTimeout(metadataTimer);localDuration=seconds;localReady=true;localAudio.hidden=false;
          localInfo.textContent='本機音檔已就緒（'+Math.ceil(localDuration)+' 秒）；尚未傳送。';syncLocal();
+         if(sendOnRelease&&inline&&!localSend.disabled)localSend.click();
        };
        localAudio.onerror=()=>{if(epoch===localEpoch)localFail('瀏覽器無法解碼此音檔。');};
        metadataTimer=setTimeout(()=>{if(epoch===localEpoch&&!localReady)localFail('無法讀取音檔長度或格式。');},10000);
@@ -663,12 +667,12 @@
      }catch(e){if(epoch===localEpoch&&localLive())localFail(e.message||'無法讀取本機音檔。');}
    }
    function beginLocal(){
-     if(!localLive()||recognition||externalJob||ttsJob||localJob)return false;
+     if(!localLive()||recognition||externalJob||ttsJob||localJob||localSaving)return false;
      pauseForInput();cancelSpeech();clearLocal();return true;
    }
-   const localStart=btn('開始本機錄音',async()=>{
+   async function startLocal(held=false){
      if(!supported()||!beginLocal())return;
-     const epoch=localEpoch,job={phase:'permission',chunks:[],bytes:0,rec:null,stream:null,timer:null,start:0};
+     const epoch=localEpoch,job={phase:'permission',chunks:[],bytes:0,rec:null,stream:null,timer:null,start:0,held,sendOnRelease:false};
      localJob=job;syncLocal();localInfo.textContent='等待麥克風權限…';
      const live=()=>localJob===job&&epoch===localEpoch&&localLive();
      job.timer=setTimeout(()=>{if(localJob===job)localFail('麥克風權限等待逾時。');},60000);
@@ -686,13 +690,34 @@
          const seconds=job.seconds;
          const blob=new Blob(job.chunks,{type:rec.mimeType||job.chunks[0]?.type});
          releaseRecording();syncLocal();localInfo.textContent='正在驗證本機音檔…';
-         void previewLocal(blob,epoch,seconds);
+         void previewLocal(blob,epoch,seconds,job.sendOnRelease);
        };
        clearTimeout(job.timer);job.phase='recording';job.start=performance.now();rec.start(250);syncLocal();
-       localInfo.textContent='本機錄音中；停止後可預覽，不會傳送。';
-       job.timer=setTimeout(()=>{if(live())finishLocal();},Core.AUDIO_DRAFT_MAX_SECONDS*1000-250);
+       localInfo.textContent=held?'本機錄音中；放開保存，上滑取消。':'本機錄音中；停止後可預覽，不會傳送。';
+       job.timer=setTimeout(()=>{if(live()){if(held)localFail('錄音已達 60 秒上限，未送出。');else finishLocal();}},Core.AUDIO_DRAFT_MAX_SECONDS*1000-250);
      }catch(_){if(localJob===job)localFail('無法啟動本機錄音，請確認麥克風權限。');}
+   }
+   const localStart=btn('開始本機錄音',()=>void startLocal());
+   const hold=btn('按住錄音 · 放開保存本機語音',()=>{});hold.className='yoru-phone-hold';hold.setAttribute('aria-pressed','false');
+   function cancelHold(){if(localJob?.held)localFail('已取消本機錄音，未送出。');holdPointer=null;}
+   hold.addEventListener('pointerdown',e=>{
+     if(!inline||e.button!==0||e.isPrimary===false||holdPointer!==null||localJob||localSaving||hold.disabled)return;
+     e.preventDefault();void startLocal(true);
+     if(!localJob?.held)return;
+     holdPointer=e.pointerId;holdY=e.clientY;
+     try{hold.setPointerCapture(e.pointerId);}catch(_){cancelHold();}
    });
+   hold.addEventListener('pointermove',e=>{if(holdPointer===e.pointerId&&holdY-e.clientY>=48)cancelHold();});
+   hold.addEventListener('pointerup',e=>{
+     if(holdPointer!==e.pointerId)return;
+     holdPointer=null;
+     if(localJob?.phase!=='recording'||!localJob.held){cancelHold();return;}
+     localJob.sendOnRelease=true;finishLocal();
+   });
+   for(const type of ['pointercancel','lostpointercapture'])hold.addEventListener(type,e=>{if(holdPointer===e.pointerId)cancelHold();});
+   hold.addEventListener('contextmenu',e=>e.preventDefault());
+   // Keyboard/assistive activation uses explicit start/stop and manual send.
+   hold.addEventListener('click',e=>{if(e.detail===0){if(localJob?.phase==='recording'&&!localJob.held)finishLocal();else if(!localJob)void startLocal();}});
    function finishLocal(){
      const job=localJob;if(!job||job.phase!=='recording')return;
      clearTimeout(job.timer);job.seconds=Math.max(.001,(performance.now()-job.start)/1000);job.phase='stopping';syncLocal();
@@ -858,6 +883,7 @@
      localSection.open=true;
      localSave.remove();
      collection.remove();
+     if(inline)localSection.querySelector('summary').after(hold,el('small','本機語音：不會傳給模型或觸發回覆。鍵盤可用開始／停止與手動傳送。'));
    }
    modal.append(title);
    if(quick==='input'&&!phone){

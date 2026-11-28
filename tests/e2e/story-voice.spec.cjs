@@ -598,6 +598,47 @@ test('player voice message follows its exact story reply and travels only in the
  expect(requests).toEqual([]);
 });
 
+test('Phone hold recording releases exactly one local voice message and slide cancel saves nothing',async({page})=>{
+ await page.addInitScript(bytes=>{
+   window.__holdMic=0;window.__holdStops=0;
+   Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{window.__holdMic++;return {getTracks:()=>[{stop:()=>window.__holdStops++}]};}}});
+   Object.defineProperty(window,'MediaRecorder',{configurable:true,value:class{
+     static isTypeSupported(){return false;}
+     constructor(){this.mimeType='audio/wav';this.state='inactive';}
+     start(){this.state='recording';}
+     stop(){this.state='inactive';this.ondataavailable?.({data:new Blob([new Uint8Array(bytes)],{type:'audio/wav'})});this.onstop?.();}
+   }});
+ },Array.from(voiceWav()));
+ const requests=[];await page.route(/https:\/\/(?:text|stt|tts)\.example\.invalid\//,route=>{requests.push(route.request().url());return route.abort();});
+ await setup(page,390);
+ await page.evaluate(()=>{
+   App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A'}],threads:[{id:'private-a',name:'A 的私訊',participants:['a'],messages:[]}]};
+   App.renderChatShell(false);
+ });
+ const before=await page.evaluate(()=>JSON.stringify(Chat.messages));
+ await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:'A 的私訊'}).click();
+ await page.getByRole('button',{name:'語音訊息',exact:true}).click();
+ const panel=page.getByRole('region',{name:'Phone 語音訊息'}),hold=panel.getByRole('button',{name:'按住錄音 · 放開保存本機語音'});
+ const messages=page.locator('.bp-voice-messages .yoru-story-voice-message');
+ async function press(){
+   await hold.scrollIntoViewIfNeeded();
+   const box=await hold.boundingBox();const x=box.x+box.width/2,y=box.y+box.height/2;
+   await page.mouse.move(x,y);await page.mouse.down();
+   await expect(panel.getByText('本機錄音中；放開保存，上滑取消。')).toBeVisible();
+   return {x,y};
+ }
+ const {x,y}=await press();
+ await page.mouse.move(x,y-60);await page.mouse.up();
+ await expect(panel.getByText('已取消本機錄音，未送出。')).toBeVisible();
+ await expect(messages).toHaveCount(0);
+ expect(await page.evaluate(()=>window.__holdStops)).toBe(1);
+ await press();await page.mouse.up();
+ await expect(messages).toHaveCount(1);await expect(panel).toHaveCount(0);
+ expect(await page.evaluate(()=>window.__holdStops)).toBe(2);
+ expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before);
+ expect(requests).toEqual([]);
+});
+
 test('inline Phone voice closes on navigation and releases a late microphone permission',async({page})=>{
  await setup(page,390);
  await page.evaluate(()=>{
@@ -1169,6 +1210,8 @@ test('NPC chooses a Phone voice message in the existing story turn and playback 
  const requests=[];await page.route(/https:\/\/(?:text|tts)\.example\.invalid\//,route=>{requests.push(route.request().url());return route.abort();});
  async function enter(name){await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:name}).click();}
  await enter('A 私訊');await expect(page.locator('[data-voice-message]')).toHaveCount(1);await expect(page.locator('[data-voice-message]')).toContainText('おやすみ。');
+ await expect(page.locator('.bp-voice-transcript')).toHaveJSProperty('open',false);
+ await page.locator('.bp-voice-transcript summary').click();await expect(page.locator('.bp-voice-transcript div')).toBeVisible();
  expect(await page.evaluate(()=>window.__voiceCalls)).toEqual([]);
  await page.getByRole('button',{name:'播放語音訊息（裝置）'}).click();
  await expect.poll(()=>page.evaluate(()=>window.__voiceCalls)).toEqual([{text:'おやすみ。',lang:'ja-JP',rate:.9,voice:'ja'}]);

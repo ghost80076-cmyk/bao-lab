@@ -61,3 +61,11 @@
 .yoru-voice-inline button{padding:6px 10px;margin:2px 3px 2px 0;color:#252832;background:#f1f3f6;border:1px solid #b3bbc5;border-radius:8px}
 .yoru-voice-inline input:not([type=checkbox]),.yoru-voice-inline select,.yoru-voice-inline textarea{background:#fff;color:#252832}
 .yoru-voice-inline :focus-visible{outline-color:#5140a0}
+
+/* Local hold gesture never authorizes a model request. */
+.yoru-voice-inline .yoru-phone-hold{width:100%;min-height:52px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;margin:4px 0;background:#f1eafb;color:#332257}
+.yoru-phone-hold[aria-pressed=true]{background:#e0d3fc;outline:2px solid #7760b7;outline-offset:1px}
+.bp-voice-bubble-title,.bp-voice-bubble-hint{display:block}
+.bp-voice-bubble .bp-voice-read-controls{flex-direction:row;margin-top:4px}
+.bp-voice-transcript{font-size:12px;overflow-wrap:anywhere}
+.bp-voice-transcript summary{cursor:pointer;min-height:32px;padding:6px 0}
