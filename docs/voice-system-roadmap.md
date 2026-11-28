@@ -204,3 +204,13 @@ P3b [#996](https://github.com/ghost80076-cmyk/bao-lab/pull/996) 已合併，17/1
 ### #1014 語音產品收尾（最後一階段）
 
 #1013 已合併 `cb802fb1f3ad914fd96ace1261ef870a8b3f07a8`，18/18 PR CI 成功，部署待確認；#1012 Pages 與作者正則重跑皆成功。停止新增模型、服務及功能。收尾：語音輸入停止播放但保留當前共用 TTS 授權；取消裝置辨識與外部錄音共用既有清理；一般聲線設定不因尚未保存的調整撤銷 BYOK。通話掛斷固定於頂端，窄螢幕按鈕可換行，回覆原文／phonePatch 版本變動時停止重播，僅當本輪明確勾選及原授權仍相同時自動配音，辨識中不重播。新增 320/390/1440px 通話取消與 stale 回覆 regression。保留現有資料格式、聲線服務、故事輸入及計費。完整 CI 與正式部署未確認；物理 Android/iOS、瀏覽器真實語音權限／聲線、實際第三方 API 尚未驗收，不標示為實機通過。後續僅按實測缺陷修正。
+
+## Phone U7：真正雙向即時語音（2026-11-29）
+
+U6c 的日程手機活動與 U7 語音 transport 各自獨立。此處補充既有 PTT，不替換 #1012–#1014：STT → 故事文字 → TTS 不稱作即時雙向音訊。沒有支援相容端點的玩家仍使用既有通話。
+
+- U7a：選配通用 session 生命周期及第一條原生 WebRTC transport。提供一次授權、一次連線、預設麥克風靜音、收件與章節 active guard、最多五分鐘本機 session（不是供應商金額保證）、連線逾時、取消、掛斷及資源釋放。通用協議不接受不具 duplex 能力的 adapter；不自動重試或 fallback。
+- OpenAI 官方 WebRTC：使用玩家選用的可信短效憑證 issuer，僅向固定 https://api.openai.com/v1/realtime/calls 傳送 SDP；音訊經 peer connection，data channel 更新已明確審核的角色指令、語音活動偵測、打斷及逐字稿事件。長期 API key 不應交給此 adapter，短效憑證不持久化。參考 https://developers.openai.com/api/docs/guides/realtime-webrtc 與 https://developers.openai.com/api/docs/guides/realtime-conversations 。Google Live 另為 WSS/PCM 協議，參考 https://ai.google.dev/gemini-api/docs/live-api ；不能當作同一傳輸格式，不在本 PR 新增第二家供應商。
+- U7b：整合現有 Phone 一對一通話 UI 與已存在的共用設定；播放器及麥克風必須在切章、切收件者、離開頁面、背景化、權限撤銷、斷線、掛斷時停止，不允許兩種通話同時佔用裝置。不每句重複確認，不預設錄音。僅明確確認單次 session 的付費、模型、音訊傳送及上下文範圍後連線。
+- 故事整合需使用既有收件隔離和版本 guard，語音逐字稿是暫存預覽，不因收到 provider 事件就自動寫入世界狀態或記憶；被打斷的未完整播放內容不可冒稱已聽見。需另實作經玩家確認的本次通話紀錄提交、回溯與分支測試，不為保存逐句補發 RP 模型請求。
+- U7a 目前只建立未接入正式入口的程式模組及 mock 核心測試；憑證 issuer、UI 與故事提交尚未接通，未驗收真實服務、實機與正式站。不提供平台代管 API key、語音代理、GPU、額外模型下載。U7b 未實際接入前不可宣稱已上線即時通話。
