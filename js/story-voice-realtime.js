@@ -114,7 +114,7 @@
         rejectReady(new Error('通話已結束。'));
         stopStream(local);stopStream(remote);
         local=null;remote=null;
-        safeCall(()=>audio.pause());audio.srcObject=null;
+        safeCall(()=>audio.pause());audio.muted=true;audio.srcObject=null;
         if(dc){dc.onopen=dc.onmessage=dc.onerror=dc.onclose=null;safeCall(()=>dc.close());}
         if(pc){pc.ontrack=pc.onconnectionstatechange=null;safeCall(()=>pc.close());}
       };
@@ -129,6 +129,7 @@
         const acquired=await media();
         if(closed||signal.aborted){stopStream(acquired);guard();}
         local=acquired;
+        audio.autoplay=false;audio.muted=true;
         const tracks=local?.getAudioTracks?.()||[];
         if(tracks.length!==1)throw new Error('麥克風不可用。');
         for(const t of local.getTracks())t.enabled=false;
@@ -143,9 +144,10 @@
         pc.ontrack=e=>{
           if(closed){safeCall(()=>e.track?.stop());return;}
           if(e.track?.kind!=='audio'||!e.streams?.[0]){safeCall(()=>e.track?.stop());return;}
+          if(remote&&remote!==e.streams[0])stopStream(remote);
           remote=e.streams[0];audio.srcObject=remote;
           // Keep remote audio silent until the session update is accepted.
-          if(ready)Promise.resolve(audio.play()).catch(failed);
+          if(ready)try{Promise.resolve(audio.play()).catch(failed);}catch(_){failed();}
         };
         pc.onconnectionstatechange=()=>{
           if(['failed','closed','disconnected'].includes(pc.connectionState))failed();
@@ -167,8 +169,8 @@
             if(session?.instructions!==instructions||session?.tools?.length!==0||
               !Array.isArray(session.output_modalities)||session.output_modalities.length!==1||session.output_modalities[0]!=='audio'||
               vad?.type!=='server_vad'||vad.interrupt_response!==true||vad.create_response!==true){failed();return;}
-            ready=true;
-            if(remote)Promise.resolve(audio.play()).catch(failed);
+            ready=true;audio.muted=false;
+            if(remote)try{Promise.resolve(audio.play()).catch(failed);}catch(_){failed();return;}
             resolveReady();return;
           }
           if(!ready)return;
