@@ -263,3 +263,6 @@
 
 /* Reserve media space during virtual scrolling, before a lazy thumbnail decodes. */
 .bp-thread[data-virtual-history] .bp-dm-photo img{aspect-ratio:1;object-fit:contain;height:auto;background:var(--yoru-surface,#171321)}
+
+.bp-contact-presence{flex:none;font-size:12px;color:inherit;opacity:.8;padding:2px 0}
+.bp-contact-presence[hidden]{display:none!important}
