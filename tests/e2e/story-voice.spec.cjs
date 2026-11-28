@@ -1210,7 +1210,7 @@ test('NPC chooses a Phone voice message in the existing story turn and playback 
  const requests=[];await page.route(/https:\/\/(?:text|tts)\.example\.invalid\//,route=>{requests.push(route.request().url());return route.abort();});
  async function enter(name){await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:name}).click();}
  await enter('A 私訊');await expect(page.locator('[data-voice-message]')).toHaveCount(1);await expect(page.locator('[data-voice-message]')).toContainText('おやすみ。');
- await expect(page.locator('.bp-voice-transcript')).not.toHaveAttribute('open',/./);
+ await expect(page.locator('.bp-voice-transcript')).toHaveJSProperty('open',false);
  await page.locator('.bp-voice-transcript summary').click();await expect(page.locator('.bp-voice-transcript div')).toBeVisible();
  expect(await page.evaluate(()=>window.__voiceCalls)).toEqual([]);
  await page.getByRole('button',{name:'播放語音訊息（裝置）'}).click();
