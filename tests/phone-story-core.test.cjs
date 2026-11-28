@@ -259,3 +259,31 @@ test('one-to-one call intent binds exact recipient and cannot change group or pu
  const scoped=Core.restrictVoiceReply(patch,Core.callScope(user,display));
  assert.equal(scoped.threads.length,1);assert.equal(scoped.threads[0].messages.length,1);assert.equal(scoped.threads[0].messages[0].kind,'voice');assert.equal(scoped.tweets,undefined);
 });
+
+
+test('contact presence is bounded, recipient-scoped and not an incoming message',()=>{
+  const display=Core.mergeDisplay({enabled:true,contactName:'林曼',apps:['kakao'],threads:[
+    {id:'a',participants:['npc-a']},{id:'g',participants:['npc-a','npc-b']},{id:'locked',participants:['npc-b']}
+  ]});
+  const row=(threadId,senderId,status='busy')=>({threadId,senderId,status});
+  const patch=Core.normalizePatch({presence:[row('a','npc-a'),row('g','npc-a'),row('locked','npc-b')]});
+  const scoped=Core.visiblePresence(patch,display,id=>id!=='locked');
+  assert.deepEqual(scoped.presence,[row('a','npc-a')]);
+  assert.equal(Core.visiblePresence({presence:[row('a','npc-b')]},display),null);
+  const state={};
+  assert.equal(Core.apply(state,scoped,'msg-1'),true);
+  assert.equal(Core.apply(state,scoped,'msg-1'),false);
+  assert.equal(Core.contactPresence(state.phoneUI,{threadId:'a',senderId:'npc-a'}),'忙碌');
+  assert.equal(Core.contactPresence(state.phoneUI,{threadId:'a',senderId:'npc-b'}),'');
+  assert.equal(Core.contactPresence(state.phoneUI,{threadId:'a',senderId:'npc-a',group:true}),'');
+  assert.equal(Core.notifications(state.phoneUI).length,0);
+  Core.apply(state,{chat:[{from:'them',text:'晚點見'}]},'msg-2');
+  assert.equal(Core.contactPresence(state.phoneUI,{threadId:'a',senderId:'npc-a'}),'忙碌');
+  const saved=JSON.parse(JSON.stringify(state));
+  Core.apply(state,{presence:[row('a','npc-a','unknown')]},'msg-3');
+  assert.equal(Core.contactPresence(state.phoneUI,{threadId:'a',senderId:'npc-a'}),'');
+  assert.equal(Core.contactPresence(saved.phoneUI,{threadId:'a',senderId:'npc-a'}),'忙碌');
+  assert.equal(Core.normalizePatch({presence:[row('a','npc-a','__proto__')]}),null);
+  assert.equal(Core.visiblePresence({presence:[row('','林曼')]},display).presence.length,1);
+  assert.equal(Core.visiblePresence({presence:[row('','其他人')]},display),null);
+});
