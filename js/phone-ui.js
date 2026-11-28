@@ -401,9 +401,12 @@
                 const voiceMessage=item.kind==='voice';
                 if(voiceMessage){
                   const bubble=row.querySelector('.bp-bubble');
-                  const label=$('strong','','語音訊息');label.style.display='block';
-                  const hint=$('small','bp-muted','點擊播放 · 依目前聲線合成');hint.style.display='block';
-                  bubble.prepend(label,hint);
+                  const label=$('strong','bp-voice-bubble-title','語音訊息');
+                  const hint=$('small','bp-muted bp-voice-bubble-hint','依目前聲線合成');
+                  const transcript=$('details','bp-voice-transcript');
+                  transcript.append($('summary','','查看文字'),$('div','',item.text));
+                  bubble.replaceChildren(label,hint,transcript);
+                  bubble.classList.add('bp-voice-bubble');
                   row.dataset.voiceMessage='1';
                 }
                 play.type='button';play.dataset.voicePhonePlay='1';play.dataset.voicePhoneLabel=voiceMessage?'播放語音訊息':'朗讀角色訊息';play.setAttribute('aria-label',play.dataset.voicePhoneLabel+'（'+window.BAOStoryVoice.playbackSource()+'）');
@@ -416,7 +419,7 @@
                 };
                 play.onclick=()=>window.BAOStoryVoice.playPhoneMessage({senderId,senderName:item.senderName||config.contacts.find(c=>c.id===senderId)?.name||senderId,text:item.text,target,active:valid,status:t=>{voiceStatus.textContent=t;}});
                 stop.onclick=()=>{window.BAOStoryVoice.stopPlayback();voiceStatus.textContent='已停止播放。';};
-                const controls=$('div','bp-voice-read-controls');controls.append(play,stop);row.append(controls);
+                const controls=$('div','bp-voice-read-controls');controls.append(play,stop);if(voiceMessage)row.querySelector('.bp-bubble').append(controls);else row.append(controls);
               });
             }
             dmPhotos=window.BAOPhoneDMPhotos?.mount({form,thread,target,active,refresh:render});
