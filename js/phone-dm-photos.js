@@ -186,5 +186,7 @@
     void paint().catch(()=>{if(current())for(const card of cards.values())if(card.isConnected)card.append(node('small','無法讀取本機公開照片。'));});
     return ()=>{dead=true;cleanups.forEach(fn=>fn());};
   }
-  window.BAOPhoneDMPhotos=Object.freeze({mount,mountXPosts});
+  // Conservative, read-only check; if history is unavailable keep all anchors mounted.
+  function hasExchanges(target){try{return !target||!Array.isArray(Chat.messages)||exchanges(target).length>0;}catch(_){return true;}}
+  window.BAOPhoneDMPhotos=Object.freeze({mount,mountXPosts,hasExchanges});
 })();
