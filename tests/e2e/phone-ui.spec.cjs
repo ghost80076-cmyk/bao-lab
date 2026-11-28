@@ -377,7 +377,7 @@ test('Phone header swipe returns safely and respects reduced motion',async({page
 });
 
 
-test('long Phone history keeps complete photo anchors mounted',async({page})=>{
+test('long Phone history loads an old photo with its original reply',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await story(page,true);
   await page.evaluate(()=>{
@@ -389,9 +389,35 @@ test('long Phone history keeps complete photo anchors mounted',async({page})=>{
   await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('.bp-friend').last().click();
   const thread=page.locator('.bp-thread');
+  await expect(thread.locator('.bp-chat-row:not(.bp-dm-photo)')).toHaveCount(50);
+  await expect(thread.locator('.bp-dm-photo')).toHaveCount(0);
+  await thread.locator('.bp-history-more').click();
+  await expect(thread.locator('.bp-dm-photo')).toHaveCount(0);
+  await thread.locator('.bp-history-more').click();
   await expect(thread.locator('.bp-history-more')).toHaveCount(0);
   await expect(thread.locator('.bp-chat-row:not(.bp-dm-photo)')).toHaveCount(150);
-  await expect(thread).toContainText('舊訊息 0');
+  await expect(thread.locator('.bp-dm-photo')).toHaveCount(1);
   await expect(thread.locator('.bp-dm-photo')).toContainText('測試照片');
-  expect(await thread.locator('.bp-dm-photo').evaluate(node=>node.previousElementSibling?.querySelector('.bp-bubble')?.textContent)).toBe('舊訊息 0');
+  expect(await thread.locator('.bp-dm-photo').evaluate(node=>node.previousElementSibling?.dataset.phoneMessageIndex)).toBe('0');
+});
+
+
+test('duplicate photo reply candidates keep full history and use original message text',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await story(page,true);
+  await page.evaluate(()=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'A',apps:['kakao'],chat:Array.from({length:150},(_,i)=>({from:'them',senderId:'A',text:i===0||i===149?'一樣的台詞':'舊訊息 '+i,kind:i===149?'voice':'text'}))});
+    Chat.messages.push({id:'photo-user',role:'user',content:'【KakaoTalk｜對 A 發送訊息】照片'},
+      {id:'photo-reply',role:'assistant',content:'照片提議',phonePatch:{chat:[{from:'them',text:'一樣的台詞'}],photoOffer:{threadId:'',kind:'selfie',description:'重複台詞照片'}}});
+    App.renderChatShell(false);
+  });
+  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('.bp-friend').last().click();
+  const thread=page.locator('.bp-thread');
+  await expect(thread.locator('.bp-history-more')).toHaveCount(0);
+  await expect(thread.locator('.bp-chat-row:not(.bp-dm-photo)')).toHaveCount(150);
+  await expect(thread.locator('.bp-dm-photo')).toHaveCount(1);
+  expect(await thread.locator('.bp-dm-photo').evaluate(node=>node.previousElementSibling?.dataset.phoneMessageIndex)).toBe('149');
+  await expect(thread.locator('[data-phone-message-index="149"]')).toHaveAttribute('data-voice-message','1');
+  await expect(thread.locator('[data-phone-message-index="149"] .bp-voice-transcript')).toContainText('一樣的台詞');
 });

@@ -414,9 +414,10 @@
         if(!(selectedThread()?.messages || config.chat).length)emptyState(thread,'目前沒有訊息','你可以在下方明確傳送訊息，或回到故事繼續互動。');
         const phoneRows=selectedThread()?.messages || config.chat;
         const previous=readingThread.key?readingPositions.get(readingThread.key):null;
-        // Photo exchanges resolve anchors against the complete text history.
-        // Keep that path intact until media and text share a stable row identity.
-        const windowed=readingTarget&&window.BAOPhoneDMPhotos?.hasExchanges?.(readingTarget)===false;
+        // Plan media against the complete, immutable render snapshot, not
+        // against decorated or currently mounted bubbles.
+        const historyPlan=readingTarget&&window.BAOPhoneDMPhotos?.planHistory?.(readingTarget,phoneRows);
+        const windowed=historyPlan?.canPage===true;
         let start=windowed?Math.max(0,phoneRows.length-HISTORY_PAGE_SIZE):0;
         if(windowed&&previous&&Number.isInteger(previous.start)){
           start=previous.count===phoneRows.length?Math.min(start,previous.start):previous.bottom?start:0;
@@ -426,6 +427,7 @@
         function makeMessageRow(item,index){
           const row = $('div','bp-chat-row '+(item.from === 'me'?'bp-mine':''));
           const sender = item.senderName || config.contacts.find(c=>c.id===item.senderId)?.name || item.senderId;
+          row.dataset.phoneMessageIndex=String(index);
           if (item.senderId) row.dataset.photoSenderId=item.senderId;
           if (item.from !== 'me' && sender) row.append($('small','bp-sender',sender));
           add(row,$('span','bp-bubble',item.text),$('small','bp-muted',item.time || ''));
@@ -448,6 +450,7 @@
           const next=Math.max(0,start-HISTORY_PAGE_SIZE);
           insertRows(next,start,anchor);
           start=next;readingThread.start=start;
+          dmPhotos?.refreshHistory?.();
           if(start>0)updateEarlier();else{earlier.remove();thread.tabIndex=-1;thread.focus({preventScroll:true});}
           if(anchor&&Number.isFinite(top))thread.scrollTop+=anchor.getBoundingClientRect().top-top;
         };
@@ -500,7 +503,7 @@
               };
               thread.querySelectorAll(':scope > .bp-chat-row').forEach((row,offset)=>decorateRow(row,phoneRows[start+offset],start+offset));
             }
-            dmPhotos=window.BAOPhoneDMPhotos?.mount({form,thread,target,active,refresh:render});
+            dmPhotos=window.BAOPhoneDMPhotos?.mount({form,thread,target,active,refresh:render,historyPlan});
             const state=ownerState,card=ownerCharacter,photoDraft=dmPhotos;
             const recipientValid=()=>{
               if(GameState.current!==state||App.activeCharacter!==card)return false;

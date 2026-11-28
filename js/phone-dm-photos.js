@@ -34,7 +34,36 @@
     }
     return rows;
   }
-  function mount({form,thread,target,active,refresh}) {
+  // A render-local index, never a persisted message ID. Group sender and
+  // original reply text participate in matching; duplicate candidates keep
+  // the existing full-history presentation instead of hiding uncertain rows.
+  function planHistory(target,messages){
+    if(!target||!Array.isArray(messages)||!Array.isArray(Chat.messages))return null;
+    try{
+      const history=exchanges(target).slice(-50);
+      const anchors=new Map(),used=new Set();
+      let cursor=messages.length-1,canPage=true;
+      const keyOf=anchor=>JSON.stringify([anchor.messageId,anchor.senderId||'',anchor.text]);
+      for(const row of history.slice().reverse()){
+        if(!row.anchor){canPage=false;continue;}
+        const key=keyOf(row.anchor);
+        if(anchors.has(key))continue;
+        const candidates=[];
+        for(let i=0;i<messages.length;i++){
+          const item=messages[i];
+          if(item.from!=='me'&&item.text===row.anchor.text&&(!target.group||item.senderId===row.anchor.senderId))candidates.push(i);
+        }
+        const index=candidates.findLast(i=>i<=cursor);
+        if(index===undefined){canPage=false;continue;}
+        if(candidates.length!==1||used.has(index))canPage=false;
+        anchors.set(key,index);used.add(index);cursor=index-1;
+      }
+      const entries=history.map(row=>({row,index:row.anchor?anchors.get(keyOf(row.anchor)):undefined}));
+      if(entries.some(entry=>entry.index===undefined))canPage=false;
+      return {entries,canPage};
+    }catch(_){return null;}
+  }
+  function mount({form,thread,target,active,refresh,historyPlan}) {
     const scope = assets.scope();
     const controls = node('div');
     controls.className='bp-dm-photo-controls';
@@ -76,22 +105,16 @@
     };
     let receipts=[];
     const delivery = target.x?Promise.resolve([]):assets.list(scope.storyId).then(all=>assets.visible(all,scope).filter(r=>r.dmKey===target.key));
-    async function paint(){
-      if(target.x)return;
-      const saved=await delivery;if(!current())return;
-      const history=exchanges(target).slice(-50);
-      // Locate matching reply bubbles from newest to oldest, including repeated text.
-      const bubbles=[...thread.querySelectorAll('.bp-chat-row:not(.bp-mine)')];
-      const anchors=new Map();let cursor=bubbles.length-1;
-      for(const row of history.slice().reverse()){
-        if(!row.anchor || anchors.has(row.anchor.messageId))continue;
-        for(let i=cursor;i>=0;i--){
-          if(bubbles[i].querySelector('.bp-bubble')?.textContent===row.anchor.text && (!target.group || bubbles[i].dataset.photoSenderId===row.anchor.senderId)){
-            anchors.set(row.anchor.messageId,bubbles[i]);cursor=i-1;break;
-          }
-        }
-      }
-      for(const row of history){
+    let saved=null;
+    const mounted=new Set();
+    function paintVisible(){
+      if(target.x||!saved||!current()||!historyPlan)return;
+      const anchors=new Map([...thread.querySelectorAll(':scope > [data-phone-message-index]')].map(node=>[Number(node.dataset.phoneMessageIndex),node]));
+      for(const entry of historyPlan.entries){
+        if(mounted.has(entry))continue;
+        const {row,index}=entry;
+        const anchor=anchors.get(index);
+        if(index!==undefined&&!anchor)continue; // history not yet loaded
         const bubble=node('div');bubble.className='bp-chat-row'+(row.image?' bp-mine':'');
         if(row.image){
           const img=node('img');img.alt='你傳給'+target.name+'的照片';img.loading='lazy';
@@ -101,7 +124,6 @@
           const senderName=target.group?(target.memberNames?.[senderId] || senderId):target.name;
           const record=saved.find(r=>r.messageId===row.message.id && r.dmOffer===row.signature);
           if(record){
-            receipts.push(record.title);
             const thumb=generation.thumbnail(record);cleanups.push(thumb.cleanup);
             bubble.append(node('small',senderName+' 已傳送照片'),thumb.img,node('span',record.title));
             if(!record.inPhone){
@@ -130,14 +152,33 @@
           }
         }
         bubble.classList.add('bp-dm-photo');
-        const anchor=anchors.get(row.anchor?.messageId);
         if(!anchor)thread.append(bubble);
         else if(row.image)anchor.before(bubble);
         else anchor.after(bubble);
+        mounted.add(entry);
       }
     }
+    const refreshHistory=()=>{try{paintVisible();}catch(_){if(current())status.textContent='無法讀取私訊照片。';}};
+    async function paint(){
+      if(target.x)return;
+      saved=await delivery;if(!current())return;
+      if(!historyPlan){status.textContent='無法確認私訊照片位置。';return;}
+      // Receipts describe the full verified exchange history, even when
+      // earlier thumbnails have not been mounted.
+      receipts=historyPlan.entries.flatMap(({row})=>{
+        const record=!row.image&&saved.find(r=>r.messageId===row.message.id&&r.dmOffer===row.signature);
+        return record?[record.title]:[];
+      });
+      const bottom=thread.scrollHeight-thread.clientHeight-thread.scrollTop<=24;
+      const bounds=thread.getBoundingClientRect();
+      const anchor=[...thread.querySelectorAll(':scope > [data-phone-message-index]')].find(n=>n.getBoundingClientRect().bottom>bounds.top);
+      const top=anchor?.getBoundingClientRect().top;
+      paintVisible();
+      if(bottom)thread.scrollTop=thread.scrollHeight;
+      else if(anchor&&Number.isFinite(top))thread.scrollTop+=anchor.getBoundingClientRect().top-top;
+    }
     const ready=paint().catch(()=>{if(current())status.textContent='無法讀取私訊照片。';});
-    return {ready, current, group:target.group===true,x:target.x===true,replyTo:target.replyTo||'',prefix:target.prefix,get image(){return draft;}, get busy(){return busy;},
+    return {ready, current, refreshHistory, group:target.group===true,x:target.x===true,replyTo:target.replyTo||'',prefix:target.prefix,get image(){return draft;}, get busy(){return busy;},
       get confirmedRoute(){return !confirmRoute.hidden && confirmed.checked?routeKey:'';},
       get receipt(){return receipts.length?'（這段'+(target.group?'群聊':'私訊')+'之前已收到照片：'+receipts.slice(-3).join('、')+'）':'';},
       error:text=>{status.textContent=text;},cleanup(){dead=true;cleanups.forEach(fn=>fn());}};
@@ -188,5 +229,5 @@
   }
   // Conservative, read-only check; if history is unavailable keep all anchors mounted.
   function hasExchanges(target){try{return !target||!Array.isArray(Chat.messages)||exchanges(target).length>0;}catch(_){return true;}}
-  window.BAOPhoneDMPhotos=Object.freeze({mount,mountXPosts,hasExchanges});
+  window.BAOPhoneDMPhotos=Object.freeze({mount,mountXPosts,hasExchanges,planHistory});
 })();
