@@ -338,3 +338,34 @@ for(const width of [320,390,1440])test('long Phone threads preserve separate rea
   await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();
   const reopened=await open('A 私訊');expect(reopened.max-reopened.top).toBeLessThanOrEqual(24);
 });
+
+
+test('Phone header swipe returns safely and respects reduced motion',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await story(page,true);
+  await page.locator('#bao-phone-launch').click();
+  await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-phone').click();
+  const swipe=async(selector,dx,dy,cancel=false)=>page.locator(selector).evaluate((node,{dx,dy,cancel})=>{
+    const options={bubbles:true,pointerId:17,pointerType:'touch',isPrimary:true,clientX:30,clientY:100};
+    node.dispatchEvent(new PointerEvent('pointerdown',options));
+    if(cancel)node.dispatchEvent(new PointerEvent('pointercancel',options));
+    node.dispatchEvent(new PointerEvent('pointerup',{...options,clientX:30+dx,clientY:100+dy}));
+  },{dx,dy,cancel});
+  await expect(page.locator('.bp-app-page')).toHaveCSS('animation-name','none');
+  await swipe('.bp-app-header strong',90,80);
+  await expect(page.locator('.bp-phone-tabs')).toBeVisible();
+  await swipe('.bp-app-header strong',90,0,true);
+  await expect(page.locator('.bp-phone-tabs')).toBeVisible();
+  await swipe('.bp-back',90,0);
+  await expect(page.locator('.bp-phone-tabs')).toBeVisible();
+  await swipe('.bp-app-header strong',90,0);
+  await expect(page.locator('.bp-apps')).toBeVisible();
+  await page.locator('.bp-apps .bp-icon-kakao').click();
+  await page.locator('.bp-friend').last().click();
+  await page.locator('.bp-composer input').fill('保留草稿');
+  await swipe('.bp-app-header strong',90,0);
+  await expect(page.locator('.bp-composer input')).toHaveValue('保留草稿');
+  await expect(page.locator('.bp-thread')).toBeVisible();
+});
