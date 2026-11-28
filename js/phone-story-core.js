@@ -86,6 +86,8 @@
     const {scheduledMessages,...rest}=patch;
     const accepted=normalizeScheduled(scheduledMessages).filter(row=>{
       const target=targets.find(t=>t.scheduleId===row.scheduleId&&t.threadId===row.threadId&&t.senderId===row.senderId);
+      const mutation=(rest.threads||[]).find(t=>t.id===row.threadId);
+      if(mutation?.participants&&(mutation.participants.length!==1||mutation.participants[0]!==row.senderId))return false;
       return target&&typeof prose==='string'&&prose.includes(row.quote)&&row.quote.includes(target.actor);
     });
     return accepted.length?{...rest,scheduledMessages:accepted}:Object.keys(rest).length?rest:null;
