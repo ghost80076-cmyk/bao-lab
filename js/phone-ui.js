@@ -87,6 +87,13 @@
     const senderId=thread?.participants[0] || name;
     return {threadId,name,senderId,prefix:'【KakaoTalk｜對 '+name+' 發送訊息'+(threadId?'｜聊天室 ID：'+threadId:'')+'】',key:JSON.stringify([threadId,senderId])};
   }
+  function updateContactPresence(node,source,state,threadId){
+    if(!node)return;
+    const target=chatPhotoTarget(source,threadId,state);
+    const label=window.BAOPhoneStoryCore?.contactPresence(state?.phoneUI,target)||'';
+    node.hidden=!label;
+    node.textContent=label?'最近公開狀態：'+label:'';
+  }
   const noticesFor = (source, state) => (window.BAOPhoneStoryCore?.notifications?.(state?.phoneUI) || []).filter(item => {
     if (!source?.apps.includes(item.app)) return false;
     if (!item.targetId) return true;
@@ -411,6 +418,10 @@
         add(area,appHeader(threadName(selectedThread())),$('div','bp-thread'));
         area.classList.add('bp-chat-page');
         const thread = area.querySelector('.bp-thread');
+        const presence=$('small','bp-contact-presence');
+        presence.dataset.phonePresence='';presence.setAttribute('aria-live','polite');
+        updateContactPresence(presence,config,ownerState,selectedThread()?.id||'');
+        thread.before(presence);
         const readingTarget=chatPhotoTarget(config,selectedThread()?.id||'',ownerState);
         const readingScope=window.BAOStoryLibrary?.refs?.()||{};
         readingThread={node:thread,key:readingTarget?JSON.stringify([readingScope.storyId,readingScope.chapterId,readingTarget.key,readingTarget.prefix]):null};
@@ -1136,6 +1147,7 @@
     config = updated;
     if((dmPhotos && !dmPhotos.x && !dmPhotos.current()) || (voicePanel && !voicePanel.current())){render();return;}
     void voicePanel?.refresh();
+    if(page==='kakao'&&subpage==='chat')updateContactPresence(root.querySelector('[data-phone-presence]'),config,ownerState,activeThread);
     // Keep active media and focused messaging surfaces intact.
     if ((page === 'photos' || page === 'notes') || page === 'home' || page === 'lock' || page === 'phone' || page === 'x' ||
         (page === 'kakao' && subpage !== 'chat')) render();
