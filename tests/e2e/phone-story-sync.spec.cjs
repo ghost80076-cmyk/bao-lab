@@ -369,3 +369,29 @@ test('X replies to a hidden parent remain visible without exposing that parent',
   expect(info.read).toContain('x:public-reply');
   expect(info.prompt).not.toContain('ONLY_SECRET_PARENT_TEXT');
 });
+
+
+test('phone follows story clock and accepts autonomous activity on an ordinary story turn',async({page})=>{
+  await ready(page);
+  await page.evaluate(()=>{
+    GameState.current.time='第七天 09:10';
+    GameState.current.worldClock={version:1,tickMinutes:320,nextEventSeq:1,scheduledEvents:[]};
+    window.__phoneSends=0;App.sendMessage=()=>{window.__phoneSends++;};
+  });
+  await page.locator('#bao-phone-launch').click();
+  await expect(page.locator('.bp-lock-clock')).toHaveText('09:10');
+  await expect(page.locator('[data-phone-date]')).toHaveText('第七天 09:10');
+  await page.evaluate(()=>{GameState.current.time='第七天 12:30';BAOPhoneUI.refreshFromState();});
+  await expect(page.locator('.bp-lock-clock')).toHaveText('12:30');
+  await page.keyboard.press('Escape');
+  const result=await page.evaluate(({OPEN,CLOSE})=>{
+    const prompt=App.buildSystemPrompt();
+    Chat.add('user','我繼續在圖書館看書。');
+    const reply=Chat.add('assistant','午休時手機收到訊息。'+OPEN+JSON.stringify({chat:[{from:'them',time:'12:30',text:'午休了，晚點見。'}]})+CLOSE);
+    return {prompt,reply:reply.content,unread:BAOPhoneStoryCore.notifications(GameState.current.phoneUI).length,sends:window.__phoneSends};
+  },{OPEN,CLOSE});
+  expect(result.prompt).toContain('NPC 可在一般故事回合');
+  expect(result.reply).toBe('午休時手機收到訊息。');
+  expect(result.unread).toBe(1);expect(result.sends).toBe(0);
+  await expect(page.locator('#bao-phone-launch')).toHaveAttribute('data-unread','1');
+});
