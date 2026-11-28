@@ -417,7 +417,7 @@
                   const current=messages?.[index];
                   return !!current&&current.from===item.from&&current.senderId===item.senderId&&current.senderName===item.senderName&&current.text===item.text&&current.time===item.time&&current.kind===item.kind;
                 };
-                play.onclick=()=>window.BAOStoryVoice.playPhoneMessage({senderId,senderName:item.senderName||config.contacts.find(c=>c.id===senderId)?.name||senderId,text:item.text,target,active:valid,status:t=>{voiceStatus.textContent=t;}});
+                play.onclick=()=>window.BAOStoryVoice.playPhoneMessage({senderId,senderName:item.senderName||config.contacts.find(c=>c.id===senderId)?.name||senderId,text:item.text,target,active:valid,replayIdentity:['message',index,item.from,item.senderId,item.senderName,item.text,item.time,item.kind],status:t=>{voiceStatus.textContent=t;}});
                 stop.onclick=()=>{window.BAOStoryVoice.stopPlayback();voiceStatus.textContent='已停止播放。';};
                 const controls=$('div','bp-voice-read-controls');controls.append(play,stop);if(voiceMessage)row.querySelector('.bp-bubble').append(controls);else row.append(controls);
               });
