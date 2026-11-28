@@ -1269,7 +1269,7 @@ for(const width of [320,390,1440])test('call closure keeps narrow controls reach
  await setup(page,width);
  await page.evaluate(()=>{
    window.__abortedRecognition=0;
-   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:class{start(){window.__recognitions++;}stop(){this.onend?.();}abort(){window.__abortedRecognition++;}}});
+   Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:class{start(){window.__recognitions++;window.__callResult=this.onresult;window.__callEnd=this.onend;}stop(){this.onend?.();}abort(){window.__abortedRecognition++;}}});
    App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A'}],threads:[{id:'private-a',name:'A 私訊',participants:['a'],messages:[]}]};App.renderChatShell(false);
  });
  let requests=0;await page.route('https://text.example.invalid/**',route=>{requests++;return route.abort();});
@@ -1280,5 +1280,9 @@ for(const width of [320,390,1440])test('call closure keeps narrow controls reach
  await d.getByLabel('我同意使用瀏覽器語音辨識服務（可能連網）').check();
  await d.getByLabel('放開即送出辨識文字（依原故事模型計費）').check();
  await d.getByRole('button',{name:'按住說話'}).focus();await page.keyboard.down('Space');await expect(d.getByRole('button',{name:'正在聆聽 · 放開停止'})).toBeVisible();
- await d.getByRole('button',{name:'掛斷'}).click();await page.keyboard.up('Space');await expect(d).toHaveCount(0);expect(await page.evaluate(()=>window.__abortedRecognition)).toBe(1);expect(requests).toBe(0);
+ await page.evaluate(()=>window.__callResult({results:[{isFinal:true,0:{transcript:'取消的台詞'}}]}));
+ await expect(d.getByLabel('通話逐字稿（可修改）')).toHaveValue('取消的台詞');
+ await d.getByRole('button',{name:'掛斷'}).click();await page.keyboard.up('Space');await expect(d).toHaveCount(0);
+ await page.evaluate(()=>{window.__callResult({results:[{isFinal:true,0:{transcript:'遲到的台詞'}}]});window.__callEnd();});
+ expect(await page.evaluate(()=>window.__abortedRecognition)).toBe(1);expect(requests).toBe(0);
 });
