@@ -167,3 +167,19 @@ test('author-locked X post body remains outside model context even after local u
   const result=Core.ownerDescription(story,phone);
   assert.doesNotMatch(result,/ONLY_LOCAL_SECRET/);
 });
+
+
+test('phone clock projects story time without inventing a calendar or private schedule',()=>{
+  const config=Phone.normalize({enabled:true});
+  const story={time:'第七天 23:17',worldClock:{tickMinutes:320},npcTimeline:{schedules:[{text:'PRIVATE_SCHEDULE'}]}};
+  const before=JSON.stringify(story);
+  assert.deepEqual(Core.clockDisplay(config,story),{time:'23:17',date:'第七天 23:17',source:'world'});
+  assert.deepEqual(Core.clockDisplay(config,{time:'未設定',worldClock:{tickMinutes:320}}),{time:'—',date:'故事已過 320 分鐘',source:'relative'});
+  assert.equal(Core.clockDisplay(config,{}),null);
+  assert.equal(Core.clockDisplay({...config,storyTime:'00:05',storyDate:'第八天'},story).time,'00:05');
+  assert.equal(Core.clockDisplay({...config,storyTime:'00:05',storyDate:'第八天'},story).date,'第八天');
+  const prompt=Core.ownerDescription(story,config);
+  assert.match(prompt,/故事手機時間：23:17 第七天/);
+  assert.doesNotMatch(prompt,/PRIVATE_SCHEDULE/);
+  assert.equal(JSON.stringify(story),before);
+});
