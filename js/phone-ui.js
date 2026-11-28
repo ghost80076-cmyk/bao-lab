@@ -20,11 +20,12 @@
   let previousView='';
   function rememberReading(){
     const view=readingThread;readingThread=null;
+    view?.cleanup?.();
     if(!view?.node.isConnected||!view.key)return;
     const thread=view.node;
     const max=Math.max(0,thread.scrollHeight-thread.clientHeight);
     readingPositions.delete(view.key);
-    readingPositions.set(view.key,{top:thread.scrollTop,bottom:max-thread.scrollTop<=24,start:view.start,count:view.count});
+    readingPositions.set(view.key,{top:thread.scrollTop,bottom:max-thread.scrollTop<=24,start:view.start,count:view.count,heights:view.heights,fullHistory:view.fullHistory});
     while(readingPositions.size>31)readingPositions.delete(readingPositions.keys().next().value);
   }
   function restoreReading(){
@@ -32,6 +33,7 @@
     if(!view?.node.isConnected)return;
     const previous=view.key?readingPositions.get(view.key):null;
     const thread=view.node;
+    view.layout?.();
     thread.scrollTop=previous&&!previous.bottom?previous.top:thread.scrollHeight;
   }
   const itemsFor = app => Puzzles?.visibleItems(config,ownerState?.phoneInteractions,app) || config[app==='kakao'?'threads':app];
@@ -207,7 +209,7 @@
     playing = false; position = 0; trackIndex = -1; expanded = false;
   }
   function close() {
-    readingThread=null;readingPositions.clear();previousView='';
+    readingThread?.cleanup?.();readingThread=null;readingPositions.clear();previousView='';
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
     voicePanel?.cleanup();voicePanel=null;
     imageCollectionCleanup(); imageCollectionCleanup=()=>{};
@@ -422,7 +424,13 @@
         if(windowed&&previous&&Number.isInteger(previous.start)){
           start=previous.count===phoneRows.length?Math.min(start,previous.start):previous.bottom?start:0;
         }
-        readingThread.start=start;readingThread.count=phoneRows.length;
+        const view=readingThread;
+        const virtualEligible=windowed&&historyPlan.entries.length===0&&phoneRows.length>=100&&!phoneRows.some(item=>item.kind==='voice');
+        let virtual=virtualEligible&&!previous?.fullHistory;
+        if(virtual&&previous?.bottom)start=Math.max(0,phoneRows.length-HISTORY_PAGE_SIZE);
+        if(virtualEligible&&previous?.fullHistory)start=0;
+        view.fullHistory=virtualEligible&&!!previous?.fullHistory;
+        view.start=start;view.count=phoneRows.length;
         let decorateRow=()=>{};
         function makeMessageRow(item,index){
           const row = $('div','bp-chat-row '+(item.from === 'me'?'bp-mine':''));
@@ -441,8 +449,93 @@
         }
         const earlier=$('button','bp-history-more','載入較早訊息');earlier.type='button';
         const updateEarlier=()=>{earlier.textContent='載入較早訊息（尚有 '+start+' 則）';};
-        if(start>0){updateEarlier();thread.append(earlier);}
-        insertRows(start,phoneRows.length);
+        const topSpacer=$('div','bp-history-spacer'),bottomSpacer=$('div','bp-history-spacer');
+        topSpacer.setAttribute('aria-hidden','true');bottomSpacer.setAttribute('aria-hidden','true');
+        const full=$('button','bp-history-full','完整歷史');full.type='button';
+        full.dataset.phoneHistoryFull='1';full.setAttribute('aria-label','顯示完整歷史訊息');
+        let end=virtual?Math.min(phoneRows.length,start+HISTORY_PAGE_SIZE):phoneRows.length;
+        let raf=0;
+        const heights=virtual&&previous?.count===phoneRows.length&&previous.heights?.length===phoneRows.length
+          ?previous.heights.slice():Array(phoneRows.length).fill(96);
+        const rows=()=>[...thread.querySelectorAll(':scope > [data-phone-message-index]')];
+        const sum=(from,to)=>{let total=0;for(let i=from;i<to;i++)total+=heights[i];return total;};
+        function measure(){
+          for(const row of rows()){
+            const i=Number(row.dataset.phoneMessageIndex);
+            const h=row.getBoundingClientRect().height+parseFloat(getComputedStyle(row).marginBottom||0);
+            if(Number.isFinite(h)&&h>0)heights[i]=h;
+          }
+        }
+        function spacers(){
+          topSpacer.style.height=sum(0,start)+'px';
+          bottomSpacer.style.height=sum(end,phoneRows.length)+'px';
+        }
+        function anchorPosition(){
+          const pos=Math.max(0,thread.getBoundingClientRect().top-topSpacer.getBoundingClientRect().top);
+          let i=0,offset=pos;
+          while(i<heights.length-1&&offset>=heights[i]){offset-=heights[i++];}
+          return {i,offset};
+        }
+        function reconcile(next,nextEnd){
+          const existing=new Map(rows().map(row=>[Number(row.dataset.phoneMessageIndex),row]));
+          for(const [i,row] of existing)if(i<next||i>=nextEnd)row.remove();
+          let before=bottomSpacer;
+          for(let i=nextEnd-1;i>=next;i--){
+            const row=existing.get(i)||makeMessageRow(phoneRows[i],i);
+            if(row.nextSibling!==before)thread.insertBefore(row,before);
+            before=row;
+          }
+          start=next;end=nextEnd;view.start=start;
+          measure();spacers();
+        }
+        function restoreAnchor(anchor){
+          const node=thread.querySelector('[data-phone-message-index="'+anchor.i+'"]');
+          if(node)thread.scrollTop+=node.getBoundingClientRect().top-thread.getBoundingClientRect().top+anchor.offset;
+        }
+        function scrollWindow(){
+          raf=0;
+          if(!virtual||readingThread!==view||!thread.isConnected)return;
+          measure();
+          const anchor=anchorPosition();
+          const atBottom=thread.scrollHeight-thread.clientHeight-thread.scrollTop<=24;
+          const lastStart=Math.max(0,phoneRows.length-HISTORY_PAGE_SIZE);
+          if(!atBottom&&anchor.i>=start+8&&anchor.i<end-12)return;
+          const next=atBottom?lastStart:Math.min(lastStart,Math.max(0,anchor.i-16));
+          if(next===start)return;
+          reconcile(next,Math.min(phoneRows.length,next+HISTORY_PAGE_SIZE));
+          if(atBottom)thread.scrollTop=thread.scrollHeight;else restoreAnchor(anchor);
+        }
+        const schedule=()=>{if(virtual&&!raf)raf=requestAnimationFrame(scrollWindow);};
+        function expandHistory(focus=false){
+          if(!virtual)return;
+          measure();const anchor=anchorPosition();
+          const bottom=thread.scrollHeight-thread.clientHeight-thread.scrollTop<=24;
+          virtual=false;view.fullHistory=true;view.heights=undefined;
+          view.cleanup?.();
+          reconcile(0,phoneRows.length);
+          topSpacer.remove();bottomSpacer.remove();
+          thread.removeAttribute('data-virtual-history');full.remove();
+          if(bottom)thread.scrollTop=thread.scrollHeight;else restoreAnchor(anchor);
+          if(focus){thread.tabIndex=-1;thread.focus({preventScroll:true});}
+        }
+        // Never detach a row while its interactive control is being used.
+        // The complete accessible history is also available without scrolling.
+        const onFocus=e=>{if(e.target.closest?.('[data-phone-message-index]'))expandHistory();};
+        const onPointer=e=>{if(e.target.closest?.('[data-phone-message-index] button,[data-phone-message-index] summary,[data-phone-message-index] a'))expandHistory();};
+        if(virtual){
+          view.heights=heights;
+          thread.dataset.virtualHistory='1';
+          thread.append(topSpacer);insertRows(start,end);thread.append(bottomSpacer);spacers();
+          area.querySelector('.bp-app-header')?.append(full);full.onclick=()=>expandHistory(true);
+          thread.addEventListener('scroll',schedule,{passive:true});
+          thread.addEventListener('focusin',onFocus);
+          thread.addEventListener('pointerdown',onPointer);
+          view.layout=()=>{if(virtual){measure();spacers();}};
+          view.cleanup=()=>{if(raf)cancelAnimationFrame(raf);raf=0;thread.removeEventListener('scroll',schedule);thread.removeEventListener('focusin',onFocus);thread.removeEventListener('pointerdown',onPointer);};
+        }else{
+          if(start>0){updateEarlier();thread.append(earlier);}
+          insertRows(start,phoneRows.length);
+        }
         earlier.onclick=()=>{
           if(!thread.isConnected||readingThread?.node!==thread||start<=0)return;
           const anchor=earlier.nextElementSibling;
@@ -501,7 +594,7 @@
                 stop.onclick=()=>{window.BAOStoryVoice.stopPlayback();voiceStatus.textContent='已停止播放。';};
                 const controls=$('div','bp-voice-read-controls');controls.append(play,stop);if(voiceMessage)row.querySelector('.bp-bubble').append(controls);else row.append(controls);
               };
-              thread.querySelectorAll(':scope > .bp-chat-row').forEach((row,offset)=>decorateRow(row,phoneRows[start+offset],start+offset));
+              rows().forEach(row=>{const index=Number(row.dataset.phoneMessageIndex);decorateRow(row,phoneRows[index],index);});
             }
             dmPhotos=window.BAOPhoneDMPhotos?.mount({form,thread,target,active,refresh:render,historyPlan});
             const state=ownerState,card=ownerCharacter,photoDraft=dmPhotos;
