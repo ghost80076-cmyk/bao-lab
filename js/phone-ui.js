@@ -387,7 +387,8 @@
         area.classList.add('bp-chat-page');
         const thread = area.querySelector('.bp-thread');
         const readingTarget=chatPhotoTarget(config,selectedThread()?.id||'',ownerState);
-        readingThread={node:thread,key:readingTarget?JSON.stringify([readingTarget.key,readingTarget.prefix]):null};
+        const readingScope=window.BAOStoryLibrary?.refs?.()||{};
+        readingThread={node:thread,key:readingTarget?JSON.stringify([readingScope.storyId,readingScope.chapterId,readingTarget.key,readingTarget.prefix]):null};
         if(!(selectedThread()?.messages || config.chat).length)emptyState(thread,'目前沒有訊息','你可以在下方明確傳送訊息，或回到故事繼續互動。');
         const phoneRows=selectedThread()?.messages || config.chat;
         phoneRows.forEach(item => {
