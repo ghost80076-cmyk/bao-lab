@@ -1,0 +1,206 @@
+/* Optional realtime audio transport. No storage, story mutation, or default provider. */
+(function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  if(root)root.BAOStoryRealtimeVoice=api;
+})(typeof window==='undefined'?null:window,function(){
+  'use strict';
+  const MAX_SESSION_MS=5*60*1000, START_TIMEOUT_MS=30000;
+  const ENDPOINT='https://api.openai.com/v1/realtime/calls';
+  const safeText=(value,max)=>typeof value==='string'?value.slice(0,max):'';
+  const noop=()=>{};
+  const safeCall=(fn,...args)=>{try{fn?.(...args);}catch(_){}};
+  // Providers expose a single-use connect({signal,emit,fail}) -> transport
+  // with close(), setMuted(boolean), interrupt(). A close must stop audio now.
+  // The UI owns the exact story/chapter/recipient guard and reviewed context.
+  function createSession({adapter,active,consent=false,durationMs=MAX_SESSION_MS,onStatus,onEvent,
+    clock=()=>Date.now(),setTimer=setTimeout,clearTimer=clearTimeout}={}){
+    if(typeof adapter?.connect!=='function'||adapter.duplex!==true||typeof active!=='function')
+      throw new Error('即時語音介面不可用。');
+    if(!Number.isSafeInteger(durationMs)||durationMs<1000||durationMs>MAX_SESSION_MS)
+      throw new Error('通話時間上限不符。');
+    let status='idle',transport=null,controller=null,timer=null,deadline=0,muted=true;
+    const valid=()=>{try{return active()===true;}catch(_){return false;}};
+    const change=(next,reason='')=>{status=next;safeCall(onStatus,{status,reason,muted});};
+    const clear=()=>{if(timer!==null)clearTimer(timer);timer=null;};
+    const close=(reason='hangup')=>{
+      if(status==='closed')return;
+      status='closed';muted=true;clear();controller?.abort();
+      const old=transport;transport=null;safeCall(()=>old?.close());change('closed',reason);
+    };
+    const check=()=>{
+      if(status!=='connecting'&&status!=='connected')return false;
+      if(!valid()){close('scope-changed');return false;}
+      if(clock()>=deadline){close('duration-limit');return false;}
+      return true;
+    };
+    const tick=()=>{
+      timer=null;
+      if(check())timer=setTimer(tick,Math.min(250,Math.max(1,deadline-clock())));
+    };
+    const start=async()=>{
+      if(status!=='idle'||consent!==true||!valid())return false;
+      controller=new AbortController();deadline=clock()+Math.min(durationMs,START_TIMEOUT_MS);
+      change('connecting');if(!check())return false;tick();
+      try{
+        const result=await adapter.connect({signal:controller.signal,
+          emit:event=>{if(check()&&status==='connected')safeCall(onEvent,event);},
+          fail:()=>close('transport-error')});
+        if(status==='closed'||!check()){safeCall(()=>result?.close());return false;}
+        if(!result||typeof result.close!=='function'||typeof result.setMuted!=='function'||typeof result.interrupt!=='function'){
+          safeCall(()=>result?.close());close('invalid-transport');return false;
+        }
+        transport=result;
+        transport.setMuted(true);
+        deadline=clock()+durationMs;
+        change('connected');return status==='connected';
+      }catch(_){close('connection-failed');return false;}
+    };
+    function setMuted(value){
+      if(!check()||status!=='connected'||typeof value!=='boolean')return false;
+      try{transport.setMuted(value);muted=value;change('connected');return true;}
+      catch(_){close('transport-error');return false;}
+    }
+    function interrupt(){
+      if(!check()||status!=='connected')return false;
+      try{return transport.interrupt()===true;}catch(_){close('transport-error');return false;}
+    }
+    return Object.freeze({start,close,setMuted,interrupt,get status(){return status;},get muted(){return muted;}});
+  }
+  function normalizeEvent(event){
+    if(!event||typeof event.type!=='string')return null;
+    const id=safeText(event.item_id,128);
+    switch(event.type){
+      case 'input_audio_buffer.speech_started':return {type:'speech-start'};
+      case 'input_audio_buffer.speech_stopped':return {type:'speech-stop'};
+      case 'conversation.item.input_audio_transcription.completed':
+        return id?{type:'transcript',speaker:'player',id,text:safeText(event.transcript,4000)}:null;
+      case 'response.output_audio_transcript.done':
+        return id?{type:'transcript',speaker:'npc',id,text:safeText(event.transcript,4000),responseId:safeText(event.response_id,128)}:null;
+      case 'response.created':return {type:'response-start',id:safeText(event.response?.id,128)};
+      case 'response.done':return {type:'response-end',id:safeText(event.response?.id,128),
+        status:['completed','cancelled','failed','incomplete'].includes(event.response?.status)?event.response.status:'unknown'};
+      case 'output_audio_buffer.started':return {type:'playback-start'};
+      case 'output_audio_buffer.stopped':return {type:'playback-stop'};
+      case 'output_audio_buffer.cleared':return {type:'playback-cleared'};
+      default:return null;
+    }
+  }
+  // Concrete official WebRTC adapter: a caller-provided, short-lived client
+  // secret, never a standard API key. No arbitrary destination or retry.
+  // getClientSecret is the player's approved credential issuer, not a platform
+  // backend. This module does not implement or call an issuer by itself.
+  function openAIWebRTC({getClientSecret,instructions,audio,env={}}={}){
+    const request=env.fetch||((...args)=>fetch(...args));
+    const peer=env.peer||(()=>new RTCPeerConnection());
+    const media=env.media||(()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false}));
+    const now=env.now||(()=>Date.now());
+    if(typeof getClientSecret!=='function'||typeof instructions!=='string'||!instructions.trim()||instructions.length>12000||
+      !audio||typeof audio.pause!=='function'||typeof audio.play!=='function')
+      throw new Error('即時語音設定不完整。');
+    let used=false;
+    return Object.freeze({duplex:true,protocol:'openai-webrtc',async connect({signal,emit=noop,fail=noop}){
+      if(used||!signal||signal.aborted)throw new Error('通話授權失效。');
+      used=true;
+      let closed=false,pc=null,dc=null,local=null,remote=null,ready=false;
+      let responseId='',playing=false,resolveReady,rejectReady;
+      const readyPromise=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject;});
+      // The handshake may fail before the ready promise is awaited.
+      readyPromise.catch(noop);
+      const stopStream=stream=>{for(const t of stream?.getTracks?.()||[])safeCall(()=>t.stop());};
+      const close=()=>{
+        if(closed)return;closed=true;ready=false;
+        signal.removeEventListener('abort',close);
+        rejectReady(new Error('通話已結束。'));
+        stopStream(local);stopStream(remote);
+        local=null;remote=null;
+        safeCall(()=>audio.pause());audio.muted=true;audio.srcObject=null;
+        if(dc){dc.onopen=dc.onmessage=dc.onerror=dc.onclose=null;safeCall(()=>dc.close());}
+        if(pc){pc.ontrack=pc.onconnectionstatechange=null;safeCall(()=>pc.close());}
+      };
+      const guard=()=>{if(closed||signal.aborted)throw new Error('通話已取消。');};
+      const failed=()=>{if(closed)return;close();safeCall(fail);};
+      const send=event=>{
+        guard();if(dc?.readyState!=='open')throw new Error('資料通道尚未連線。');
+        dc.send(JSON.stringify(event));
+      };
+      signal.addEventListener('abort',close,{once:true});
+      try{
+        const acquired=await media();
+        if(closed||signal.aborted){stopStream(acquired);guard();}
+        local=acquired;
+        audio.autoplay=false;audio.muted=true;
+        const tracks=local?.getAudioTracks?.()||[];
+        if(tracks.length!==1)throw new Error('麥克風不可用。');
+        for(const t of local.getTracks())t.enabled=false;
+        const auth=await getClientSecret({signal});guard();
+        // Official ephemeral secrets use ek_; require a short initiation window.
+        let secret=auth?.value;
+        const expiry=Number(auth?.expires_at)*1000;
+        if(typeof secret!=='string'||!/^ek_[A-Za-z0-9_-]{12,512}$/.test(secret)||
+          !Number.isFinite(expiry)||expiry<=now()||expiry-now()>10*60*1000)
+          throw new Error('需要有效短效憑證。');
+        pc=peer();guard();pc.addTrack(tracks[0],local);
+        pc.ontrack=e=>{
+          if(closed){safeCall(()=>e.track?.stop());return;}
+          if(e.track?.kind!=='audio'||!e.streams?.[0]){safeCall(()=>e.track?.stop());return;}
+          if(remote&&remote!==e.streams[0])stopStream(remote);
+          remote=e.streams[0];audio.srcObject=remote;
+          // Keep remote audio silent until the session update is accepted.
+          if(ready)try{Promise.resolve(audio.play()).catch(failed);}catch(_){failed();}
+        };
+        pc.onconnectionstatechange=()=>{
+          if(['failed','closed','disconnected'].includes(pc.connectionState))failed();
+        };
+        dc=pc.createDataChannel('oai-events');
+        dc.onopen=()=>{
+          try{send({type:'session.update',session:{type:'realtime',instructions,
+            output_modalities:['audio'],tools:[],tool_choice:'none',
+            audio:{input:{turn_detection:{type:'server_vad',create_response:true,interrupt_response:true}}}}});}
+          catch(_){failed();}
+        };
+        dc.onmessage=e=>{
+          if(closed||typeof e.data!=='string'||e.data.length>262144)return;
+          let event;try{event=JSON.parse(e.data);}catch(_){return;}
+          if(event?.type==='error'){failed();return;}
+          if(event?.type==='session.updated'&&!ready){
+            const session=event.session;
+            const vad=session?.audio?.input?.turn_detection;
+            if(session?.instructions!==instructions||session?.tools?.length!==0||
+              !Array.isArray(session.output_modalities)||session.output_modalities.length!==1||session.output_modalities[0]!=='audio'||
+              vad?.type!=='server_vad'||vad.interrupt_response!==true||vad.create_response!==true){failed();return;}
+            ready=true;audio.muted=false;
+            if(remote)try{Promise.resolve(audio.play()).catch(failed);}catch(_){failed();return;}
+            resolveReady();return;
+          }
+          if(!ready)return;
+          const normalized=normalizeEvent(event);if(!normalized)return;
+          if(normalized.type==='response-start')responseId=normalized.id;
+          if(normalized.type==='response-end'&&normalized.id===responseId)responseId='';
+          if(normalized.type==='playback-start')playing=true;
+          if(normalized.type==='playback-stop'||normalized.type==='playback-cleared')playing=false;
+          safeCall(emit,normalized);
+        };
+        dc.onerror=dc.onclose=failed;
+        const offer=await pc.createOffer();guard();
+        await pc.setLocalDescription(offer);guard();
+        if(expiry<=now())throw new Error('短效憑證已過期。');
+        const response=await request(ENDPOINT,{method:'POST',signal,redirect:'error',credentials:'omit',cache:'no-store',
+          headers:{Authorization:'Bearer '+secret,'Content-Type':'application/sdp'},body:offer.sdp});
+        secret='';guard();
+        if(!response.ok)throw new Error('即時語音連線失敗。');
+        const sdp=await response.text();guard();
+        if(!sdp.startsWith('v=0')||sdp.length>262144)throw new Error('連線格式不符。');
+        await pc.setRemoteDescription({type:'answer',sdp});guard();
+        await readyPromise;guard();
+        return Object.freeze({close,setMuted(value){guard();for(const t of tracks)t.enabled=!value;},
+          interrupt(){guard();if(!ready)return false;
+            if(responseId)send({type:'response.cancel',response_id:responseId});
+            if(playing||responseId)send({type:'output_audio_buffer.clear'});
+            return Boolean(playing||responseId);
+          }});
+      }catch(_){close();throw new Error('即時語音連線失敗或已取消。');}
+    }});
+  }
+  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent});
+});
