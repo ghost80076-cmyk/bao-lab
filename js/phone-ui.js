@@ -12,6 +12,26 @@
   const backgroundInert = new Map();
   let prevFocus = null, selfDragging = null, activeThread = '';
   let ownerState=null, ownerCharacter=null, eventNotice='';
+  // Reading position is local to this open overlay and exact recipient set.
+  // Never serialize it into story state or carry it across chapters/works.
+  const readingPositions=new Map();
+  let readingThread=null;
+  function rememberReading(){
+    const view=readingThread;readingThread=null;
+    if(!view?.node.isConnected||!view.key)return;
+    const thread=view.node;
+    const max=Math.max(0,thread.scrollHeight-thread.clientHeight);
+    readingPositions.delete(view.key);
+    readingPositions.set(view.key,{top:thread.scrollTop,bottom:max-thread.scrollTop<=24});
+    while(readingPositions.size>31)readingPositions.delete(readingPositions.keys().next().value);
+  }
+  function restoreReading(){
+    const view=readingThread;
+    if(!view?.node.isConnected)return;
+    const previous=view.key?readingPositions.get(view.key):null;
+    const thread=view.node;
+    thread.scrollTop=previous&&!previous.bottom?previous.top:thread.scrollHeight;
+  }
   const itemsFor = app => Puzzles?.visibleItems(config,ownerState?.phoneInteractions,app) || config[app==='kakao'?'threads':app];
   const accessFor = target => Puzzles?.access(config,ownerState?.phoneInteractions,target) || {exists:true,locked:false,hidden:false};
   const selectedThread = () => config.threads.find(item => item.id === activeThread);
@@ -185,6 +205,7 @@
     playing = false; position = 0; trackIndex = -1; expanded = false;
   }
   function close() {
+    readingThread=null;readingPositions.clear();
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
     voicePanel?.cleanup();voicePanel=null;
     imageCollectionCleanup(); imageCollectionCleanup=()=>{};
@@ -261,6 +282,7 @@
   }
   function handle() { const node=button('', 'home', 'bp-home-handle');node.setAttribute('aria-label','返回手機桌面');return node; }
   function render() {
+    rememberReading();
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
     voicePanel?.cleanup();voicePanel=null;
     imageCollectionCleanup(); imageCollectionCleanup=()=>{};
@@ -276,6 +298,7 @@
     root.querySelector('.bp-event-notice')?.remove();
     if(eventNotice){const notice=$('div','bp-event-notice'+(page==='kakao' && subpage==='chat'?' bp-chat-notice':''));notice.setAttribute('role','status');
       const dismiss=button('×','dismiss-notice');dismiss.setAttribute('aria-label','關閉手機通知');add(notice,$('span','',eventNotice),dismiss);root.querySelector('.bp-frame').append(notice);}
+    restoreReading();
     updateClock();
     if (!clock) clock=window.setInterval(updateClock,1000);
   }
@@ -363,6 +386,8 @@
         add(area,appHeader(threadName(selectedThread())),$('div','bp-thread'));
         area.classList.add('bp-chat-page');
         const thread = area.querySelector('.bp-thread');
+        const readingTarget=chatPhotoTarget(config,selectedThread()?.id||'',ownerState);
+        readingThread={node:thread,key:readingTarget?JSON.stringify([readingTarget.key,readingTarget.prefix]):null};
         if(!(selectedThread()?.messages || config.chat).length)emptyState(thread,'目前沒有訊息','你可以在下方明確傳送訊息，或回到故事繼續互動。');
         const phoneRows=selectedThread()?.messages || config.chat;
         phoneRows.forEach(item => {
@@ -440,7 +465,8 @@
 
           }
         }
-        window.setTimeout(()=>{ if (thread.isConnected) thread.scrollTop = thread.scrollHeight; },0);
+        // Restore only after the chat is attached; do not force a later scroll
+        // while the player may already be reading or handling a draft.
       } else if (profile) {
         add(area,appHeader('個人檔案'),image(config.instagram.avatar,'bp-profile-avatar',config.userName.slice(0,1)||'●'),
           $('h2','bp-centered',config.userName || '我'));
