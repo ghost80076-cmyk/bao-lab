@@ -388,7 +388,7 @@ test('Phone header swipe returns safely and respects reduced motion',async({page
 });
 
 
-test('long Phone history loads an old photo with its original reply',async({page})=>{
+test('virtual Phone history unmounts and restores an old photo with its original reply',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await story(page,true);
   await page.evaluate(()=>{
@@ -401,15 +401,23 @@ test('long Phone history loads an old photo with its original reply',async({page
   await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('.bp-friend').last().click();
   const thread=page.locator('.bp-thread');
   await expect(thread.locator('.bp-chat-row:not(.bp-dm-photo)')).toHaveCount(50);
+  await expect(thread).toHaveAttribute('data-virtual-history','1');
   await expect(thread.locator('.bp-dm-photo')).toHaveCount(0);
-  await thread.locator('.bp-history-more').click();
-  await expect(thread.locator('.bp-dm-photo')).toHaveCount(0);
-  await thread.locator('.bp-history-more').click();
-  await expect(thread.locator('.bp-history-more')).toHaveCount(0);
-  await expect(thread.locator('.bp-chat-row:not(.bp-dm-photo)')).toHaveCount(150);
+  await thread.evaluate(n=>{n.scrollTop=0;});
   await expect(thread.locator('.bp-dm-photo')).toHaveCount(1);
+  await expect(thread.locator('.bp-chat-row:not(.bp-dm-photo)')).toHaveCount(50);
   await expect(thread.locator('.bp-dm-photo')).toContainText('測試照片');
   expect(await thread.locator('.bp-dm-photo').evaluate(node=>node.previousElementSibling?.dataset.phoneMessageIndex)).toBe('0');
+  await thread.evaluate(n=>{n.scrollTop=n.scrollHeight;});
+  await expect(thread.locator('[data-phone-message-index="149"]')).toHaveCount(1);
+  await expect(thread.locator('.bp-dm-photo')).toHaveCount(0);
+  await thread.evaluate(n=>{n.scrollTop=0;});
+  await expect(thread.locator('.bp-dm-photo')).toHaveCount(1);
+  expect(await thread.locator('.bp-dm-photo').evaluate(node=>node.previousElementSibling?.dataset.phoneMessageIndex)).toBe('0');
+  await thread.locator('.bp-dm-photo button').focus();
+  await expect(thread).not.toHaveAttribute('data-virtual-history','1');
+  await expect(thread.locator('.bp-chat-row:not(.bp-dm-photo)')).toHaveCount(150);
+  await expect(thread.locator('.bp-dm-photo')).toHaveCount(1);
 });
 
 
@@ -438,7 +446,7 @@ test('virtual text history keeps voice interaction accessible and does not remou
   await page.setViewportSize({width:390,height:844});
   await story(page,true);
   await page.evaluate(()=>{
-    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'A',apps:['kakao'],chat:Array.from({length:150},(_,i)=>({from:'them',senderId:'A',text:'不同長度 '+i+' '+('文字 '.repeat(i%12+1))}))});
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'A',apps:['kakao'],chat:Array.from({length:150},(_,i)=>({from:'them',senderId:'A',kind:i===0?'voice':'text',text:'不同長度 '+i+' '+('文字 '.repeat(i%12+1))}))});
     App.renderChatShell(false);
   });
   await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
@@ -449,6 +457,7 @@ test('virtual text history keeps voice interaction accessible and does not remou
   await thread.evaluate(n=>{n.scrollTop=0;});
   await expect(thread.locator('[data-phone-message-index="0"]')).toHaveCount(1);
   await expect(thread.locator('[data-phone-message-index="149"]')).toHaveCount(0);
+  await expect(thread.locator('[data-phone-message-index="0"] .bp-voice-transcript')).toContainText('不同長度 0');
   const control=thread.locator('[data-phone-message-index="0"] [data-voice-phone-play]');
   await control.focus();
   await expect(thread).not.toHaveAttribute('data-virtual-history','1');
