@@ -422,3 +422,32 @@ test('last public contact status stays recipient scoped and does not send a requ
   expect(await page.evaluate(()=>window.__presenceSends)).toBe(0);
   expect(await page.evaluate(()=>BAOPhoneStoryCore.notifications(GameState.current.phoneUI))).toEqual([]);
 });
+
+
+test('ordinary story turns may deliver a due NPC schedule message once, never before the story clock',async({page})=>{
+  await ready(page);
+  const result=await page.evaluate(({OPEN,CLOSE})=>{
+    GameState.current.npcs=[{npc_id:'a',name:'林曼',presence:'present',aliases:[]}];
+    GameState.current.worldClock={version:1,tickMinutes:0,nextEventSeq:1,scheduledEvents:[]};
+    Chat.add('user','我繼續看書。');
+    const scheduled=BAONPCTimeline.schedule({npcId:'a',text:'PRIVATE_TASK',inMinutes:10,kind:'decision'});
+    const row={scheduleId:'nt-1',threadId:'',senderId:'林曼',text:'我晚點回來。',quote:'林曼傳來訊息：「我晚點回來。」'};
+    const reply=()=>Chat.add('assistant',row.quote+OPEN+JSON.stringify({scheduledMessages:[row]})+CLOSE);
+    const premature=reply();
+    GameState.current.worldClock.tickMinutes=10;BAONPCTimeline.advance();
+    const prompt=App.buildSystemPrompt();
+    Chat.add('user','我繼續等待。');const accepted=reply();
+    Chat.add('user','我繼續等。');const duplicate=reply();
+    return {scheduled,premature:premature.phonePatch||null,accepted:accepted.phonePatch||null,duplicate:duplicate.phonePatch||null,
+      prompt,phone:GameState.current.phoneUI,schedule:BAONPCTimeline.snapshot('a').schedules[0]};
+  },{OPEN,CLOSE});
+  expect(result.scheduled).toBe(true);
+  expect(result.premature).toBeNull();
+  expect(result.prompt).toContain('【可引用的日程手機活動】');
+  expect(result.accepted.scheduledMessages).toHaveLength(1);
+  expect(result.duplicate).toBeNull();
+  expect(result.phone.chat).toHaveLength(1);
+  expect(result.phone.notifications).toHaveLength(1);
+  expect(result.schedule.status).toBe('ready');
+  await expect(page.locator('#bao-phone-launch')).toHaveAttribute('data-unread','1');
+});
