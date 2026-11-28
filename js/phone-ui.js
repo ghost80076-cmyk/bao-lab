@@ -16,6 +16,7 @@
   // Never serialize it into story state or carry it across chapters/works.
   const readingPositions=new Map();
   let readingThread=null;
+  let previousView='';
   function rememberReading(){
     const view=readingThread;readingThread=null;
     if(!view?.node.isConnected||!view.key)return;
@@ -205,7 +206,7 @@
     playing = false; position = 0; trackIndex = -1; expanded = false;
   }
   function close() {
-    readingThread=null;readingPositions.clear();
+    readingThread=null;readingPositions.clear();previousView='';
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
     voicePanel?.cleanup();voicePanel=null;
     imageCollectionCleanup(); imageCollectionCleanup=()=>{};
@@ -260,6 +261,23 @@
       if (page === 'lock' && startY !== null && startY - e.clientY > 48) enterHome();
       startY = null;
     });
+    // Right-swipe on a non-interactive app header only. Never steal a
+    // scroll, recorder gesture, draft, or an active call from the player.
+    let backSwipe=null;
+    const viewKey=()=>JSON.stringify([page,subpage,activeThread]);
+    const canSwipeBack=()=>root===overlay&&['phone','kakao','photos','notes','x','notifications'].includes(page)&&!(page==='kakao'&&subpage==='chat')&&!screen.querySelector('form')&&!document.querySelector('[data-image-dialog],.yoru-voice-dialog[open]');
+    overlay.addEventListener('pointerdown',e=>{
+      backSwipe=null;
+      if(e.pointerType!=='touch'||!e.isPrimary||!canSwipeBack()||!e.target.closest('.bp-app-header')||e.target.closest('button,input,textarea,select,a,summary,[contenteditable]'))return;
+      backSwipe={id:e.pointerId,x:e.clientX,y:e.clientY,view:viewKey()};
+    });
+    overlay.addEventListener('pointercancel',()=>{backSwipe=null;});
+    overlay.addEventListener('pointerup',e=>{
+      const start=backSwipe;backSwipe=null;
+      if(!start||e.pointerId!==start.id||start.view!==viewKey()||!canSwipeBack())return;
+      const dx=e.clientX-start.x,dy=Math.abs(e.clientY-start.y);
+      if(dx>=64&&dx>dy*1.8&&dy<=36)goBack();
+    });
     clock = window.setInterval(updateClock, 1000);
     render(); dismiss.focus({preventScroll:true});
   }
@@ -287,8 +305,11 @@
     voicePanel?.cleanup();voicePanel=null;
     imageCollectionCleanup(); imageCollectionCleanup=()=>{};
     if (!screen || !config) return;
+    const view=JSON.stringify([page,subpage,activeThread]);
+    const navigating=!!previousView&&previousView!==view;
+    previousView=view;
     screen.replaceChildren();
-    screen.className = 'bp-screen bp-' + page;
+    screen.className = 'bp-screen bp-' + page+(navigating?' bp-nav-enter':'');
     if (page === 'lock') renderLock();
     else if (page === 'home') renderHome();
     else if (page === 'instagram') renderInstagram();
@@ -878,6 +899,11 @@
     }
     sendToStory(value,form.dataset.phoneForm==='video'?'Instagram 視訊':'KakaoTalk');
   }
+  function goBack(){
+    if(page==='spotify' && expanded){expanded=false;return render();}
+    if(['kakao','photos','notes','x'].includes(page) && subpage){subpage='';return render();}
+    return enterHome();
+  }
   function onAction(e) {
     const target=e.target.closest('[data-phone-action]');if(!target || target.disabled)return;
     const action=target.dataset.phoneAction;
@@ -889,11 +915,7 @@
     if (action==='unlock')return enterHome();
     if (action==='home')return enterHome();
     if (action==='notifications'){page='notifications';subpage='';render();return;}
-    if (action==='back') {
-      if(page==='spotify' && expanded){expanded=false;return render();}
-      if(['kakao','photos','notes','x'].includes(page) && subpage){subpage='';return render();}
-      return enterHome();
-    }
+    if (action==='back') return goBack();
     if (action.startsWith('app:')) {
       const next=action.slice(4);
       if(!config.apps.includes(next))return;
