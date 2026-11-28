@@ -69,3 +69,9 @@
 .bp-voice-bubble .bp-voice-read-controls{flex-direction:row;margin-top:4px}
 .bp-voice-transcript{font-size:12px;overflow-wrap:anywhere}
 .bp-voice-transcript summary{cursor:pointer;min-height:32px;padding:6px 0}
+
+/* Call presentation: identity and current turn first, advanced controls collapsed. */
+.yoru-voice-call .yoru-call-avatar{display:grid;place-items:center;width:76px;height:76px;margin:16px auto 8px;border-radius:50%;font-size:32px;font-weight:600;background:#514069;color:#fff;border:1px solid #a99ae9}
+.yoru-voice-call>[role=status]{text-align:center;min-height:1.6em;overflow-wrap:anywhere}
+.yoru-call-transcript{margin:6px 0}
+.yoru-call-hold{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
