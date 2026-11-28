@@ -23,6 +23,21 @@
       return !!access&&access.exists&&!access.locked&&!access.hidden;
     });
   };
+  const scheduleTargets=()=>{
+    const state=GameState.current,display=Core.mergeDisplay(activePhone(),state?.phoneUI);
+    const tick=state?.worldClock?.tickMinutes;
+    const due=(window.BAONPCTimeline?.pendingContext?.()||[]).filter(task=>Number.isSafeInteger(tick)&&Number.isSafeInteger(task.due_minutes)&&task.due_minutes<=tick);
+    return Core.scheduleTargets(display,due,state?.phoneUI,id=>{
+      const access=window.BAOPhoneInteractionCore?.access(display,state?.phoneInteractions,{app:'kakao',id});
+      return !!access&&access.exists&&!access.locked&&!access.hidden;
+    });
+  };
+  const scopedActivity=(patch,user,prose,voiceScope)=>{
+    const candidate=scopedPresence(patch);
+    if(!candidate?.scheduledMessages)return candidate;
+    const ordinary=user?.role==='user'&&!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(user.content||'').trim())&&!voiceScope;
+    return Core.visibleScheduled(candidate,ordinary?scheduleTargets():[],prose);
+  };
   const originalAdd = Chat.add.bind(Chat);
   // Called by App only AFTER its in-flight story / message-signature guard.
   // Invalid, empty or non-phone updates leave the original prose untouched.
@@ -37,7 +52,7 @@
       const access=window.BAOPhoneInteractionCore?.access(source,GameState.current.phoneInteractions,{app:'x',id});
       return !access || (access.exists && !access.locked && !access.hidden);
     }) : parsed.patch;
-    const patch=scopedPresence(candidate);
+    const patch=scopedActivity(candidate,user,parsed.text,voiceScope);
     const message = originalAdd(role, parsed.text);
     if (patch) {
       message.phonePatch = patch;
@@ -59,8 +74,10 @@
       const detail=window.BAOPhonePlayerCore?.ownerDescription(GameState.current,App.activeCharacter?.phone_ui,Core.mergeDisplay(activePhone(),GameState.current.phoneUI)) || '';
       // Phone contract is stable; the story owner's editable identity is a
       // dynamic prompt-cache partition rather than part of the stable prefix.
+      const targets=scheduleTargets();
       return text + '\n\n' + Core.PROMPT +
-        (detail ? '\n\n【本輪人物覆寫】\n'+detail : '');
+        (detail ? '\n\n【本輪人物覆寫】\n'+detail : '')+
+        (targets.length?'\n\n【可引用的日程手機活動】（僅 ID 對應，非事件已發生）\n'+JSON.stringify(targets.map(({actor,...row})=>row)):'');
     });
   }
   // Rebuild only from stored, selected reply evidence. The status model must
@@ -84,5 +101,5 @@
     owner.phoneUI = shadow.phoneUI;
     return { applied: true, unconfirmed: false };
   };
-  window.BAOPhoneStoryBridge = Object.freeze({enabled, rebuildFromHistory, extractRevision: (content,user) => {if(!enabled())return {text:String(content||''),patch:null};const parsed=Core.extract(content);const preceding=user||Chat.messages.slice().reverse().find(m=>m.role==='user');return {...parsed,patch:scopedPresence(callPatch(parsed.patch,preceding))};}});
+  window.BAOPhoneStoryBridge = Object.freeze({enabled, rebuildFromHistory, extractRevision: (content,user) => {if(!enabled())return {text:String(content||''),patch:null};const parsed=Core.extract(content);const preceding=user||Chat.messages.slice().reverse().find(m=>m.role==='user');return {...parsed,patch:scopedActivity(callPatch(parsed.patch,preceding),preceding,parsed.text,window.BAOStoryNativeTurn?.phoneReplyScope?.())};}});
 })();
