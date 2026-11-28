@@ -1225,7 +1225,7 @@ test('NPC chooses a Phone voice message in the existing story turn and playback 
 });
 
 
-test('one-to-one push to talk sends a confirmed transcript through the existing story turn and plays only the caller',async({page})=>{
+for(const auto of [false,true])test('one-to-one push to talk uses the existing story turn and plays only the caller, auto='+auto,async({page})=>{
  await setup(page,390);
  await page.evaluate(()=>{
    App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A'},{id:'b',name:'B'}],threads:[{id:'private-a',name:'A 私訊',participants:['a'],messages:[]},{id:'group-ab',name:'AB 群聊',participants:['a','b'],messages:[]}]};
@@ -1241,12 +1241,17 @@ test('one-to-one push to talk sends a confirmed transcript through the existing 
  await enter('A 私訊');await page.getByRole('button',{name:'開始角色語音通話'}).click();
  const d=page.getByRole('dialog',{name:'角色語音通話'});await expect(d).toBeVisible();expect(requests).toBe(0);
  await expect(d.getByRole('button',{name:'按住說話'})).toBeDisabled();
- await d.getByLabel('我同意使用瀏覽器語音辨識服務（可能連網）').check();
- const hold=d.getByRole('button',{name:'按住說話'});await hold.focus();await page.keyboard.down('Space');
- await expect(d.getByLabel('通話逐字稿（可修改）')).toHaveValue('今天好累');await page.keyboard.up('Space');
- expect(requests).toBe(0);
+ await expect(d.getByLabel('通話回覆自動播放（使用已授權聲線；自訂服務可能收費）')).toBeHidden();
+ await d.getByText('通話設定',{exact:true}).click();
  await d.getByLabel('通話回覆自動播放（使用已授權聲線；自訂服務可能收費）').check();
- await d.getByRole('button',{name:'送出這句話'}).click();
+ await d.getByText('通話設定',{exact:true}).click();
+ await d.getByLabel('我同意使用瀏覽器語音辨識服務（可能連網）').check();
+ if(auto)await d.getByLabel('放開即送出辨識文字（依原故事模型計費）').check();
+ const hold=d.getByRole('button',{name:'按住說話'});await hold.focus();await page.keyboard.down('Space');
+ await expect(d.getByLabel('通話逐字稿（可修改）')).toHaveValue('今天好累');
+ expect(requests).toBe(0);
+ await page.keyboard.up('Space');
+ if(!auto){expect(requests).toBe(0);await d.getByRole('button',{name:'送出這句話'}).click();}
  await expect(d).toContainText('晚安，早點休息。',{timeout:20000});
  await expect.poll(()=>page.evaluate(()=>window.__voiceCalls.length)).toBe(1);
  expect(await page.evaluate(()=>window.__voiceCalls[0].text)).toBe('晚安，早點休息。');
@@ -1273,6 +1278,7 @@ for(const width of [320,390,1440])test('call closure keeps narrow controls reach
  await expect(d).toBeVisible();await expect(d.getByRole('button',{name:'掛斷'})).toBeVisible();
  const geometry=await d.evaluate(n=>({w:n.clientWidth,sw:n.scrollWidth,hang:n.querySelector('.yoru-call-hangup').getBoundingClientRect().height}));expect(geometry.sw).toBeLessThanOrEqual(geometry.w+1);expect(geometry.hang).toBeGreaterThanOrEqual(44);
  await d.getByLabel('我同意使用瀏覽器語音辨識服務（可能連網）').check();
+ await d.getByLabel('放開即送出辨識文字（依原故事模型計費）').check();
  await d.getByRole('button',{name:'按住說話'}).focus();await page.keyboard.down('Space');await expect(d.getByRole('button',{name:'正在聆聽 · 放開停止'})).toBeVisible();
  await d.getByRole('button',{name:'掛斷'}).click();await page.keyboard.up('Space');await expect(d).toHaveCount(0);expect(await page.evaluate(()=>window.__abortedRecognition)).toBe(1);expect(requests).toBe(0);
 });
