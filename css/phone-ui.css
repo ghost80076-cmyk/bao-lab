@@ -254,3 +254,5 @@
 @keyframes bp-nav-enter{from{opacity:.65;transform:translateX(5px)}to{opacity:1;transform:translateX(0)}}
 .bp-nav-enter>.bp-app-page{animation:bp-nav-enter 140ms ease-out}
 @media(prefers-reduced-motion:reduce){.bp-nav-enter>.bp-app-page{animation:none}}
+
+.bp-history-more{display:block;margin:0 auto 12px;padding:8px 12px;min-height:44px;border:1px solid #526577;border-radius:12px;background:#f5f6f8;color:#24374b;font-size:12px}
