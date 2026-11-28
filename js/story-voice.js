@@ -1102,46 +1102,84 @@
    const language=field('通話輸入語言');options(language.input,languageOptions);
    const micConsent=field('我同意使用瀏覽器語音辨識服務（可能連網）','input');micConsent.input.type='checkbox';
    const autoPlay=field('通話回覆自動播放（使用已授權聲線；自訂服務可能收費）','input');autoPlay.input.type='checkbox';
+   const autoSend=field('放開即送出辨識文字（依原故事模型計費）','input');autoSend.input.type='checkbox';
    const draft=field('通話逐字稿（可修改）','textarea');draft.input.rows=3;draft.input.maxLength=1200;
    const answer=el('p','');answer.setAttribute('aria-live','polite');
-   let rec=null,timer=null,watch=null,closed=false,busy=false,reply=null,held=false;
+   let rec=null,timer=null,watch=null,closed=false,busy=false,reply=null,speechTurn=null,pointer=null;
    const valid=()=>!closed&&modal.isConnected&&same(current)&&inStory()&&targetActive()&&document.getElementById('user-input')===sourceInput;
    const ready=()=>valid()&&!busy&&!App.__requestPending&&draftClear()&&!sourceInput.value.trim()&&!window.BAOStoryImages?.hasDraft?.()&&!window.BAOStoryNativeTurn?.hasDraft?.();
    const report=t=>{if(valid())status.textContent=t;};
    const replyVersion=m=>JSON.stringify([Core.storyVoiceSource(m),m?.phonePatch||null]);
-   const replyCurrent=()=>valid()&&!busy&&!rec&&!!reply&&replyVersion(Chat.messages.at(-1))===reply.version;
-   const cancelMic=()=>{const old=rec;rec=null;held=false;clearTimeout(timer);if(old){old.onresult=old.onerror=old.onend=null;try{old.abort();}catch(_){}}};
-   const sync=()=>{hold.disabled=!Recognition||busy||!micConsent.input.checked;hold.setAttribute('aria-pressed',String(!!rec));hold.textContent=rec?'正在聆聽 · 放開停止':'按住說話';send.disabled=busy||!!rec||!draft.input.value.trim();replay.disabled=!replyCurrent();draft.input.readOnly=busy||!!rec;language.input.disabled=!!rec||busy;};
+   const historyAnchor=()=>JSON.stringify([Chat.messages.length,replyVersion(Chat.messages.at(-1))]);
+   const replyCurrent=()=>valid()&&!busy&&!speechTurn&&!!reply&&replyVersion(Chat.messages.at(-1))===reply.version;
+   const cancelMic=()=>{
+     const old=rec,job=speechTurn;rec=null;speechTurn=null;pointer=null;clearTimeout(timer);
+     if(old){old.onresult=old.onerror=old.onend=null;try{old.abort();}catch(_){}}
+     if(job)draft.input.value='';
+   };
+   const sync=()=>{
+     hold.disabled=!Recognition||busy||!micConsent.input.checked;
+     hold.setAttribute('aria-pressed',String(!!speechTurn));
+     hold.textContent=speechTurn?(speechTurn.finished?'辨識完成 · 放開送出或確認':'正在聆聽 · 放開停止'):'按住說話';
+     send.disabled=busy||!!speechTurn||!draft.input.value.trim();replay.disabled=!replyCurrent();
+     draft.input.readOnly=busy||!!speechTurn;language.input.disabled=!!speechTurn||busy;
+     autoSend.input.disabled=!!speechTurn||busy;autoPlay.input.disabled=!!speechTurn||busy;
+   };
    const finish=()=>{
      if(closed)return;closed=true;cancelMic();clearInterval(watch);stopSequence();window.removeEventListener('pagehide',finish);document.removeEventListener('visibilitychange',hide);
      modal.remove();active=null;if(focus?.isConnected)focus.focus();
      if(targetActive())refreshPhone?.();
    };
    const hide=()=>{if(document.hidden)finish();};
-   const stop=()=>{held=false;if(rec)try{rec.stop();}catch(_){cancelMic();sync();}};
+   const speechValid=job=>speechTurn===job&&ready()&&micConsent.input.checked&&job.anchor===historyAnchor();
+   function completeSpeech(job){
+     if(speechTurn!==job||!job.released||!job.finished)return;
+     if(!speechValid(job)){cancelMic();sync();report('通話範圍已變更，未送出。');return;}
+     const text=job.text.trim();speechTurn=null;pointer=null;clearTimeout(timer);
+     draft.input.value=text;sync();
+     if(!text){report('未辨識到語句。');return;}
+     if(job.auto&&autoSend.input.checked){send.click();}
+     else{transcript.open=true;report('辨識完成，確認後送出。');}
+   }
+   const stop=()=>{
+     const job=speechTurn;if(!job||job.released)return;
+     if(!speechValid(job)){cancelMic();sync();report('通話範圍已變更，未送出。');return;}
+     job.released=true;
+     if(rec)try{rec.stop();}catch(_){cancelMic();sync();report('停止辨識失敗，未送出。');return;}
+     completeSpeech(job);
+   };
    const begin=()=>{
-     if(!ready()||rec||!Recognition||!micConsent.input.checked||draft.input.value.trim()){held=false;report('請先確認語音辨識授權，並送出或清除現有逐字稿。');return;}
-     stopSequence();let job;
-     try{job=makeRecognition(Recognition,language.input.value);rec=job;
-       job.onresult=e=>{if(rec===job&&valid()){draft.input.value=Core.finalTranscript(e.results).slice(0,1200);sync();}};
-       job.onerror=()=>{if(rec===job){cancelMic();sync();report('語音辨識失敗，請檢查權限或使用文字輸入。');}};
-       job.onend=()=>{if(rec===job){rec=null;held=false;clearTimeout(timer);sync();report(draft.input.value.trim()?'辨識完成，確認後送出。':'未辨識到語句。');}};
-       job.start();sync();report('正在聆聽；放開即可停止。');
-       timer=setTimeout(()=>{if(rec===job){cancelMic();sync();report('已達本次辨識時間上限。');}},60000);
-     }catch(_){cancelMic();sync();report('無法啟動語音辨識。');}
+     if(!ready()||speechTurn||!Recognition||!micConsent.input.checked||draft.input.value.trim()){report('請先確認語音辨識授權，並送出或清除現有逐字稿。');return false;}
+     stopSequence();
+     const job={anchor:historyAnchor(),auto:autoSend.input.checked,released:false,finished:false,text:''};speechTurn=job;
+     try{
+       const recognition=makeRecognition(Recognition,language.input.value);rec=recognition;
+       recognition.onresult=e=>{if(rec===recognition&&speechValid(job)){job.text=Core.finalTranscript(e.results).slice(0,1200);draft.input.value=job.text;sync();}};
+       recognition.onerror=()=>{if(speechTurn===job){cancelMic();sync();report('語音辨識失敗，未送出；可使用文字輸入。');}};
+       recognition.onend=()=>{
+         if(rec!==recognition||speechTurn!==job)return;
+         if(!speechValid(job)){cancelMic();sync();report('通話範圍已變更，未送出。');return;}
+         rec=null;job.finished=true;sync();completeSpeech(job);
+       };
+       timer=setTimeout(()=>{if(speechTurn===job){cancelMic();sync();report('已達本次辨識時間上限，未送出。');}},60000);
+       recognition.start();sync();report('正在聆聽；放開即可停止。');return true;
+     }catch(_){cancelMic();sync();report('無法啟動語音辨識。');return false;}
    };
    const hold=btn('按住說話',()=>{});
-   hold.className='yoru-call-hold';hold.addEventListener('pointerdown',e=>{if(e.button!==0||held)return;e.preventDefault();hold.setPointerCapture?.(e.pointerId);held=true;begin();});
-   hold.addEventListener('pointerup',stop);hold.addEventListener('pointercancel',()=>{cancelMic();sync();report('已取消本次辨識。');});hold.addEventListener('lostpointercapture',stop);
-   hold.addEventListener('keydown',e=>{if(![' ','Enter'].includes(e.key)||e.repeat)return;e.preventDefault();held=true;begin();});
-   hold.addEventListener('keyup',e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();stop();}});
-   hold.addEventListener('blur',()=>{if(rec){cancelMic();sync();report('已停止辨識。');}});
+   hold.className='yoru-call-hold';
+   hold.addEventListener('pointerdown',e=>{if(e.button!==0||e.isPrimary===false||speechTurn)return;e.preventDefault();if(!begin())return;pointer=e.pointerId;try{hold.setPointerCapture(e.pointerId);}catch(_){cancelMic();sync();}});
+   hold.addEventListener('pointerup',e=>{if(pointer!==e.pointerId)return;pointer=null;stop();});
+   const cancelSpeechGesture=()=>{if(speechTurn){cancelMic();sync();report('已取消本次辨識，未送出。');}};
+   for(const type of ['pointercancel','lostpointercapture'])hold.addEventListener(type,e=>{if(pointer===e.pointerId)cancelSpeechGesture();});
+   hold.addEventListener('keydown',e=>{if(e.key==='Escape'){cancelSpeechGesture();return;}if(![' ','Enter'].includes(e.key)||e.repeat)return;e.preventDefault();begin();});
+   hold.addEventListener('keyup',e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(pointer===null)stop();}});
+   hold.addEventListener('blur',cancelSpeechGesture);
    const replay=btn('播放角色回覆',()=>{
      if(!replyCurrent())return;
      playPhoneMessage({...reply,target,active:replyCurrent,status:report});
    });
    const send=btn('送出這句話',async()=>{
-     if(!ready()||rec)return;
+     if(!ready()||speechTurn)return;
      const text=draft.input.value.trim();if(!text||text.length>1200)return;
      const previous=Chat.messages.at(-1)?.id,submitted=prefix+text,source=playbackSource(),grant=sharedSession(),shouldPlay=autoPlay.input.checked;
      stopSequence();busy=true;reply=null;answer.textContent='';sync();report('等待角色回覆…');
@@ -1156,7 +1194,7 @@
      busy=false;if(!valid())return;
      const message=Chat.messages.at(-1);
      if(!turn?.complete||!turn.isCurrent?.()||message?.id!==turn.assistantId||message.id===previous||turn.playerText!==submitted){
-       report('通話回合未完成；原逐字稿保留，請自行確認是否重送。');sync();return;
+       transcript.open=true;report('通話回合未完成；原逐字稿保留，請自行確認是否重送。');sync();return;
      }
      draft.input.value='';
      const patch=window.BAOPhoneStoryCore.restrictVoiceReply(message.phonePatch,{id:target.threadId,members:[target.senderId]});
@@ -1168,17 +1206,20 @@
      if(shouldPlay&&autoPlay.input.checked&&playbackSource()===source&&sharedSession()===grant)playPhoneMessage({...reply,target,active:replyCurrent,status:report});
    });
    draft.input.addEventListener('input',sync);micConsent.input.addEventListener('change',()=>{if(!micConsent.input.checked)cancelMic();sync();});
+   autoSend.input.addEventListener('change',()=>{transcript.open=!autoSend.input.checked||!!draft.input.value.trim();});
    const hangup=btn('掛斷',finish);hangup.className='yoru-call-hangup';
    const header=el('div');header.className='yoru-call-header';header.append(title,hangup);
    const settings=el('details');settings.append(el('summary','通話設定'),language.wrap,autoPlay.wrap,el('p','逐字稿送往原故事模型，依原模型計費。掛斷停止錄音與播放，已送出的回合仍可能完成。未送出的逐字稿會捨棄。'));
+   const avatar=el('div',String(target.name||'角色').slice(0,1));avatar.className='yoru-call-avatar';avatar.setAttribute('aria-hidden','true');
+   const transcript=el('details');transcript.className='yoru-call-transcript';transcript.append(el('summary','逐字稿與手動輸入'),draft.wrap);transcript.open=true;
    answer.className='yoru-call-answer';
    const controls=el('div');controls.className='yoru-call-actions';controls.append(send,replay,btn('停止播放',()=>{stopSequence();report('已停止播放。');}));
-   modal.append(header,el('p','輪流說話，確認文字後送出。瀏覽器語音辨識可能連網。'),status,micConsent.wrap,hold,draft.wrap,controls,answer,settings);
+   modal.append(header,avatar,status,el('p','輪流語音對話 · 不是持續即時音訊通話。'),micConsent.wrap,autoSend.wrap,hold,transcript,controls,answer,settings);
    if(!Recognition)modal.append(el('p','此瀏覽器不支援語音辨識，仍可使用鍵盤語音輸入或直接打字。'));
-   settings.open=true;
+   settings.open=false;
    document.body.append(modal);active=modal;stopSequence();
    window.addEventListener('pagehide',finish);document.addEventListener('visibilitychange',hide);modal.addEventListener('cancel',e=>{e.preventDefault();finish();});modal.addEventListener('close',finish);
-   watch=setInterval(()=>{if(!valid()){finish();return;}if(reply&&!replyCurrent()&&!busy&&!rec){reply=null;answer.textContent='';stopSequence();report('回覆已變更，請重新確認。');}sync();},250);sync();
+   watch=setInterval(()=>{if(!valid()){finish();return;}if(speechTurn&&!speechValid(speechTurn)){cancelMic();report('通話範圍已變更，未送出。');}if(reply&&!replyCurrent()&&!busy&&!speechTurn){reply=null;answer.textContent='';stopSequence();report('回覆已變更，請重新確認。');}sync();},250);sync();
    try{modal.showModal();}catch(_){finish();}
  }
  function playPhoneMessage({senderId,senderName,text,target,active:valid,status}){
