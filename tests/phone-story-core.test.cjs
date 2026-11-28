@@ -303,6 +303,8 @@ test('scheduled activity uses eligible identities, explicit prose and idempotent
   assert.equal(Core.visibleScheduled(raw,targets,'沒有發生'),null);
   assert.equal(Core.visibleScheduled({scheduledMessages:[{...row,senderId:'b'}]},targets,row.quote),null);
   assert.equal(Core.visibleScheduled({scheduledMessages:[{...row,scheduleId:'nt-2'}]},targets,row.quote),null);
+  const mutated=Core.visibleScheduled({...raw,threads:[{id:'a-thread',participants:['a','b'],messages:[]}]},targets,row.quote);
+  assert.equal(mutated.scheduledMessages,undefined);
   const accepted=Core.visibleScheduled(raw,targets,row.quote);
   assert.equal(Core.apply(state,accepted,'reply-1'),true);
   assert.equal(state.phoneUI.threads[0].messages[0].text,'晚點見');
