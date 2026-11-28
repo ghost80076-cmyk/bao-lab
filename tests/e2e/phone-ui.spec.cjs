@@ -307,3 +307,34 @@ for (const viewport of [{width:320,height:568},{width:390,height:480},{width:144
   await expect(page.locator('.app-shell')).not.toHaveAttribute('inert','');await expect(opener).toBeFocused();
  });
 }
+
+
+for(const width of [320,390,1440])test('long Phone threads preserve separate reading positions at '+width+'px',async({page},testInfo)=>{
+  await page.setViewportSize({width,height:844});
+  await story(page,true);
+  await page.evaluate(()=>{
+    const messages=prefix=>Array.from({length:150},(_,i)=>({from:i%2?'me':'them',senderId:'a',text:prefix+' '+i+' '+('閱讀測試 '.repeat(12))}));
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,userName:'玩家',apps:['kakao','x','photos'],contacts:[{id:'a',name:'A'},{id:'b',name:'B'}],
+      threads:[{id:'private-a',name:'A 私訊',participants:['a'],messages:messages('私訊')},{id:'group-ab',name:'AB 群組',participants:['a','b'],messages:messages('群組')}]});
+    App.renderChatShell(false);
+  });
+  await page.locator('#bao-phone-launch').click();
+  await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-kakao').click();
+  const thread=page.locator('.bp-thread');
+  const metrics=()=>thread.evaluate(n=>({top:n.scrollTop,max:n.scrollHeight-n.clientHeight,rows:n.querySelectorAll('.bp-chat-row').length,nodes:n.querySelectorAll('*').length}));
+  const open=async name=>{const start=Date.now();await page.locator('[data-phone-action^="thread:"]').filter({hasText:name}).click();await expect(thread.locator('.bp-chat-row')).toHaveCount(150);const m=await metrics();testInfo.annotations.push({type:'phone-long-thread',description:JSON.stringify({width,name,elapsedMs:Date.now()-start,...m})});return m;};
+  const initial=await open('A 私訊');expect(initial.max).toBeGreaterThan(400);expect(initial.max-initial.top).toBeLessThanOrEqual(24);
+  await thread.evaluate(n=>{n.scrollTop=200;});const saved=(await metrics()).top;
+  await page.locator('.bp-back').click();
+  const group=await open('AB 群組');expect(group.max-group.top).toBeLessThanOrEqual(24);
+  await thread.evaluate(n=>{n.scrollTop=350;});const groupSaved=(await metrics()).top;
+  await page.locator('.bp-back').click();await open('A 私訊');
+  expect(Math.abs((await metrics()).top-saved)).toBeLessThanOrEqual(2);
+  await expect(thread).not.toContainText('群組 0 ');
+  await page.locator('.bp-back').click();await open('AB 群組');
+  expect(Math.abs((await metrics()).top-groupSaved)).toBeLessThanOrEqual(2);
+  await page.getByRole('button',{name:'關閉手機'}).click();
+  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();
+  const reopened=await open('A 私訊');expect(reopened.max-reopened.top).toBeLessThanOrEqual(24);
+});
