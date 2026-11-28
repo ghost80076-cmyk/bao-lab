@@ -172,6 +172,19 @@
     return lines.length>2 ? boundedSnapshot(lines) : '';
   };
 
+  // Read-only projection of story time. Relative minutes are not a wall clock;
+  // explicit phone time/date remain authoritative for authored/custom calendars.
+  const clockDisplay = (config,story) => {
+    const time=snapshotText(config?.storyTime,30),date=snapshotText(config?.storyDate,80);
+    const world=snapshotText(story?.time,80);
+    const known=world&&world!=='未設定'&&world!=='未知';
+    const tick=story?.worldClock?.tickMinutes;
+    const relative=Number.isSafeInteger(tick)&&tick>=0;
+    if(!time&&!date&&!known&&!relative)return null;
+    const match=known?/(?:^|[^0-9])([01]?[0-9]|2[0-3]):([0-5][0-9])(?:$|[^0-9])/.exec(world):null;
+    const worldTime=match?match[1].padStart(2,'0')+':'+match[2]:'';
+    return {time:time||worldTime||'—',date:date||(known&&world!==worldTime?world:relative?'故事已過 '+tick+' 分鐘':'故事時間'),source:time||date?'phone':known?'world':'relative'};
+  };
   const ownerDescription = (story,author,display) => {
     const raw=display || resolve(author,story);
     const config=Interactions?.forPrompt(raw,story?.phoneInteractions) || raw;
@@ -179,6 +192,7 @@
     const owner=config.userName || '未指定';
     const contact=config.contactName || '未指定';
     const snapshot=contextSnapshot(story,author,raw);
+    const clock=clockDisplay(config,story);
     return [
       '手機主人：'+owner,
       '主要聯絡人：'+contact,
@@ -188,7 +202,7 @@
       '照片 ID：'+JSON.stringify(config.photos.map(({id,title})=>({id,title}))),
       '筆記 ID：'+JSON.stringify(config.notes.map(({id,title})=>({id,title}))),
       ...(config.interactions || raw?.interactions ? ['手機機關進度：'+JSON.stringify(Interactions?.progress(raw,story?.phoneInteractions))] : []),
-      '故事手機時間：'+config.storyTime+' '+config.storyDate,
+      clock?'故事手機時間：'+clock.time+' '+clock.date:'故事手機時間：未設定（介面裝置時鐘不代表故事時間）',
       snapshot,
       '手機主人未指定時，不得推定是玩家或任何特定 NPC。',
       '這是可見資訊範圍，不代表玩家能讀取其他 NPC 私密內容。'
@@ -201,5 +215,5 @@
     state.phoneSurface=value; // Only current story, no author-card mutations.
     return true;
   };
-  return Object.freeze({empty,read,resolve,contextSnapshot,ownerDescription,write});
+  return Object.freeze({empty,read,resolve,contextSnapshot,ownerDescription,clockDisplay,write});
 });
