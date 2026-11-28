@@ -287,3 +287,31 @@ test('contact presence is bounded, recipient-scoped and not an incoming message'
   assert.equal(Core.visiblePresence({presence:[row('','林曼')]},display).presence.length,1);
   assert.equal(Core.visiblePresence({presence:[row('','其他人')]},display),null);
 });
+
+
+test('scheduled activity uses eligible identities, explicit prose and idempotent story delivery',()=>{
+  const display=Core.mergeDisplay({enabled:true,contactName:'林曼',apps:['kakao'],
+    contacts:[{id:'a',name:'艾琳'},{id:'b',name:'守衛'}],
+    threads:[{id:'a-thread',participants:['a']},{id:'b-thread',participants:['b']},{id:'g',participants:['a','b']}]});
+  const candidates=[{id:'nt-1',npc_id:'a',actor:'艾琳',task:'PRIVATE_TASK'},{id:'nt-2',npc_id:'b',actor:'守衛'},{id:'nt-3',npc_id:'main',actor:'林曼'}];
+  const state={};
+  const targets=Core.scheduleTargets(display,candidates,state.phoneUI,id=>id==='a-thread');
+  assert.deepEqual(targets.map(t=>t.scheduleId),['nt-1','nt-3']);
+  assert.doesNotMatch(JSON.stringify(targets),/PRIVATE_TASK/);
+  const row={scheduleId:'nt-1',threadId:'a-thread',senderId:'a',text:'晚點見',quote:'艾琳傳來訊息：「晚點見」'};
+  const raw=Core.normalizePatch({scheduledMessages:[row]});
+  assert.equal(Core.visibleScheduled(raw,targets,'沒有發生'),null);
+  assert.equal(Core.visibleScheduled({scheduledMessages:[{...row,senderId:'b'}]},targets,row.quote),null);
+  assert.equal(Core.visibleScheduled({scheduledMessages:[{...row,scheduleId:'nt-2'}]},targets,row.quote),null);
+  const accepted=Core.visibleScheduled(raw,targets,row.quote);
+  assert.equal(Core.apply(state,accepted,'reply-1'),true);
+  assert.equal(state.phoneUI.threads[0].messages[0].text,'晚點見');
+  assert.equal(Core.notifications(state.phoneUI).length,1);
+  assert.equal(Core.apply(state,accepted,'reply-2'),false);
+  assert.equal(Core.apply(state,{chat:[{text:'另有新訊息'}],scheduledMessages:[row]},'reply-3'),true);
+  assert.equal(state.phoneUI.threads[0].messages.length,1);
+  assert.deepEqual(Core.scheduleTargets(display,candidates,state.phoneUI,id=>id==='a-thread').map(t=>t.scheduleId),['nt-3']);
+  const restored={};Core.apply(restored,accepted,'reply-1');
+  assert.deepEqual(restored.phoneUI.deliveredSchedules,['nt-1']);
+  assert.equal(Core.apply(restored,accepted,'reply-4'),false);
+});
