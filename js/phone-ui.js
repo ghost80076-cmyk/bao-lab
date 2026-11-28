@@ -491,8 +491,11 @@
           let before=bottomSpacer;
           for(let i=nextEnd-1;i>=next;i--){
             const row=existing.get(i)||makeMessageRow(phoneRows[i],i);
-            if(row.nextSibling!==before)thread.insertBefore(row,before);
+            // Retained rows are already in chronological order. Do not move
+            // them (or their focused controls) just because a photo intervenes.
+            if(!row.isConnected)thread.insertBefore(row,before);
             before=row;
+            while(before.previousElementSibling?.dataset.phonePhotoIndex===String(i))before=before.previousElementSibling;
           }
           start=next;end=nextEnd;view.start=start;
           dmPhotos?.refreshHistory?.();
