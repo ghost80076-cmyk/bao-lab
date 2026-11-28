@@ -25,7 +25,9 @@
   };
   const scheduleTargets=()=>{
     const state=GameState.current,display=Core.mergeDisplay(activePhone(),state?.phoneUI);
-    return Core.scheduleTargets(display,window.BAONPCTimeline?.pendingContext?.()||[],state?.phoneUI,id=>{
+    const tick=state?.worldClock?.tickMinutes;
+    const due=(window.BAONPCTimeline?.pendingContext?.()||[]).filter(task=>Number.isSafeInteger(tick)&&Number.isSafeInteger(task.due_minutes)&&task.due_minutes<=tick);
+    return Core.scheduleTargets(display,due,state?.phoneUI,id=>{
       const access=window.BAOPhoneInteractionCore?.access(display,state?.phoneInteractions,{app:'kakao',id});
       return !!access&&access.exists&&!access.locked&&!access.hidden;
     });
