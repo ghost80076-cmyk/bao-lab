@@ -45,6 +45,51 @@
     const row=normalizePresence(overlay.presence).find(item=>item.threadId===target.threadId&&item.senderId===target.senderId);
     return row?presenceLabels[row.status]:'';
   }
+  // A scheduled message is an optional, source-owned delivery, not a timer.
+  const scheduleId=value=>typeof value==='string'&&/^nt-[1-9][0-9]{0,14}$/.test(value);
+  const deliveredSchedules=overlay=>Array.isArray(overlay?.deliveredSchedules)?
+    [...new Set(overlay.deliveredSchedules.filter(scheduleId))].slice(-120):[];
+  function normalizeScheduled(list){
+    if(!Array.isArray(list))return [];
+    const seen=new Set(),out=[];
+    for(const item of list.slice(0,2)){
+      if(!object(item)||!scheduleId(item.scheduleId)||seen.has(item.scheduleId)||
+        typeof item.threadId!=='string'||item.threadId.length>80||
+        typeof item.senderId!=='string'||!item.senderId.trim()||item.senderId.length>80||
+        typeof item.text!=='string'||!item.text.trim()||item.text.length>300||
+        typeof item.quote!=='string'||item.quote.trim().length<8||item.quote.length>600)continue;
+      const text=item.text.trim(),quote=item.quote.trim();
+      if(!quote.includes(text))continue;
+      seen.add(item.scheduleId);
+      out.push({scheduleId:item.scheduleId,threadId:item.threadId,senderId:item.senderId,text,quote,time:typeof item.time==='string'?item.time.slice(0,24):''});
+    }
+    return out;
+  }
+  function scheduleTargets(display,candidates,overlay,allowed=()=>false){
+    if(!display?.apps?.includes('kakao')||!Array.isArray(candidates))return [];
+    const sent=new Set(deliveredSchedules(overlay)),out=[];
+    for(const task of candidates.slice(-6)){
+      if(!scheduleId(task?.id)||sent.has(task.id)||typeof task.actor!=='string'||!task.actor.trim())continue;
+      // Only unambiguous exact identities; do not infer from similar names.
+      const matches=(display.contacts||[]).filter(c=>c.id===task.npc_id||c.name===task.actor);
+      const threads=(display.threads||[]).filter(t=>t.participants?.length===1&&allowed(t.id)&&
+        (t.participants[0]===task.npc_id||(matches.length===1&&t.participants[0]===matches[0].id)));
+      const main=display.contactName===task.actor;
+      if(threads.length+(main?1:0)!==1)continue;
+      const thread=threads[0];
+      out.push({scheduleId:task.id,threadId:thread?.id||'',senderId:thread?.participants[0]||display.contactName,actor:task.actor});
+    }
+    return out;
+  }
+  function visibleScheduled(patch,targets,prose){
+    if(!patch?.scheduledMessages)return patch;
+    const {scheduledMessages,...rest}=patch;
+    const accepted=normalizeScheduled(scheduledMessages).filter(row=>{
+      const target=targets.find(t=>t.scheduleId===row.scheduleId&&t.threadId===row.threadId&&t.senderId===row.senderId);
+      return target&&typeof prose==='string'&&prose.includes(row.quote)&&row.quote.includes(target.actor);
+    });
+    return accepted.length?{...rest,scheduledMessages:accepted}:Object.keys(rest).length?rest:null;
+  }
   function normalizePatch(raw) {
     if (!PhoneCore || !object(raw) || raw.version && raw.version !== 1) return null;
     const patch = {};
@@ -81,6 +126,8 @@
       if(matches.length===1 && patch.tweets.filter(t=>t.id===xOffer.postId).length===1)
         patch.xPhotoOffer={postId:xOffer.postId,senderId:xOffer.senderId,kind:xOffer.kind==='selfie'?'selfie':'scene',description:xOffer.description.trim().slice(0,600)};
     }
+    const scheduled=normalizeScheduled(raw.scheduledMessages);
+    if(scheduled.length)patch.scheduledMessages=scheduled;
     const presence=normalizePresence(raw.presence,3);
     if(presence.length)patch.presence=presence;
     if (Array.isArray(raw.calls)) patch.calls = PhoneCore.normalize({calls:raw.calls}).calls.slice(0,3).filter(item => item.items.length);
@@ -172,7 +219,27 @@
     const prior = object(state.phoneUI) && state.phoneUI.version===1 ? state.phoneUI : empty();
     const seenIds = bound(prior.seenIds,60);
     if (seenIds.includes(id)) return false;
+    const sent=deliveredSchedules(prior);
+    const scheduled=(patch.scheduledMessages||[]).filter(row=>!sent.includes(row.scheduleId));
+    const {scheduledMessages,...ordinary}=patch;
+    if(!scheduled.length&&!Object.keys(ordinary).length)return false;
+    // Materialize only once into the normal incoming-message pipeline.
+    patch={...ordinary};
+    for(const row of scheduled){
+      const item={from:'them',senderId:row.senderId,text:row.text,time:row.time};
+      if(!row.threadId){
+        if(!(patch.chat||[]).some(m=>m.from==='them'&&m.text===item.text))patch.chat=[...(patch.chat||[]),item];
+      }else{
+        const threads=patch.threads||[];
+        const thread=threads.find(t=>t.id===row.threadId);
+        if(!thread)patch.threads=[...threads,{id:row.threadId,messages:[item]}];
+        else if(!thread.messages.some(m=>m.from==='them'&&m.senderId===item.senderId&&m.text===item.text))
+          patch.threads=threads.map(t=>t===thread?{...t,messages:[...t.messages,item]}:t);
+      }
+    }
     const result = empty();
+    const delivered=deliveredSchedules({deliveredSchedules:[...sent,...scheduled.map(row=>row.scheduleId)]});
+    if(delivered.length)result.deliveredSchedules=delivered;
     result.seenIds = bound([...seenIds,id],60);
     result.notifications = bound([...notifications(prior),...newNotifications(patch,id)],40);
     const presence=normalizePresence([...normalizePresence(prior.presence),...(patch.presence||[])],33).slice(-30);
@@ -340,6 +407,7 @@
     '收到一對一 KakaoTalk 私訊時，角色若以私訊回覆，將回覆文字放在同一個 chat 或 threads 的 messages。偶爾可隨角色意願在同一區塊附 photoOffer:{threadId:"聊天室 ID（主要聯絡人填空字串）",kind:"scene 或 selfie",description:"角色想分享的具體畫面"}。只在玩家正在私訊該角色且自然適合時提議，不必每輪提供。提議尚未傳送照片，不得描寫已收到、看到或分享；玩家傳來的私訊圖片只有該私訊對象可見。',
     '收到含「群聊成員 ID」的 KakaoTalk 群聊訊息時，附件只屬於該聊天室及所列成員，不可透露給其他聊天室、X 或未列出的 NPC。若群內某成員自然想分享照片，photoOffer 必須填同一 threadId、senderId（必須是列出的成員 ID）、kind、description，並在該 threads.messages 中提供同一 senderId 的實際回覆。最多一個提議，不需每輪提供；未確認送達前不可敘述已分享。群組成員變更不代表新成員已看到先前照片。',
     '收到【KakaoTalk 語音通話｜對象：[聊天室ID,角色ID]】開頭的玩家逐字稿時，這是已接通的一對一輪流通話。只將該角色直接說出口的簡短回覆放入原 chat（空聊天室 ID）或原 threads.messages，from:"them"、明確 senderId、kind:"voice"、text；不得代玩家說話、換對象、加入其他手機動態或敘述已播放音訊。區塊外可保留簡短故事情境。不要自行開始下一輪通話。',
+    '只有本輪另有「可引用的日程手機活動」清單時，才可在一般故事回合附 scheduledMessages:[{scheduleId,threadId,senderId,text,quote,time}]，最多兩則。必須完全使用清單中的 ID，quote 逐字引用本輪正文中含該角色姓名及實際已送達的 text，不能只是計畫、假設或私人日程。不要在 chat/threads 重複同一訊息，不必為日程補造聯絡；此欄不會結案日程。',
     '只有角色在故事內明確對此手機公開可聯絡狀態時，才可附 presence:[{threadId:"既有一對一聊天室 ID，主要聯絡人填空字串",senderId:"該聯絡人 ID，主要聯絡人用名稱",status:"available/busy/away/offline/unknown"}]，每輪最多三筆。這是最近公開狀態而非真實在線監測，不得從私人日程推斷、不得用於群聊或鎖定聊天室，不因狀態代玩家決定是否聯絡。沒有變更就省略；不再顯示時用 unknown。',
     '角色可依情境自主選擇傳文字或語音，不需要玩家要求，也不必每輪傳語音。在既有 chat 或 threads.messages 的該則角色訊息加 kind:"voice"、from:"them"、明確 senderId 與 text（真正會說出口的台詞，最多 1200 字，不含動作、內心描寫或音效）。主要聯絡人 chat 使用手機主要聯絡人 ID／名稱；threads 使用該聊天室的成員 ID。不替玩家傳語音，不虛構音訊網址、聲線 ID、秒數、已播放或已聽見。夜灣在玩家點擊時依其共用聲線播放；不增加額外故事事件。',
     'X 的 tweets 使用 id 指向貼文，replyTo 引用已存在的貼文 ID 即為留言；每個 NPC 可有各自的 authorId、authorName、authorHandle。eventId 僅引用故事已確認的事件 ID；sourceKind 可用 witness/media/hearsay/unknown，沒有根據就省略。不可讓角色知道沒接觸過的私密事件、不可把傳聞當成事實，也不必讓所有貼文圍繞玩家。舊版只有 text/date/replies 數字的貼文仍有效。',
@@ -347,5 +415,5 @@
     'NPC 可偶爾提出公開照片：同一區塊的 tweets 必須含明確 id、authorId、文字及必要 replyTo；另填 xPhotoOffer:{postId:"該貼文 ID",senderId:"相同 authorId",kind:"scene 或 selfie",description:"公開照片的具體畫面"}。只限公開、來源合理的貼文，不在私訊／群聊／視訊回合提出，不每輪提出，未經玩家確認生成及發布前不能敘述照片已公開或被看見。不得使用相簿 ID、私訊 ID 或編造照片網址。每輪最多一張提議。',
     '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
-  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,visiblePresence,contactPresence,restrictVoiceReply,callPrefix,callIntent,isCall,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,xPhotoRows});
+  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,callIntent,isCall,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,xPhotoRows});
 });
