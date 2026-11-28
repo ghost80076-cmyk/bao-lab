@@ -323,13 +323,19 @@ for(const width of [320,390,1440])test('long Phone threads preserve separate rea
   await page.locator('.bp-apps .bp-icon-kakao').click();
   const thread=page.locator('.bp-thread');
   const metrics=()=>thread.evaluate(n=>({top:n.scrollTop,max:n.scrollHeight-n.clientHeight,rows:n.querySelectorAll('.bp-chat-row').length,nodes:n.querySelectorAll('*').length}));
-  const open=async name=>{const start=Date.now();await page.locator('[data-phone-action^="thread:"]').filter({hasText:name}).click();await expect(thread.locator('.bp-chat-row')).toHaveCount(150);const m=await metrics();testInfo.annotations.push({type:'phone-long-thread',description:JSON.stringify({width,name,elapsedMs:Date.now()-start,...m})});return m;};
+  const open=async(name,count=50)=>{const start=Date.now();await page.locator('[data-phone-action^="thread:"]').filter({hasText:name}).click();await expect(thread.locator('.bp-chat-row')).toHaveCount(count);const m=await metrics();testInfo.annotations.push({type:'phone-long-thread',description:JSON.stringify({width,name,elapsedMs:Date.now()-start,...m})});return m;};
   const initial=await open('A 私訊');expect(initial.max).toBeGreaterThan(400);expect(initial.max-initial.top).toBeLessThanOrEqual(24);
+  await expect(thread).not.toContainText('私訊 0 ');
+  await page.locator('.bp-composer input').fill('保留歷史載入草稿');
+  await thread.locator('.bp-history-more').click();await expect(thread.locator('.bp-chat-row')).toHaveCount(100);
+  await thread.locator('.bp-history-more').click();await expect(thread.locator('.bp-chat-row')).toHaveCount(150);
+  await expect(thread).toContainText('私訊 0 ');await expect(thread.locator('.bp-history-more')).toHaveCount(0);
+  await expect(page.locator('.bp-composer input')).toHaveValue('保留歷史載入草稿');
   await thread.evaluate(n=>{n.scrollTop=200;});const saved=(await metrics()).top;
   await page.locator('.bp-back').click();
   const group=await open('AB 群組');expect(group.max-group.top).toBeLessThanOrEqual(24);
   await thread.evaluate(n=>{n.scrollTop=350;});const groupSaved=(await metrics()).top;
-  await page.locator('.bp-back').click();await open('A 私訊');
+  await page.locator('.bp-back').click();await open('A 私訊',150);
   expect(Math.abs((await metrics()).top-saved)).toBeLessThanOrEqual(2);
   await expect(thread).not.toContainText('群組 0 ');
   await page.locator('.bp-back').click();await open('AB 群組');
@@ -368,4 +374,24 @@ test('Phone header swipe returns safely and respects reduced motion',async({page
   await swipe('.bp-app-header strong',90,0);
   await expect(page.locator('.bp-composer input')).toHaveValue('保留草稿');
   await expect(page.locator('.bp-thread')).toBeVisible();
+});
+
+
+test('long Phone history keeps complete photo anchors mounted',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await story(page,true);
+  await page.evaluate(()=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'A',apps:['kakao'],chat:Array.from({length:150},(_,i)=>({from:'them',text:'舊訊息 '+i}))});
+    Chat.messages.push({id:'photo-user',role:'user',content:'【KakaoTalk｜對 A 發送訊息】照片'},
+      {id:'photo-reply',role:'assistant',content:'照片提議',phonePatch:{chat:[{from:'them',text:'舊訊息 0'}],photoOffer:{threadId:'',kind:'selfie',description:'測試照片'}}});
+    App.renderChatShell(false);
+  });
+  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('.bp-friend').last().click();
+  const thread=page.locator('.bp-thread');
+  await expect(thread.locator('.bp-history-more')).toHaveCount(0);
+  await expect(thread.locator('.bp-chat-row:not(.bp-dm-photo)')).toHaveCount(150);
+  await expect(thread).toContainText('舊訊息 0');
+  await expect(thread.locator('.bp-dm-photo')).toContainText('測試照片');
+  expect(await thread.locator('.bp-dm-photo').evaluate(node=>node.previousElementSibling?.querySelector('.bp-bubble')?.textContent)).toBe('舊訊息 0');
 });
