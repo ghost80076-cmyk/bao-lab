@@ -106,7 +106,7 @@
     let receipts=[];
     const delivery = target.x?Promise.resolve([]):assets.list(scope.storyId).then(all=>assets.visible(all,scope).filter(r=>r.dmKey===target.key));
     let saved=null;
-    const mounted=new Map();
+    const mounted=new Map(),collected=new Set();
     function release(entry,record){
       record.cleanup?.();record.node.remove();mounted.delete(entry);
     }
@@ -126,7 +126,7 @@
         const anchor=anchors.get(index);
         if(index!==undefined&&!anchor)continue;
         const prior=mounted.get(entry);
-        if(prior){place(row,prior.node,anchor);continue;}
+        if(prior)continue; // retained anchors never move during window reconciliation
         const bubble=node('div');bubble.className='bp-chat-row'+(row.image?' bp-mine':'');
         if(index!==undefined)bubble.dataset.phonePhotoIndex=String(index);
         let cleanup=null;
@@ -142,12 +142,13 @@
           if(record){
             const thumb=generation.thumbnail(record);cleanup=thumb.cleanup;
             bubble.append(node('small',senderName+' 已傳送照片'),thumb.img,node('span',record.title));
-            if(!record.inPhone){
+            if(!record.inPhone&&!collected.has(record.id)){
               const collect=node('button','收藏至 Phone 相簿');collect.type='button';
               collect.onclick=async()=>{
+                if(!current())return;
                 collect.disabled=true;
                 try{
-                  await assets.collect(record.id);record.inPhone=true;collect.remove();
+                  await assets.collect(record.id);collected.add(record.id);collect.remove();
                 }catch(error){status.textContent=error.message;collect.disabled=false;}
               };
               bubble.append(collect);
