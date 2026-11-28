@@ -16,6 +16,7 @@
   // Never serialize it into story state or carry it across chapters/works.
   const readingPositions=new Map();
   let readingThread=null;
+  const HISTORY_PAGE_SIZE=50;
   let previousView='';
   function rememberReading(){
     const view=readingThread;readingThread=null;
@@ -23,7 +24,7 @@
     const thread=view.node;
     const max=Math.max(0,thread.scrollHeight-thread.clientHeight);
     readingPositions.delete(view.key);
-    readingPositions.set(view.key,{top:thread.scrollTop,bottom:max-thread.scrollTop<=24});
+    readingPositions.set(view.key,{top:thread.scrollTop,bottom:max-thread.scrollTop<=24,start:view.start,count:view.count});
     while(readingPositions.size>31)readingPositions.delete(readingPositions.keys().next().value);
   }
   function restoreReading(){
@@ -412,14 +413,44 @@
         readingThread={node:thread,key:readingTarget?JSON.stringify([readingScope.storyId,readingScope.chapterId,readingTarget.key,readingTarget.prefix]):null};
         if(!(selectedThread()?.messages || config.chat).length)emptyState(thread,'目前沒有訊息','你可以在下方明確傳送訊息，或回到故事繼續互動。');
         const phoneRows=selectedThread()?.messages || config.chat;
-        phoneRows.forEach(item => {
+        const previous=readingThread.key?readingPositions.get(readingThread.key):null;
+        // Photo exchanges resolve anchors against the complete text history.
+        // Keep that path intact until media and text share a stable row identity.
+        const windowed=readingTarget&&window.BAOPhoneDMPhotos?.hasExchanges?.(readingTarget)===false;
+        let start=windowed?Math.max(0,phoneRows.length-HISTORY_PAGE_SIZE):0;
+        if(windowed&&previous&&Number.isInteger(previous.start)){
+          start=previous.count===phoneRows.length?Math.min(start,previous.start):previous.bottom?start:0;
+        }
+        readingThread.start=start;readingThread.count=phoneRows.length;
+        let decorateRow=()=>{};
+        function makeMessageRow(item,index){
           const row = $('div','bp-chat-row '+(item.from === 'me'?'bp-mine':''));
           const sender = item.senderName || config.contacts.find(c=>c.id===item.senderId)?.name || item.senderId;
           if (item.senderId) row.dataset.photoSenderId=item.senderId;
           if (item.from !== 'me' && sender) row.append($('small','bp-sender',sender));
           add(row,$('span','bp-bubble',item.text),$('small','bp-muted',item.time || ''));
-          thread.append(row);
-        });
+          decorateRow(row,item,index);
+          return row;
+        }
+        function insertRows(from,to,before=null){
+          const fragment=document.createDocumentFragment();
+          for(let i=from;i<to;i++)fragment.append(makeMessageRow(phoneRows[i],i));
+          thread.insertBefore(fragment,before);
+        }
+        const earlier=$('button','bp-history-more','載入較早訊息');earlier.type='button';
+        const updateEarlier=()=>{earlier.textContent='載入較早訊息（尚有 '+start+' 則）';};
+        if(start>0){updateEarlier();thread.append(earlier);}
+        insertRows(start,phoneRows.length);
+        earlier.onclick=()=>{
+          if(!thread.isConnected||readingThread?.node!==thread||start<=0)return;
+          const anchor=earlier.nextElementSibling;
+          const top=anchor?.getBoundingClientRect().top;
+          const next=Math.max(0,start-HISTORY_PAGE_SIZE);
+          insertRows(next,start,anchor);
+          start=next;readingThread.start=start;
+          if(start>0)updateEarlier();else{earlier.remove();thread.tabIndex=-1;thread.focus({preventScroll:true});}
+          if(anchor&&Number.isFinite(top))thread.scrollTop+=anchor.getBoundingClientRect().top-top;
+        };
         const form = $('form','bp-composer'); form.dataset.phoneForm = 'message';
         const input = $('input'); input.name='text'; input.maxLength=1600; input.placeholder='傳給 '+threadName(selectedThread())+'…'; input.setAttribute('aria-label','手機訊息'); input.required=true;
         const send = $('button','', '傳送至故事'); send.type='submit';
@@ -434,17 +465,16 @@
               return live?.key===target.key && live?.prefix===target.prefix;
             };
             if(window.BAOStoryVoice?.playPhoneMessage){
-              const rows=thread.querySelectorAll(':scope > .bp-chat-row');
               const voiceStatus=$('small','bp-muted');voiceStatus.setAttribute('role','status');voiceStatus.setAttribute('aria-live','polite');voiceStatus.classList.add('bp-voice-status');
               const settings=$('button','bp-voice-read-button','聲線');settings.type='button';settings.setAttribute('aria-label','角色語音設定');
               settings.onclick=()=>window.BAOStoryVoice.openSettings({actorId:target.group?null:target.senderId,active});
               area.querySelector('.bp-app-header')?.append(settings);
               area.insertBefore(voiceStatus,form);
-              phoneRows.forEach((item,index)=>{
-                if(item.from==='me'||!item.text?.trim()||!rows[index])return;
+              decorateRow=(row,item,index)=>{
+                if(item.from==='me'||!item.text?.trim())return;
                 const senderId=item.senderId||(!target.group?target.senderId:'');
                 if(!senderId||!(target.group?target.members:[target.senderId]).includes(senderId))return;
-                const row=rows[index],play=$('button','bp-voice-read-button','▶');
+                const play=$('button','bp-voice-read-button','▶');
                 const voiceMessage=item.kind==='voice';
                 if(voiceMessage){
                   const bubble=row.querySelector('.bp-bubble');
@@ -467,7 +497,8 @@
                 play.onclick=()=>window.BAOStoryVoice.playPhoneMessage({senderId,senderName:item.senderName||config.contacts.find(c=>c.id===senderId)?.name||senderId,text:item.text,target,active:valid,replayIdentity:['message',index,item.from,item.senderId,item.senderName,item.text,item.time,item.kind],status:t=>{voiceStatus.textContent=t;}});
                 stop.onclick=()=>{window.BAOStoryVoice.stopPlayback();voiceStatus.textContent='已停止播放。';};
                 const controls=$('div','bp-voice-read-controls');controls.append(play,stop);if(voiceMessage)row.querySelector('.bp-bubble').append(controls);else row.append(controls);
-              });
+              };
+              thread.querySelectorAll(':scope > .bp-chat-row').forEach((row,offset)=>decorateRow(row,phoneRows[start+offset],start+offset));
             }
             dmPhotos=window.BAOPhoneDMPhotos?.mount({form,thread,target,active,refresh:render});
             const state=ownerState,card=ownerCharacter,photoDraft=dmPhotos;
