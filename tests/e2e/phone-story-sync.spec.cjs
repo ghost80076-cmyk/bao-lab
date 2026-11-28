@@ -395,3 +395,30 @@ test('phone follows story clock and accepts autonomous activity on an ordinary s
   expect(result.unread).toBe(1);expect(result.sends).toBe(0);
   await expect(page.locator('#bao-phone-launch')).toHaveAttribute('data-unread','1');
 });
+
+
+test('last public contact status stays recipient scoped and does not send a request',async({page})=>{
+  await ready(page);
+  await page.evaluate(({OPEN,CLOSE})=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'林曼',apps:['kakao'],
+      contacts:[{id:'a',name:'A'},{id:'b',name:'B'}],threads:[
+        {id:'private-a',name:'A 私訊',participants:['a']},{id:'group-ab',name:'AB 群組',participants:['a','b']},
+        {id:'private-b',name:'B 私訊',participants:['b']}],
+      interactions:{version:1,locks:[{target:{app:'kakao',id:'private-b'},hidden:true}]}});
+    App.renderChatShell(false);
+    window.__presenceSends=0;App.sendMessage=()=>{window.__presenceSends++;};
+    Chat.add('user','我繼續看書。');Chat.add('assistant','A 公開了忙碌狀態。'+OPEN+JSON.stringify({presence:[
+      {threadId:'private-a',senderId:'a',status:'busy'},{threadId:'group-ab',senderId:'a',status:'offline'},{threadId:'private-b',senderId:'b',status:'available'}]})+CLOSE);
+  },{OPEN,CLOSE});
+  expect(await page.evaluate(()=>GameState.current.phoneUI.presence)).toEqual([{threadId:'private-a',senderId:'a',status:'busy'}]);
+  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-kakao').click();
+  await page.locator('[data-phone-action^="thread:"]').filter({hasText:'A 私訊'}).click();
+  await expect(page.locator('[data-phone-presence]')).toHaveText('最近公開狀態：忙碌');
+  await expect(page.getByRole('button',{name:'開始角色語音通話'})).toBeEnabled();
+  await page.locator('.bp-back').click();
+  await page.locator('[data-phone-action^="thread:"]').filter({hasText:'AB 群組'}).click();
+  await expect(page.locator('[data-phone-presence]')).toBeHidden();
+  expect(await page.evaluate(()=>window.__presenceSends)).toBe(0);
+  expect(await page.evaluate(()=>BAOPhoneStoryCore.notifications(GameState.current.phoneUI))).toEqual([]);
+});
