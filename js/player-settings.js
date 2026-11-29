@@ -449,9 +449,9 @@
   App.collectConfig = function() { const cfg = originalCollectConfig(); cfg.demoMode = Boolean(document.getElementById("bao-demo-mode")?.checked); return cfg; };
 
   const originalStartStory = App.startStory.bind(App);
-  App.startStory = function() {
+  App.startStory = function(...args) {
     const cfg = this.collectConfig();
-    if (!cfg.demoMode) return originalStartStory();
+    if (!cfg.demoMode) return originalStartStory(...args);
     this.config = cfg; Chat.reset(); GameState.create(this.activeCharacter, this.config); this.renderChatShell(true); this.showView("chat"); this.saveStory(false);
   };
 
