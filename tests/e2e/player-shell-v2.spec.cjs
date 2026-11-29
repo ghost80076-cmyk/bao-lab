@@ -509,3 +509,29 @@ test('personal STT settings without a story preserve existing voice profiles and
   expect(await page.evaluate(()=>![JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerHTML].some(s=>s.includes('SYNTHETIC_STT_KEY')))).toBe(true);
   expect(posts).toEqual([]);
 });
+
+test('personal TTS service without story does not replace role mappings or STT',async({page})=>{
+ await page.setViewportSize({width:320,height:844});await page.goto('/');
+ await page.waitForFunction(()=>window.BAOPlayerShellV2&&BAOStoryVoice?.openPersonalTTS&&window.BAOExtensionLoadHealth?.snapshot().story==='ready');
+ await page.evaluate(()=>{App.showView('me');localStorage.setItem('yorubay-custom-voice-v1',JSON.stringify({stt:{endpoint:'https://stt.example.invalid/v1/audio/transcriptions',model:'stt',language:'ja-JP'},'tts:"fixture"':{endpoint:'https://old.example.invalid/v1/audio/speech',model:'old',speed:1,voices:[['a','old-voice']]}}));});
+ const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay-custom-voice-v1')));
+ const posts=[];page.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
+ const launcher=page.locator('#me-view [data-bao-player-action="services"]'),d=page.locator('#bao-personal-tts');
+ const open=async()=>{await launcher.click();await page.locator('[data-bao-personal-tts]').click();await expect(d).toBeVisible();};
+ await open();await expect(d.getByLabel('TTS 接口網址')).toBeFocused();
+ const bounds=await d.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(321);
+ await d.getByLabel('TTS 接口網址').fill('https://tts.example.invalid/v1/audio/speech');await d.getByLabel('TTS 模型 ID').fill('fixture');
+ await d.getByLabel('TTS API Key（選填）').fill('SYNTHETIC_TTS_KEY');
+ await d.getByRole('button',{name:'保存 TTS 接口設定'}).click();await expect(d).toHaveCount(0);await expect(launcher).toBeFocused();
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay-custom-voice-v1')))).toEqual({...before,ttsService:{endpoint:'https://tts.example.invalid/v1/audio/speech',model:'fixture'}});
+ await open();await expect(d.getByLabel('TTS API Key（選填）')).toHaveValue('');
+ await d.getByLabel('TTS 模型 ID').fill('unsaved');await page.keyboard.press('Escape');await expect(d).toHaveCount(0);
+ await open();await expect(d.getByLabel('TTS 模型 ID')).toHaveValue('fixture');
+ await page.evaluate(()=>App.showView('home'));await expect(d).toHaveCount(0);
+ await page.evaluate(()=>App.showView('me'));await open();
+ await d.getByRole('button',{name:'清除本頁 TTS 金鑰'}).click();
+ await d.getByRole('button',{name:'清除我的 TTS 設定'}).click();await expect(d).toHaveCount(0);
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay-custom-voice-v1')))).toEqual(before);
+ expect(await page.evaluate(()=>![JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerHTML].some(s=>s.includes('SYNTHETIC_TTS_KEY')))).toBe(true);
+ expect(posts).toEqual([]);
+});

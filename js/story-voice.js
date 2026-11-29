@@ -8,16 +8,16 @@
    try{
      const o=JSON.parse(localStorage.getItem(CUSTOM_STORE)||'{}'),out=Object.create(null);
      if(!o||typeof o!=='object'||Array.isArray(o))return out;
-     for(const [id,p] of Object.entries(o).slice(-101)){
-       try{if(id==='stt')out[id]=Core.savedSTT(p);else if(id.startsWith('tts:'))out[id]=Core.savedTTS(p,p?.voices);}catch(_){}
+     for(const [id,p] of Object.entries(o).slice(-102)){
+       try{if(id==='stt')out[id]=Core.savedSTT(p);else if(id==='ttsService')out[id]=savedTTSService(p);else if(id.startsWith('tts:'))out[id]=Core.savedTTS(p,p?.voices);}catch(_){}
      }
      return out;
    }catch(_){return Object.create(null);}
  }
  function writeCustom(id,value){
    const data=readCustom();delete data[id];if(value)data[id]=value;
-   const stt=data.stt;delete data.stt;
-   localStorage.setItem(CUSTOM_STORE,JSON.stringify({...Object.fromEntries(Object.entries(data).slice(-100)),...(stt?{stt}:{})}));
+   const stt=data.stt,ttsService=data.ttsService;delete data.stt;delete data.ttsService;
+   localStorage.setItem(CUSTOM_STORE,JSON.stringify({...Object.fromEntries(Object.entries(data).slice(-100)),...(stt?{stt}:{}),...(ttsService?{ttsService}:{})}));
  }
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const btn=(text,fn)=>{const n=el('button',text);n.type='button';n.addEventListener('click',fn);return n;};
@@ -81,6 +81,64 @@
    modal.append(title,el('p','裝置語音辨識仍為預設，可能連網。自訂 STT 只在故事內明確選用並同意錄音傳送時使用。網址、模型、語言保存於本機；選填金鑰只留本頁。此處不錄音、不測試連線。'),form);
    modal.addEventListener('cancel',e=>{e.preventDefault();closePersonalSTT();});
    personalSTTDialog={modal,trigger,key:key.input};document.body.append(modal);modal.showModal();endpoint.input.focus();return true;
+ }
+
+ // Service preset is separate from the existing per-work voice mappings.
+ // Only endpoint/model persist. Key and opt-in authorization are page/session only.
+ function savedTTSService(raw){
+   const cfg=Core.ttsConfig({...raw,key:'',voice:'validation-only'});
+   return {endpoint:cfg.endpoint,model:cfg.model};
+ }
+ let personalTTSKey=null,personalTTSDialog=null;
+ const ttsIdentity=raw=>{try{const cfg=savedTTSService(raw);return JSON.stringify([cfg.endpoint,cfg.model]);}catch(_){return null;}};
+ const personalTTSMatches=raw=>Boolean(personalTTSKey&&personalTTSKey.identity===ttsIdentity(raw)&&personalTTSKey.identity===ttsIdentity(readCustom().ttsService));
+ const hasPersonalTTS=()=>Boolean(readCustom().ttsService);
+ function revokePersonalTTS(){
+   personalTTSKey=null;
+   if(automatic?.custom?.personalCredential)disableAutomatic();
+ }
+ function closePersonalTTS(){
+   if(!personalTTSDialog)return;
+   const {modal,trigger,key}=personalTTSDialog;personalTTSDialog=null;
+   key.value='';if(modal.open)modal.close();modal.remove();
+   if(trigger?.isConnected&&trigger.closest('#me-view.active'))trigger.focus({preventScroll:true});
+ }
+ function openPersonalTTS(trigger){
+   if(active||!document.querySelector('#me-view.active'))return false;
+   closePersonalTTS();
+   const modal=el('dialog');modal.id='bao-personal-tts';modal.className='yoru-voice-dialog';
+   modal.setAttribute('aria-labelledby','bao-personal-tts-title');
+   const title=el('h2','我的角色配音服務');title.id='bao-personal-tts-title';
+   const form=el('form');form.autocomplete='off';const section=el('section');
+   const endpoint=field('TTS 接口網址','input');endpoint.input.type='url';endpoint.input.placeholder='https://服務網址/v1/audio/speech';
+   const model=field('TTS 模型 ID','input');model.input.maxLength=200;
+   const key=field('TTS API Key（選填）','input');key.input.type='password';key.input.autocomplete='off';key.input.maxLength=4096;
+   const status=el('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+   const saved=readCustom().ttsService;if(saved){endpoint.input.value=saved.endpoint;model.input.value=saved.model;}
+   const raw=()=>({endpoint:endpoint.input.value,model:model.input.value,key:key.input.value});
+   let allowReuse=true;
+   const hint=()=>{key.input.placeholder=allowReuse&&personalTTSMatches(raw())?'留空沿用本頁 TTS 金鑰':'免驗證服務可留空';};
+   for(const input of [endpoint.input,model.input])input.addEventListener('input',()=>{allowReuse=false;key.input.value='';hint();});
+   hint();
+   const saveButton=el('button','保存 TTS 接口設定');saveButton.type='submit';
+   form.addEventListener('submit',event=>{
+     event.preventDefault();
+     try{
+       const draft=raw(),candidate=Core.ttsConfig({...draft,voice:'validation-only'}),savedConfig=savedTTSService(draft);
+       if(!validPersonalSTTKey(candidate.key))throw Error('請使用自己的 TTS 金鑰。');
+       const inherited=allowReuse&&personalTTSMatches(draft)?personalTTSKey.key:'';
+       const value=candidate.key||inherited;
+       writeCustom('ttsService',savedConfig);revokePersonalTTS();
+       personalTTSKey=value?{identity:ttsIdentity(savedConfig),key:value}:null;closePersonalTTS();
+     }catch(e){status.textContent=e.message||'無法保存設定。';}
+   });
+   const clearKey=btn('清除本頁 TTS 金鑰',()=>{revokePersonalTTS();allowReuse=false;key.input.value='';hint();status.textContent='已清除本頁金鑰；網址與模型未變更。';});
+   const clear=btn('清除我的 TTS 設定',()=>{try{writeCustom('ttsService',null);revokePersonalTTS();closePersonalTTS();}catch(_){status.textContent='無法清除設定。';}});
+   section.append(endpoint.wrap,model.wrap,key.wrap,saveButton,clearKey,clear,status,btn('取消',closePersonalTTS));
+   form.append(section);
+   modal.append(title,el('p','裝置聲線仍為預設。這裡只保存自訂 TTS 網址、模型及本頁選填金鑰，不設定角色聲線、不生成或測試。故事內須明確選用連線、指定聲線及確認傳送費用；參考音訊仍獨立設定。'),form);
+   modal.addEventListener('cancel',e=>{e.preventDefault();closePersonalTTS();});
+   personalTTSDialog={modal,trigger,key:key.input};document.body.append(modal);modal.showModal();endpoint.input.focus();return true;
  }
  const refs=()=>window.BAOStoryLibrary?.refs?.()||{};
  const scope=()=>({owner:GameState.current,card:App.activeCharacter,...refs()});
@@ -183,6 +241,7 @@
    }
    async function remoteLine(text,voice,speakerId){
      const custom=session.custom;
+     if(custom.personalCredential&&(custom.personalCredential!==personalTTSKey||!personalTTSMatches(custom.cfg))){remoteFailure('本頁 TTS 金鑰已變更，請重新授權。');return;}
      if(!current()){stopSequence();return;}
      const key=custom.replay&&replayIdentity?JSON.stringify([replayIdentity,speakerId,text,custom.cfg.endpoint,custom.cfg.model,custom.cfg.speed,voice]):null;
      const cached=key?custom.replay.get(key):null;
@@ -551,12 +610,41 @@
    let lastSpeaker=speaker.input.value,customSpeed=storedTTS?.speed??1;
    let restoredIdentity=storedTTS?JSON.stringify([storedTTS.endpoint,storedTTS.model]):null;
    if(storedTTS){ttsEndpoint.input.value=storedTTS.endpoint;ttsModel.input.value=storedTTS.model;}
+   let borrowedTTS=null;
+   const personalRoute=()=>({endpoint:ttsEndpoint.input.value,model:ttsModel.input.value});
+   const resetTTSBorrow=()=>{borrowedTTS=null;usePersonalTTS.setAttribute('aria-pressed','false');};
+   const applyTTSRoute=()=>{
+     if(!valid()||referenceMode()||!customTTS())return;
+     const saved=readCustom().ttsService;if(!saved)return;
+     if(ttsIdentity(personalRoute())!==ttsIdentity(saved)){
+       ttsEndpoint.input.value=saved.endpoint;ttsModel.input.value=saved.model;
+       ttsEndpoint.input.dispatchEvent(new Event('input',{bubbles:true}));
+       ttsModel.input.dispatchEvent(new Event('input',{bubbles:true}));
+       customVoices.clear();ttsVoice.input.value='';restoredIdentity=null;
+     }
+     ttsKey.input.value='';ttsKey.input.dispatchEvent(new Event('input',{bubbles:true}));
+     borrowedTTS=personalTTSMatches(saved)?personalTTSKey:null;
+     usePersonalTTS.setAttribute('aria-pressed',String(Boolean(borrowedTTS)));
+     setStatus(borrowedTTS?'已選用本頁 TTS 連線，請確認角色聲線與費用。':'已套用 TTS 網址及模型；如需驗證請填入金鑰。');
+   };
+   const usePersonalTTS=btn('使用我的 TTS 連線',applyTTSRoute);
+   usePersonalTTS.hidden=!hasPersonalTTS();usePersonalTTS.setAttribute('aria-pressed','false');
+   function resolveTTSKey(raw,credential=borrowedTTS){
+     if(credential){
+       if(credential!==personalTTSKey||!personalTTSMatches(raw)||raw.key)throw Error('本頁 TTS 金鑰已變更，請重新選用連線。');
+       return credential.key;
+     }
+     const key=String(raw.key||'').trim();
+     if(!validPersonalSTTKey(key))throw Error('請使用自己的 TTS 金鑰。');
+     return key;
+   }
+   for(const input of [ttsEndpoint.input,ttsModel.input,ttsKey.input])input.addEventListener('input',resetTTSBorrow);
    const grant=field('自動配音使用上限');
    options(grant.input,[['standard','一般：20 次／6,000 字／30 分鐘'],['extended','延長：100 次／30,000 字／2 小時'],['long','長時間：300 次／90,000 字／4 小時']]);
    const rateSlider=sliders[0];
    const showCustomSpeed=()=>{rateSlider.input.value=customSpeed;rateSlider.val.value=rateSlider.input.value;};
    rateSlider.input.addEventListener('input',()=>{if(customTTS())customSpeed=Number(rateSlider.input.value);});
-   ttsEndpoint.input.addEventListener('input',()=>{ttsKey.input.value='';});
+   for(const input of [ttsEndpoint.input,ttsModel.input])input.addEventListener('input',()=>{ttsKey.input.value='';});
    for(const n of [ttsEndpoint.input,ttsModel.input])n.addEventListener('input',()=>{
      if(restoredIdentity&&restoredIdentity!==JSON.stringify([ttsEndpoint.input.value,ttsModel.input.value])){
        restoredIdentity=null;customVoices.clear();ttsVoice.input.value='';ttsKey.input.value='';
@@ -588,6 +676,7 @@
    function syncTTS(){
      ttsAdvanced.hidden=!customTTS();remote.wrap.hidden=customTTS();voice.wrap.hidden=lang.wrap.hidden=customTTS();
      ttsVoice.wrap.hidden=referenceMode();saveTTS.disabled=referenceMode();forgetTTS.disabled=referenceMode();
+     usePersonalTTS.hidden=referenceMode()||!hasPersonalTTS();
      ttsConsent.wrap.hidden=referenceMode();grant.wrap.hidden=autoConsent.wrap.hidden=startAutoTTS.hidden=referenceMode();
      for(const node of [refFile.wrap,refText.wrap,refLang.wrap,refRights.wrap,refConsent.wrap,refClear])node.hidden=!referenceMode();
      auto.input.disabled=customTTS()||!synth||typeof window.SpeechSynthesisUtterance!=='function';
@@ -596,12 +685,12 @@
      speak.disabled=!customTTS()&&(!synth||typeof window.SpeechSynthesisUtterance!=='function');
      speak.textContent=customTTS()?'生成確認的台詞':'播放確認的台詞';
    }
-   refMode.input.addEventListener('change',()=>{clearReference();refText.input.value='';cancelTTS();disableAutomatic();ttsConsent.input.checked=autoConsent.input.checked=false;syncTTS();});
+   refMode.input.addEventListener('change',()=>{resetTTSBorrow();clearReference();refText.input.value='';cancelTTS();disableAutomatic();ttsConsent.input.checked=autoConsent.input.checked=false;syncTTS();});
    for(const node of [refText.input,refLang.input,ttsEndpoint.input,ttsModel.input,ttsKey.input,speaker.input,text.input,source.input,quotes.input,sliders[0].input])node.addEventListener('input',()=>{refConsent.input.checked=false;cancelTTS();});
    for(const node of [ttsEndpoint.input,ttsModel.input,ttsKey.input,speaker.input])node.addEventListener('input',()=>{clearReference();refText.input.value='';});
    refRights.input.addEventListener('change',()=>{refConsent.input.checked=false;cancelTTS();});
    refPanel.addEventListener('toggle',()=>{if(!refPanel.open){clearReference();refText.input.value='';refMode.input.checked=false;cancelTTS();syncTTS();}});
-   ttsProvider.input.addEventListener('change',()=>{clearReference();refText.input.value='';refMode.input.checked=false;cancelSpeech();if(customTTS()||automatic?.custom)disableAutomatic();remote.input.checked=false;ttsConsent.input.checked=false;autoConsent.input.checked=false;syncTTS();if(customTTS())showCustomSpeed();else load();});
+   ttsProvider.input.addEventListener('change',()=>{resetTTSBorrow();clearReference();refText.input.value='';refMode.input.checked=false;cancelSpeech();if(customTTS()||automatic?.custom)disableAutomatic();remote.input.checked=false;ttsConsent.input.checked=false;autoConsent.input.checked=false;syncTTS();if(customTTS())showCustomSpeed();else load();});
    for(const n of [ttsEndpoint.input,ttsModel.input,ttsVoice.input,ttsKey.input,speaker.input,lang.input,text.input,source.input,quotes.input,...sliders.map(s=>s.input)])n.addEventListener('input',()=>{ttsConsent.input.checked=false;cancelTTS();});
    for(const n of [ttsEndpoint.input,ttsModel.input,ttsVoice.input,ttsKey.input,speaker.input,sliders[0].input,grant.input])n.addEventListener('input',()=>{autoConsent.input.checked=false;if(automatic?.custom&&quick!=='settings'){disableAutomatic();tell('配音設定已變更，請重新授權。');}});
    function generatedIsCurrent(draft){
@@ -636,7 +725,7 @@
      const raw={endpoint:ttsEndpoint.input.value,model:ttsModel.input.value,voice:ttsVoice.input.value,key:ttsKey.input.value,speed:Number(sliders[0].input.value)};
      let line;const sample=reference?{blob:refBlob,duration:refDuration,epoch:refEpoch}:null;
      if(reference)Object.assign(raw,{refText:refText.input.value,language:refLang.input.value});
-     try{if(reference)Core.referenceTTSConfig(raw);else Core.ttsConfig(raw);line=Core.script(text.input.value);}catch(e){setStatus(e.message);return;}
+     try{raw.key=resolveTTSKey(raw,reference?null:borrowedTTS);if(reference)Core.referenceTTSConfig(raw);else Core.ttsConfig(raw);line=Core.script(text.input.value);}catch(e){setStatus(e.message);return;}
      const reply=source.input.value===''?null:messages[Number(source.input.value)];
      const actor=people.get(speaker.input.value);
      const draft=reply&&actor?{messageId:reply.id,version:Core.storyVoiceSource(reply),actor,line}:null;
@@ -663,19 +752,20 @@
      const voices=new Map(customVoices);voices.set(speaker.input.value,ttsVoice.input.value);
      const selected=new Map();let cfg;
      try{
+       raw.key=resolveTTSKey(raw);
        for(const [id,voice] of voices){if(!id||!people.has(id)||!voice.trim())continue;cfg=Core.ttsConfig({...raw,voice});selected.set(id,cfg.voice);}
        if(!cfg||!selected.size)throw Error('請至少為一個角色設定有效聲線 ID。');
      }catch(e){setStatus(e.message);return;}
      disableAutomatic();cancelSpeech();clearLocal();autoConsent.input.checked=false;ttsConsent.input.checked=false;
      const preset=grant.input.value,limits=Core.autoTTSLimits(preset);
-     const custom={cfg,voices:selected,budget:Core.autoTTSBudget(preset),expiry:null,watch:null};
+     const custom={cfg,voices:selected,budget:Core.autoTTSBudget(preset),expiry:null,watch:null,personalCredential:borrowedTTS};
      const session={...current,custom};automatic=session;
      custom.expiry=setTimeout(()=>{if(automatic===session){disableAutomatic();tell('本次自訂配音授權已到期。');}},limits.durationMs);
      custom.watch=setInterval(()=>{if(automatic===session&&(!same(session)||!inStory()))disableAutomatic();},250);
      tell('本章節自訂自動配音已啟用；只讀後續成功回覆中的角色台詞。');
      setStatus('已授權後續自動配音；尚未送出請求。');
    });
-   ttsAdvanced.append(el('p','相容 /audio/speech 的自架或自帶 API。手動生成只傳確認台詞；聲線 ID 與語速由服務處理。設定可明確保存於本機，金鑰及授權僅暫存。'),ttsEndpoint.wrap,ttsModel.wrap,ttsVoice.wrap,ttsKey.wrap,saveTTS,forgetTTS,refPanel,ttsConsent.wrap,audio,saveGenerated,el('p','自動配音僅讀後續成功回覆的已映射台詞。自選用量上限，不代表實際費用；本機接口也不保證免費。關閉工具可繼續播放，切換故事／章節、離開、背景化或停止即失效。'),grant.wrap,autoConsent.wrap,startAutoTTS);
+   ttsAdvanced.append(el('p','相容 /audio/speech 的自架或自帶 API。手動生成只傳確認台詞；聲線 ID 與語速由服務處理。設定可明確保存於本機，金鑰及授權僅暫存。'),ttsEndpoint.wrap,ttsModel.wrap,usePersonalTTS,ttsVoice.wrap,ttsKey.wrap,saveTTS,forgetTTS,refPanel,ttsConsent.wrap,audio,saveGenerated,el('p','自動配音僅讀後續成功回覆的已映射台詞。自選用量上限，不代表實際費用；本機接口也不保證免費。關閉工具可繼續播放，切換故事／章節、離開、背景化或停止即失效。'),grant.wrap,autoConsent.wrap,startAutoTTS);
    const speak=btn('播放確認的台詞',()=>{
      if(!valid()||recognition||externalJob||localJob)return;
      if(customTTS()){if(!speaker.input.value){setStatus('請先選擇角色。');return;}void generateTTS();return;}
@@ -993,22 +1083,33 @@
        const sharedConsent=field('我同意本章節故事及手機私訊／群聊的已選角色文字送至上述 TTS 接口，可能收費','input');sharedConsent.input.type='checkbox';
        const replayConsent=field('本章節暫存已播放的自訂語音，重播不重新生成（最多 8 段／16 MiB，授權失效即清除）','input');replayConsent.input.type='checkbox';
        for(const node of [ttsKey.input,grant.input])node.addEventListener('input',()=>{sharedConsent.input.checked=false;});
-       const details=el('details');details.append(el('summary','使用已保存的自訂聲線（BYOK）'),el('p',storedTTS.endpoint+' · '+storedTTS.model+' · '+storedTTS.voices.length+' 個角色聲線。只傳送明確播放的角色文字；開啟故事自動配音後才會自動朗讀新故事回覆。不自動朗讀手機歷史訊息。'),ttsKey.wrap,grant.wrap,sharedConsent.wrap,replayConsent.wrap);
+       let sharedBorrow=null;
+       const sharePersonal=field('使用本頁 TTS 金鑰','input');sharePersonal.input.type='checkbox';
+       sharePersonal.wrap.hidden=!personalTTSMatches(storedTTS);
+       sharePersonal.input.addEventListener('change',()=>{
+         sharedConsent.input.checked=false;
+         sharedBorrow=sharePersonal.input.checked&&personalTTSMatches(storedTTS)?personalTTSKey:null;
+         sharePersonal.input.checked=Boolean(sharedBorrow);
+         if(sharedBorrow)ttsKey.input.value='';
+       });
+       ttsKey.input.addEventListener('input',()=>{sharedBorrow=null;sharePersonal.input.checked=false;});
+       const details=el('details');details.append(el('summary','使用已保存的自訂聲線（BYOK）'),el('p',storedTTS.endpoint+' · '+storedTTS.model+' · '+storedTTS.voices.length+' 個角色聲線。只傳送明確播放的角色文字；開啟故事自動配音後才會自動朗讀新故事回覆。不自動朗讀手機歷史訊息。'),ttsKey.wrap,sharePersonal.wrap,grant.wrap,sharedConsent.wrap,replayConsent.wrap);
        const enable=btn('啟用共用自訂聲線',()=>{
          if(!valid()||!inStory()||App.__requestPending||!sharedConsent.input.checked){setStatus('請先確認自訂服務傳送範圍及可能費用。');return;}
          const live=readCustom()[customId];
          if(JSON.stringify(live)!==JSON.stringify(storedTTS)){setStatus('已保存設定變更，請重新開啟語音設定。');return;}
          try{
            const selected=new Map();let cfg;
-           for(const [id,voice] of live.voices){if(!people.has(id))continue;cfg=Core.ttsConfig({...live,voice,key:ttsKey.input.value});selected.set(id,cfg.voice);}
+           const key=resolveTTSKey({...live,key:ttsKey.input.value},sharedBorrow);
+           for(const [id,voice] of live.voices){if(!people.has(id))continue;cfg=Core.ttsConfig({...live,voice,key});selected.set(id,cfg.voice);}
            if(!cfg||!selected.size)throw Error('沒有可用的角色聲線。');
            const preset=grant.input.value,limits=Core.autoTTSLimits(preset);
            disableAutomatic();cancelSpeech();clearLocal();
-           const custom={cfg,voices:selected,budget:Core.autoTTSBudget(preset),expiry:null,watch:null,replay:replayConsent.input.checked?new Map():null};
+           const custom={cfg,voices:selected,budget:Core.autoTTSBudget(preset),expiry:null,watch:null,replay:replayConsent.input.checked?new Map():null,personalCredential:sharedBorrow};
            const session={...current,custom,shared:true,autoStory:false,savedIdentity:JSON.stringify(live)};automatic=session;
            custom.expiry=setTimeout(()=>{if(automatic===session){disableAutomatic();tell('共用自訂聲線授權已到期。');}},limits.durationMs);
            custom.watch=setInterval(()=>{if(automatic===session&&(!same(session)||!inStory()||!sharedConfigCurrent(session)))disableAutomatic();},250);
-           ttsKey.input.value='';sharedConsent.input.checked=false;replayConsent.input.checked=false;sourceStatus.textContent='目前播放來源：自訂';
+           ttsKey.input.value='';sharedBorrow=null;sharePersonal.input.checked=false;sharedConsent.input.checked=false;replayConsent.input.checked=false;sourceStatus.textContent='目前播放來源：自訂';
            tell('已啟用共用自訂聲線；尚未送出請求。');setStatus('已啟用共用自訂聲線；尚未送出請求。');
          }catch(e){setStatus(e.message||'無法啟用自訂聲線。');}
        });
@@ -1386,6 +1487,9 @@
    playLines(session,[{speakerId:actor.id,text:line}],()=>same(current)&&inStory()&&!App.__requestPending&&valid()&&(!session.shared||(automatic===session&&sharedConfigCurrent(session))),report,identity);
  }
  document.getElementById('chat-view')?.addEventListener('bao:phone-stage-visibility',()=>{cancelQuickInput();stopSequence();});
- window.addEventListener('storage',event=>{if(event.key===CUSTOM_STORE&&automatic?.shared&&!sharedConfigCurrent(automatic))disableAutomatic();});
- window.BAOStoryVoice=Object.freeze({open,openInput,openCall,mount,playPhoneMessage,playbackSource,openPersonalSTT,closePersonalSTT,hasPersonalSTT,openSettings:settingsContext=>{if(inStory()&&!App.__requestPending&&(!settingsContext||settingsContext.active()))open({quickVoice:'settings',settingsContext});},stopPlayback:()=>{stopSequence();tell('已停止播放。');}});
+ window.addEventListener('storage',event=>{if(event.key===CUSTOM_STORE){
+   if(personalTTSKey&&!personalTTSMatches(readCustom().ttsService))revokePersonalTTS();
+   if(automatic?.shared&&!sharedConfigCurrent(automatic))disableAutomatic();
+ }});
+ window.BAOStoryVoice=Object.freeze({open,openInput,openCall,mount,playPhoneMessage,playbackSource,openPersonalSTT,closePersonalSTT,hasPersonalSTT,openPersonalTTS,closePersonalTTS,hasPersonalTTS,openSettings:settingsContext=>{if(inStory()&&!App.__requestPending&&(!settingsContext||settingsContext.active()))open({quickVoice:'settings',settingsContext});},stopPlayback:()=>{stopSequence();tell('已停止播放。');}});
 })();

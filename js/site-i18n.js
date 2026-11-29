@@ -192,6 +192,22 @@
     "你的夜灣桌面。故事、人物與服務，都從這裡出發。": ["你的夜湾桌面。故事、人物与服务，都从这里出发。", "Your YoruBay desktop. Stories, characters and services start here."],
     "最近的故事": ["最近的故事", "Recent story"],
     "我的 App": ["我的 App", "My apps"],
+    "設定我的角色配音": ["设置我的角色配音","Set up my character voice service"],
+    "已有 TTS 接口設定，尚未驗證連線。": ["已有 TTS 接口设置，尚未验证连接。","TTS endpoint configured; connection not verified."],
+    "預設使用裝置聲線": ["默认使用设备声线","Device voices by default"],
+    "我的角色配音服務": ["我的角色配音服务","My character voice service"],
+    "TTS 接口網址": ["TTS 接口网址","TTS endpoint"],
+    "TTS 模型 ID": ["TTS 模型 ID","TTS model ID"],
+    "TTS API Key（選填）": ["TTS API Key（选填）","TTS API key (optional)"],
+    "留空沿用本頁 TTS 金鑰": ["留空沿用本页 TTS 密钥","Leave blank to reuse page TTS key"],
+    "保存 TTS 接口設定": ["保存 TTS 接口设置","Save TTS endpoint settings"],
+    "清除本頁 TTS 金鑰": ["清除本页 TTS 密钥","Clear page TTS key"],
+    "清除我的 TTS 設定": ["清除我的 TTS 设置","Clear my TTS settings"],
+    "使用我的 TTS 連線": ["使用我的 TTS 连接","Use my TTS connection"],
+    "使用本頁 TTS 金鑰": ["使用本页 TTS 密钥","Use page TTS key"],
+    "已清除本頁金鑰；網址與模型未變更。": ["已清除本页密钥；网址与模型未变更。","Page key cleared; endpoint and model unchanged."],
+    "裝置聲線仍為預設。這裡只保存自訂 TTS 網址、模型及本頁選填金鑰，不設定角色聲線、不生成或測試。故事內須明確選用連線、指定聲線及確認傳送費用；參考音訊仍獨立設定。": ["设备声线仍为默认。这里只保存自定义 TTS 网址、模型及本页选填密钥，不设置角色声线、不生成或测试。故事内须明确选用连接、指定声线及确认传送费用；参考音频仍独立设置。","Device voices remain the default. Save only the TTS endpoint, model and optional page key here; no character voice, generation or test. Select the connection and character voice and confirm costs in the story; reference audio stays separate."],
+    "請使用自己的 TTS 金鑰。": ["请使用自己的 TTS 密钥。","Use your own TTS key."],
     "裝置語音或自備語音服務；角色聲線與通話授權仍在故事內設定。": ["设备语音或自备语音服务；角色声线与通话授权仍在故事内设置。","Device or BYOK voice; character voices and call permissions stay in stories."],
     "設定我的語音輸入": ["设置我的语音输入","Set up my speech input"],
     "已有 STT 接口設定，尚未驗證連線。": ["已有 STT 接口设置，尚未验证连接。","STT endpoint configured; connection not verified."],
@@ -417,7 +433,7 @@
     "[contenteditable], [data-i18n-skip], " +
     "script, style, noscript, code, pre, textarea";
   const ROOTS = ".topbar, .author-topbar, #bao-mobile-nav, #home-view, #explore-view, #builder-view, #me-view, #chat-view, " +
-    ".app-shell > footer, .bao-player-modal, .yb-wrap, body.bao-brand-document > main, body > header, #bao-chat-api-backdrop[data-personal='1'], #bao-personal-image-settings, #bao-personal-stt";
+    ".app-shell > footer, .bao-player-modal, .yb-wrap, body.bao-brand-document > main, body > header, #bao-chat-api-backdrop[data-personal='1'], #bao-personal-image-settings, #bao-personal-stt, #bao-personal-tts";
   const originalNodes = new WeakMap();
   const originalAttributes = new WeakMap();
 
