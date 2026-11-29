@@ -1378,8 +1378,8 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
      const target={threadId:'private-a',senderId:'a'};
      return {text:rows[0].text,count:rows.length,match:(await BAOStoryRealtimeVoice.recentRecaps(rows,Chat.messages,target)).length,
        other:(await BAOStoryRealtimeVoice.recentRecaps(rows,Chat.messages,{threadId:'private-b',senderId:'b'})).length,
-       secret:JSON.stringify(rows).includes('ek_fixture')};
-   })).toEqual({text:'玩家確認：晚安，角色已道別。',count:1,match:1,other:0,secret:false});
+       secret:JSON.stringify(rows).includes('ek_fixture'),inPrompt:App.buildSystemPrompt().includes(rows[0].text)};
+   })).toEqual({text:'玩家確認：晚安，角色已道別。',count:1,match:1,other:0,secret:false,inPrompt:false});
    await d.getByRole('button',{name:'確認並帶回故事草稿'}).click();
    await expect(page.locator('#user-input')).toHaveValue('【KakaoTalk 已結束即時通話紀錄｜對象：["private-a","a"]】玩家確認：晚安，角色已道別。');
    expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before);
