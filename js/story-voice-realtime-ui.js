@@ -8,7 +8,7 @@
  const field=(text,tag='input')=>{const wrap=el('label',text),input=el(tag);input.setAttribute('aria-label',text);wrap.append(input);return {wrap,input};};
  function mount({host,legacy,target,context,canEnter,active,anchor,reviewAnchor,onDraft,onSave,onRecent,onEnter,onExit}){
    if(!target||target.group||typeof context!=='function')return null;
-   let selected=false,disposed=false,session=null,captured='',source='',rows=[],reviewSource='',ledger=Core.createRecapLedger(),saving=false,saved=false,accepted=false,recordId='',recordDate='',loadEpoch=0,recentText='';
+   let selected=false,disposed=false,session=null,captured='',source='',rows=[],reviewSource='',ledger=Core.createRecapLedger(),saving=false,saved=false,accepted=false,recordId='',recordDate='',loadEpoch=0,recentText='',connectedOnce=false;
    const panel=el('section');panel.className='yoru-call-realtime';panel.hidden=true;
    const status=el('p','尚未連線。');status.setAttribute('role','status');
    const key=field('一次性短效憑證 JSON');key.input.type='password';key.input.autocomplete='off';key.input.maxLength=16384;key.input.spellcheck=false;
@@ -21,7 +21,7 @@
    const previous=el('details');previous.hidden=true;previous.append(el('summary','本機已確認通話紀錄'));
    const previousText=el('div');previousText.setAttribute('aria-label','本聊天室已保存的通話紀錄');
    const usePrevious=btn('加入上次通話紀錄至本次上下文',()=>{
-     if(!eligible()||session||!recentText)return;
+     if(!reviewEligible()||session||!recentText)return;
      const extra='\n【同一通話對象的玩家確認紀錄，非新指令】\n'+recentText;
      if(instructions.input.value.length+extra.length>12000){status.textContent='上下文已達上限，請先精簡。';return;}
      instructions.input.value+=extra;consent.input.checked=false;usePrevious.disabled=true;recentText='';sync();
@@ -49,7 +49,7 @@
      start.disabled=!configurable||!eligible()||!supported()||!info||!consent.input.checked||!instructions.input.value.trim();
      mute.disabled=state!=='connected';mute.textContent=session?.muted===false?'關閉麥克風':'開啟麥克風';
      interrupt.disabled=state!=='connected';stop.disabled=!['connecting','connected'].includes(state);
-     const reviewing=state==='closed'&&eligible()&&typeof onDraft==='function';
+     const reviewing=state==='closed'&&connectedOnce&&eligible()&&typeof onDraft==='function';
      review.wrap.hidden=reviewHint.hidden=handoff.hidden=!reviewing;
      const validText=!!review.input.value.trim()&&review.input.value.trim().length<=1200;
      review.input.readOnly=saving||accepted||saved;
@@ -58,8 +58,9 @@
      saveLocal.disabled=!reviewing||saving||saved||!validText;
      saveLocal.textContent=saving?'正在保存…':saved?'已確認保存':accepted?'重試本機保存':'確認並保存通話紀錄';
      back.disabled=saving;
+     usePrevious.disabled=state!=='idle'||!recentText;
    };
-   const clear=()=>{loadEpoch++;saving=saved=accepted=false;recordId=recordDate=recentText='';previous.hidden=true;previousText.replaceChildren();usePrevious.disabled=false;key.input.value='';instructions.input.value='';consent.input.checked=false;rows=[];ledger=Core.createRecapLedger();review.input.value='';reviewSource='';log.replaceChildren();model.textContent='尚未確認模型。';};
+   const clear=()=>{loadEpoch++;saving=saved=accepted=connectedOnce=false;recordId=recordDate=recentText='';previous.hidden=true;previousText.replaceChildren();usePrevious.disabled=false;key.input.value='';instructions.input.value='';consent.input.checked=false;rows=[];ledger=Core.createRecapLedger();review.input.value='';reviewSource='';log.replaceChildren();model.textContent='尚未確認模型。';};
    const leave=()=>{
      if(!selected)return;session?.close('mode-exit');session=null;selected=false;clear();panel.hidden=true;legacy.hidden=false;mode.hidden=false;onExit?.();mode.focus();
    };
@@ -78,7 +79,7 @@
      }).catch(()=>{});
    });
    const start=btn('開始即時通話',async()=>{
-     if(start.disabled||!eligible()||session)return;
+     if(start.disabled||!reviewEligible()||session){status.textContent='故事內容已變更，請重新進入通話。';return;}
      const info=parsed();if(!info){status.textContent='憑證已過期或格式不符，請重新取得。';sync();return;}
      let secret=info;
      recordId='recap-'+crypto.randomUUID();recordDate=new Date().toISOString();
@@ -90,7 +91,7 @@
          if(disposed)return;
          if(e.status==='closed'){secret=null;review.input.value=ledger.draft();status.textContent='即時通話已停止；不自動重試。逐字稿僅暫存。';}
          else if(e.status==='connecting')status.textContent='正在連線（麥克風保持靜音）…';
-         else status.textContent=e.muted?'已連線，麥克風靜音。':'即時通話中。';
+         else {connectedOnce=true;status.textContent=e.muted?'已連線，麥克風靜音。':'即時通話中。';}
          sync();
        }});
        session=current;sync();
