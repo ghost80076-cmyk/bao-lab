@@ -317,3 +317,16 @@ test('scheduled activity uses eligible identities, explicit prose and idempotent
   assert.deepEqual(restored.phoneUI.deliveredSchedules,['nt-1']);
   assert.equal(Core.apply(restored,accepted,'reply-4'),false);
 });
+
+test('reviewed realtime recap uses exact one-to-one identity and remains distinct from live call',()=>{
+  const marker=Core.recapPrefix('private-a','a'),user={role:'user',content:marker+'玩家：晚安'};
+  assert.equal(Core.isRecap(user),true);
+  assert.equal(Core.isCall(user),true);
+  assert.deepEqual(Core.callIntent(user),{id:'private-a',members:['a']});
+  const display={apps:['kakao'],threads:[{id:'private-a',participants:['a']}]};
+  assert.deepEqual(Core.callScope(user,display),{id:'private-a',members:['a']});
+  assert.equal(Core.callScope(user,display,()=>false),null);
+  assert.equal(Core.callScope(user,{...display,threads:[{id:'private-a',participants:['a','b']}]}),null);
+  assert.equal(Core.callIntent({...user,content:marker+'甲'.repeat(1201)}),null);
+  assert.equal(Core.isRecap({role:'user',content:Core.callPrefix('private-a','a')+'晚安'}),false);
+});
