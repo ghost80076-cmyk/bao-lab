@@ -214,3 +214,66 @@ test.describe('YoruOS P0 player journey baseline', () => {
     });
   }
 });
+
+test.describe('YoruOS P1b read-only opening before connection', () => {
+  test.use({ serviceWorkers: 'block' });
+  for (const width of [320, 390, 1280]) {
+    test(`static opening at ${width}px preserves setup and never sends or saves`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const posts = [];
+      await page.route('**/*', route => {
+        if (route.request().method() === 'POST') {
+          posts.push(route.request().url());
+          return route.abort();
+        }
+        return route.continue();
+      });
+      await waitForApp(page);
+      await page.waitForFunction(() => window.BAOPlayerShellV2 && window.BAOQuickSetup && window.BAOContentPreferences);
+      const show = async (extra = {}) => {
+        await page.evaluate(extra => {
+          App.activeCharacter = CharacterEngine.normalize({
+            id: 'yoruos-static-opening-test', name: '開場試讀測試',
+            rating: 'general', category: 'general',
+            greeting: '雨停了。\\n「你要先看看這封信嗎？」',
+            greeting_context: 'PRIVATE_CONTEXT_NOT_FOR_PREVIEW',
+            system_prompt: 'PRIVATE_PROMPT_NOT_FOR_PREVIEW',
+            ...extra
+          });
+          App.renderDetail(); App.showView('detail');
+        }, extra);
+        await expect(page.locator('#detail-view .bao-work-detail-v2')).toBeVisible();
+      };
+      await show();
+      const preview = page.locator('#detail-view .bao-detail-opening-preview');
+      await expect(preview).toHaveCount(1);
+      await expect(preview.locator('.bao-detail-opening-text')).toBeHidden();
+      const before = await page.evaluate(() => JSON.stringify({ save: Storage.loadStory(), messages: Chat.messages, state: GameState.current, config: App.config }));
+      await preview.locator('summary').click();
+      await expect(preview.locator('.bao-detail-opening-text')).toBeVisible();
+      await expect(preview).toContainText('你要先看看這封信嗎？');
+      await expect(preview).not.toContainText('PRIVATE_CONTEXT_NOT_FOR_PREVIEW');
+      await expect(preview).not.toContainText('PRIVATE_PROMPT_NOT_FOR_PREVIEW');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      expect(await page.evaluate(() => JSON.stringify({ save: Storage.loadStory(), messages: Chat.messages, state: GameState.current, config: App.config }))).toBe(before);
+      await preview.locator('summary').focus();
+      await page.keyboard.press('Enter');
+      await expect(preview.locator('.bao-detail-opening-text')).toBeHidden();
+      await page.locator('#detail-start').click();
+      await expect(page.locator('#builder-view')).toHaveClass(/active/);
+      await expect(page.locator('#api-key')).toHaveValue('');
+      expect(await page.evaluate(() => App.activeCharacter.id)).toBe('yoruos-static-opening-test');
+      expect(posts).toEqual([]);
+      // Unsupported content stays on its existing author-driven opening path.
+      await show({ story_startup: { version: 1, selector_path: 'modules.setup.choice' } });
+      await expect(preview).toHaveCount(0);
+      await show({ opening: { type: 'basic', posts: [{ content: '作者專用開場' }] } });
+      await expect(preview).toHaveCount(0);
+      await show({ greeting: '<img src=x onerror=alert(1)>' });
+      await expect(preview).toHaveCount(0);
+      await show({ rating: 'adult' });
+      await expect(preview).toHaveCount(0);
+      expect(posts).toEqual([]);
+    });
+  }
+});

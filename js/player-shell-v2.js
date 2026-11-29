@@ -27,7 +27,7 @@
     if (document.querySelector('link[href^="css/player-shell-v2.css"]')) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/player-shell-v2.css?v=10";
+    link.href = "css/player-shell-v2.css?v=11";
     document.head.appendChild(link);
   };
 
@@ -444,6 +444,35 @@
   };
 
 
+  // Read only the author's public-facing static greeting. This is not a
+  // story session, and does not run the story/HTML/regex render pipeline.
+  const decorateOpeningPreview = (copy, actions, character) => {
+    const existing = copy.querySelector(".bao-detail-opening-preview");
+    const greeting = typeof character.greeting === "string" ? character.greeting.trim() : "";
+    const eligible = character.rating === "general" &&
+      window.BAOContentPreferences?.canExpose?.(character) === true &&
+      window.BAOContentPreferences?.isDiscoveryAdult?.(character) === false &&
+      character.id !== "autonomous-npc-world" && character.category !== "world" &&
+      !character.story_startup && !character.opening && !character.gameplay_ui &&
+      !character.phone_ui && !character.actor_mode?.enabled &&
+      actions.querySelector("#detail-start") && greeting &&
+      !/[<>{}]|【\/?YB:|\[\[|<BAO_/i.test(greeting);
+    if (!eligible) { existing?.remove(); return; }
+    if (existing) return;
+    const preview = document.createElement("details");
+    preview.className = "bao-detail-opening-preview";
+    const summary = document.createElement("summary");
+    summary.textContent = "先讀故事開場";
+    const hint = document.createElement("p");
+    hint.className = "bao-detail-opening-hint";
+    hint.textContent = "作者提供的開場試讀 · 不需登入或模型連線，不會建立存檔。";
+    const body = document.createElement("p");
+    body.className = "bao-detail-opening-text";
+    body.textContent = greeting.length > 8000 ? greeting.slice(0, 8000) + "…（試讀節錄）" : greeting;
+    preview.append(summary, hint, body);
+    actions.before(preview);
+  };
+
   const decorateDetail = () => {
     const detail = $("detail-view");
     const shell = detail?.querySelector(".detail-theme-shell");
@@ -481,6 +510,7 @@
       actions.insertAdjacentElement("beforebegin", note);
     }
 
+    decorateOpeningPreview(copy, actions, character);
     const start = actions.querySelector("#detail-start");
     if (start) {
       start.classList.add("bao-detail-primary");

@@ -293,7 +293,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]))
     .then(() => loadBAOScript("js/reader-context.js?v=7"))
     .then(() => loadBAOScript("js/bao-visual-ui.js?v=22"))
-    .then(() => loadBAOScript("js/player-shell-v2.js?v=15"))
+    .then(() => loadBAOScript("js/player-shell-v2.js?v=16"))
     .then(() => loadBAOScript("js/player-builder-v2.js?v=9"));
   playerPresentationReady
     .then(() => new Promise(resolve => setTimeout(resolve, 100)))
