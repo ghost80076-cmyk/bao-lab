@@ -522,3 +522,23 @@
     flex:0 0 44px;
   }
 }
+
+/* A native, collapsed read-only opening: no dialog or second start flow. */
+#detail-view .bao-detail-opening-preview{
+  margin:14px 0 0;min-width:0;border:1px solid var(--yoru-card-border,rgba(241,232,218,.15));
+  border-radius:14px;padding:0 12px;background:var(--yoru-card,rgba(23,22,26,.82));
+  color:var(--yoru-text,#f1eee8);
+}
+#detail-view .bao-detail-opening-preview summary{
+  min-height:44px;padding:11px 0;cursor:pointer;line-height:1.55;font-weight:650;
+}
+#detail-view .bao-detail-opening-preview summary:focus-visible{
+  outline:2px solid var(--yoru-lantern,#d6aa73);outline-offset:2px;
+}
+#detail-view .bao-detail-opening-preview .bao-detail-opening-hint{
+  margin:0 0 10px;color:var(--yoru-muted,#aeb5c1);font-size:12px;line-height:1.55;
+}
+#detail-view .bao-detail-opening-preview .bao-detail-opening-text{
+  margin:0 0 15px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;
+  font-size:clamp(14px,1.1vw,16px);color:var(--yoru-text,#f1eee8);
+}
