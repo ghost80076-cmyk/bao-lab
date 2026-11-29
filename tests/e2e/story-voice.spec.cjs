@@ -1302,12 +1302,13 @@ for(const width of [320,390,1440])test('call closure keeps narrow controls reach
  expect(await page.evaluate(()=>window.__abortedRecognition)).toBe(1);expect(requests).toBe(0);
 });
 
-for(const width of [320,1440])test('optional realtime call uses single consent and closes scoped mock transport at '+width,async({page})=>{
+for(const width of [320,834,1440])test('optional realtime call uses single consent and closes scoped mock transport at '+width,async({page})=>{
  await setup(page,width);
  await page.evaluate(()=>{
    App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A'},{id:'b',name:'B'}],threads:[
      {id:'private-a',name:'A 私訊',participants:['a'],messages:[{from:'them',senderId:'a',text:'只屬於 A 的訊息'}]},
      {id:'private-b',name:'B 私訊',participants:['b'],messages:[{from:'them',senderId:'b',text:'PRIVATE_B_ONLY'}]}]};
+   if(Chat.messages.length===1){Chat.add('user','前一輪');Chat.add('assistant','新回覆。');}
    GameState.current.npcs.find(n=>n.name==='A').personality='A_CALL_PERSONALITY';
    App.activeCharacter.initial_state={...App.activeCharacter.initial_state,npcs:[{name:'A',personality:'A_AUTHORED_PERSONALITY',speech_style:'A_AUTHORED_VOICE'},{name:'B',personality:'B_AUTHORED_PRIVATE'}]};
    GameState.current.npcs.find(n=>n.name==='B').personality='B_CALL_PRIVATE';
@@ -1370,7 +1371,16 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
    await expect(d).toContainText('即時通話已停止');
    expect(await page.evaluate(()=>window.__rt.close)).toBe(1);
  }
- if(width===320){
+ if(width===834){
+   await d.getByRole('button',{name:'結束即時連線'}).click();
+   await expect(d.getByRole('button',{name:'確認並保存通話紀錄'})).toBeVisible();
+   await page.evaluate(()=>{Chat.messages[0].activeVariant=1;});
+   await expect(d.getByText('故事或角色內容已變更，這次通話紀錄不能保存至目前故事。')).toBeVisible();
+   await expect(d.getByRole('button',{name:'確認並保存通話紀錄'})).toBeHidden();
+   await expect(d.getByRole('button',{name:'確認並帶回故事草稿'})).toBeHidden();
+   expect(await page.evaluate(()=>GameState.current.phoneCallRecaps||[])).toEqual([]);
+   await d.getByRole('button',{name:'掛斷'}).click();
+ }else if(width===320){
    await d.getByRole('button',{name:'結束即時連線'}).click();
    const review=d.getByLabel('確認通話紀錄（可修改）');
    await expect(review).toHaveValue('玩家：晚安\n角色：完整台詞');
@@ -1423,4 +1433,44 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
  await expect(d).toHaveCount(0);
  expect(await page.evaluate(()=>window.__rt.close)).toBe(1);
  expect(requests).toBe(1);
+});
+
+
+test('confirmed call and schedule survive current checkpoint, branch isolation and portable story backup',async({page})=>{
+ await setup(page,390);
+ const outcome=await page.evaluate(async()=>{
+   const L=BAOStoryLibrary,R=BAOStoryRealtimeVoice,T=BAONPCTimeline,B=BAOStoryBackup;
+   const refs=L.refs(),early=Chat.messages.at(-1).id;
+   const actor=GameState.current.npcs.find(n=>n.name==='A');
+   BAOWorldClock.ensureState(true);
+   App.saveStory(false);
+   if(!await BAOStorageWriteGuard.whenIdle()||!await L.flush(refs.storyId))throw Error('early checkpoint not saved');
+   Chat.add('user','晚安');Chat.add('assistant','A 接起電話。');
+   const after=await R.recapAnchor(Chat.messages),target={threadId:'private-a',senderId:'a'};
+   const identity={kind:'npc',id:actor.npc_id,name:actor.name};
+   const row=R.recapRecord({version:1,id:'recap-'+crypto.randomUUID(),...target,text:'確認：共進晚餐。另一段私人談話',after,createdAt:new Date().toISOString(),storyActor:identity,callSchedule:{actor:identity,text:'共進晚餐',inMinutes:60}});
+   GameState.current.phoneCallRecaps=R.appendRecap(undefined,row);
+   const task=T.scheduleFromRecap(row);if(!task)throw Error('schedule fixture rejected');
+   App.saveStory(false);
+   if(!await BAOStorageWriteGuard.whenIdle()||!await L.flush(refs.storyId))throw Error('call checkpoint not saved');
+   const late=await L.createBranch(after.id,'通話後分支');
+   L.adoptRefs({_library:refs});
+   const older=await L.createBranch(early,'通話前分支');
+   L.adoptRefs({_library:refs});
+   const portable=await B.buildBundle(refs.storyId);
+   const imported=await B.importBundle(portable);
+   L.adoptRefs({_library:refs});
+   const restored=await L.reconstruct(imported.storyId,imported.chapterMap[refs.chapterId]);
+   const restoredEarly=await L.reconstruct(imported.storyId,imported.chapterMap[older._library.chapterId]);
+   const restoredLate=await L.reconstruct(imported.storyId,imported.chapterMap[late._library.chapterId]);
+   const count=async payload=>(await R.recentRecaps(payload.state.phoneCallRecaps,payload.chat.messages,target)).length;
+   const exact=payload=>JSON.stringify(payload.state.npcTimeline.schedules.find(s=>s.callSource?.id===row.id))===JSON.stringify(task);
+   const before=await L.reconstruct(refs.storyId,refs.chapterId);
+   const removed=await L.deleteStory(imported.storyId);
+   const original=await L.reconstruct(refs.storyId,refs.chapterId);
+   return {early:await count(older),late:await count(late),restored:await count(restored),restoredEarly:await count(restoredEarly),restoredLate:await count(restoredLate),
+     lateTask:exact(late),restoredTask:exact(restored),restoredLateTask:exact(restoredLate),earlyTask:!!older.state.npcTimeline?.schedules?.some(s=>s.callSource?.id===row.id),
+     distinct:imported.storyId!==refs.storyId,removed,originalUnchanged:JSON.stringify(before)===JSON.stringify(original),secret:JSON.stringify(portable).includes('TEXT-PRIVATE'),author:portable.chapters.some(c=>!!c.payload.character)};
+ });
+ expect(outcome).toEqual({early:0,late:1,restored:1,restoredEarly:0,restoredLate:1,lateTask:true,restoredTask:true,restoredLateTask:true,earlyTask:false,distinct:true,removed:true,originalUnchanged:true,secret:false,author:false});
 });
