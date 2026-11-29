@@ -1162,5 +1162,52 @@
     if ((page === 'photos' || page === 'notes') || page === 'home' || page === 'lock' || page === 'phone' || page === 'x' ||
         (page === 'kakao' && subpage !== 'chat')) render();
   };
-  window.BAOPhoneUI=Object.freeze({open,close,refresh:makeLauncher,refreshFromState});
+  // Read-only projection for the existing story turn; no additional request.
+  const storyCallRecall=async({owner,card,config,messages,input,audience})=>{
+    const R=window.BAOStoryRealtimeVoice,phone=window.BAOPhoneStoryCore;
+    if(!R||!phone||owner!==GameState.current||card!==App.activeCharacter||!owner?.phoneCallRecaps?.length||
+      !config?.api?.key||config.api.type==='bao-credits'||config.api.route==='bao-credits'||window.BAOCreditsPilot?.isAccountConnection?.(config.api))return null;
+    if(typeof input!=='string'||!Array.isArray(audience))return null;
+    let records;try{records=R.recapRecords(owner.phoneCallRecaps);}catch(_){return null;}
+    if(!records.some(r=>r.storyActor))return null;
+    const resolveActor=name=>window.BAOEpisodicMemory?.resolveActor(owner,name);
+    const select=()=>{
+      const current=phoneSource();if(!current?.apps?.includes('kakao'))return [];
+      const explicit=phone.isCall({role:'user',content:input});
+      if(phone.isRecap({role:'user',content:input}))return [];
+      const targets=[];
+      const intent=explicit?phone.callScope({role:'user',content:input},current):null;
+      for(const id of ['',...(current.threads||[]).map(t=>t.id)]){
+        const target=chatPhotoTarget(current,id,owner);
+        if(!target||target.group)continue;
+        if(id){
+          const access=Puzzles?.access(current,owner.phoneInteractions,{app:'kakao',id});
+          if(!access?.exists||access.locked||access.hidden)continue;
+        }
+        const dm=input.startsWith(target.prefix)&&input.length>target.prefix.length;
+        if(explicit&&(!intent||intent.id!==id||intent.members[0]!==target.senderId))continue;
+        if(!explicit&&!dm&&/^\s*【/.test(input))continue;
+        if(!records.some(r=>r.storyActor&&r.threadId===id&&r.senderId===target.senderId))continue;
+        const data=R.actorContext({target,display:current,state:owner,card,config,details:false,resolveActor});
+        const identity=data?.actor?.identity;
+        if(!identity)continue;
+        const currentAudience=window.BAOEpisodicMemory?.audience({state:owner,config,primary:card.name})||[];
+        if(!explicit&&!dm&&(audience.length!==1||audience[0]!==identity.name||currentAudience.length!==1||currentAudience[0]!==identity.name))continue;
+        targets.push({target,identity,explicit:explicit||dm});
+      }
+      return targets;
+    };
+    const candidates=select();
+    if(candidates.some(c=>c.explicit)&&candidates.length!==1)return null;
+    const signature=JSON.stringify(candidates),snapshot=JSON.stringify(owner.phoneCallRecaps);
+    const matches=[];
+    for(const candidate of candidates){
+      const hit=await R.storyRecap({records,messages,input,audience,...candidate});
+      if(hit)matches.push(hit);
+    }
+    if(owner!==GameState.current||card!==App.activeCharacter||JSON.stringify(owner.phoneCallRecaps)!==snapshot||JSON.stringify(select())!==signature)return null;
+    const selected=records.slice().reverse().find(r=>matches.some(m=>m.id===r.id));
+    return selected?matches.find(m=>m.id===selected.id):null;
+  };
+  window.BAOPhoneUI=Object.freeze({open,close,refresh:makeLauncher,refreshFromState,storyCallRecall});
 })();
