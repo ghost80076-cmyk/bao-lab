@@ -29,6 +29,10 @@ jobs:
           node --check scripts/audit-production-worker-code-drift.cjs
           node tests/production-worker-code-drift-core.cjs
           node tests/model-coordinated-code-parity-workflow-core.cjs
+      - name: Optional realtime voice transport contracts
+        run: |
+          node --check js/story-voice-realtime.js
+          node --test tests/story-voice-realtime-core.cjs
       - name: Story image contracts and portable storage
         run: |
           node --test tests/story-image-generation-core.cjs
