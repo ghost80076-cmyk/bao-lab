@@ -4,7 +4,12 @@
   const Core=window.BAOImageGenerationCore,Assets=window.BAOImageAssets;
   if(!Core || !Assets)return;
   const client=Core.createClient();
-  const settings={provider:'openai',model:Core.OPENAI[0],key:'',endpoint:''}; // Key stays in this page's memory only.
+  const defaults=()=>({provider:'openai',model:Core.OPENAI[0],key:'',endpoint:''});
+  const settings=defaults(); // Single page-only image settings owner.
+  let settingsRevision=0;
+  const hasPersonal=()=>Boolean(settings.key);
+  const validKey=key=>Boolean(typeof key==='string'&&key.trim()&&!/[\r\n]/.test(key)&&
+    key!=='__YORUBAY_ACCOUNT__'&&key!=='BAO_LOCAL_NO_AUTH'&&!/^yb_s_/.test(key));
   let catalog=[],renderRevision=0,storyCleanup=()=>{};
   const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
   const button=(text,fn)=>{const node=el('button',text);node.type='button';node.addEventListener('click',fn);return node;};
@@ -12,6 +17,101 @@
   const options=(select,values)=>{select.replaceChildren(...values.map(value=>{const o=el('option',Array.isArray(value)?value[1]:value||'供應商預設');o.value=Array.isArray(value)?value[0]:value;return o;}));};
   const check=title=>{const f=field(title);f.input.type='checkbox';f.wrap.className='image-gen-check';return f;};
   const statusError=node=>error=>{node.textContent=error?.message || '操作失敗，請重試。';};
+
+  // Shared connection controls; an inherited credential is never put into
+  // a password field and is invalidated by provider or custom route edits.
+  function connectionFields(status,onChange=()=>{}) {
+    const provider=field('圖片供應商','select');
+    options(provider.input,[['openai','OpenAI Images'],['gemini','Google Gemini Image'],['openrouter','OpenRouter Images'],['custom','自訂 OpenAI Images 中轉（未驗證）']]);
+    provider.input.value=settings.provider;
+    const model=field('圖片模型','select'),customModel=field('中轉圖片 Model ID'),endpoint=field('中轉完整 Images 端點');
+    endpoint.input.type='url';endpoint.input.value=settings.endpoint;
+    customModel.input.value=settings.provider==='custom'?settings.model:'';
+    const customConsent=check('我已查閱此中轉文件，確認所填模型及端點支援 OpenAI Images；金鑰會交給此中轉。');
+    const key=field('圖片 API Key（只留在本頁，重載後需重填）');
+    key.input.type='password';key.input.autocomplete='off';key.input.spellcheck=false;
+    let revision=settingsRevision,allowSaved=true,dead=false,discovery=null,providerEpoch=0;
+    const sameRoute=()=>provider.input.value===settings.provider&&(provider.input.value!=='custom'||
+      (endpoint.input.value.trim()===settings.endpoint&&customModel.input.value.trim()===settings.model));
+    const reusable=()=>allowSaved&&revision===settingsRevision&&sameRoute()&&validKey(settings.key);
+    const hint=()=>{key.input.placeholder=reusable()?'留空沿用本頁圖片金鑰':'貼上自己的圖片 API Key';};
+    const config=()=>({provider:provider.input.value,model:provider.input.value==='custom'?customModel.input.value.trim():model.input.value,
+      endpoint:provider.input.value==='custom'?endpoint.input.value.trim():'',key:key.input.value.trim()||(reusable()?settings.key:''),catalog,
+      confirmedRoute:customConsent.input.checked?endpoint.input.value.trim()+'|'+customModel.input.value.trim():''});
+    const refresh=()=>{
+      const p=provider.input.value,prior=model.input.value;
+      options(model.input,p==='openai'?Core.OPENAI:p==='gemini'?Core.GEMINI:p==='openrouter'?catalog.map(m=>[m.id,m.name||m.id]):[]);
+      if([...model.input.options].some(o=>o.value===prior))model.input.value=prior;
+      else if(p===settings.provider&&[...model.input.options].some(o=>o.value===settings.model))model.input.value=settings.model;
+      model.wrap.hidden=p==='custom';customModel.wrap.hidden=endpoint.wrap.hidden=customConsent.wrap.hidden=p!=='custom';
+      hint();onChange();
+    };
+    const invalidate=()=>{allowSaved=false;key.input.value='';customConsent.input.checked=false;hint();};
+    provider.input.addEventListener('change',()=>{providerEpoch++;invalidate();refresh();});
+    model.input.addEventListener('change',onChange);
+    for(const input of [endpoint.input,customModel.input])input.addEventListener('input',()=>{invalidate();onChange();});
+    customConsent.input.addEventListener('change',onChange);
+    key.input.addEventListener('input',onChange);
+    const discover=button('讀取 OpenRouter 生圖目錄',async()=>{
+      if(discovery||dead)return;
+      discover.disabled=true;status.textContent='正在讀取公開模型能力目錄（不生成圖片）…';
+      const controller=new AbortController();discovery=controller;const timer=setTimeout(()=>controller.abort(),15000);
+      const epoch=providerEpoch;
+      try{
+        const res=await fetch('https://openrouter.ai/api/v1/images/models',{signal:controller.signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+        if(!res.ok)throw new Error();
+        const parsed=JSON.parse(new TextDecoder().decode(await Core.readBounded(res,2*1024*1024)));
+        if(dead||controller.signal.aborted||epoch!==providerEpoch)return;
+        const found=(parsed.data||[]).filter(m=>typeof m.id==='string'&&m.architecture?.output_modalities?.includes('image')).slice(0,500);
+        if(!found.length)throw new Error();
+        catalog=found;
+        if(provider.input.value!=='openrouter'){
+          provider.input.value='openrouter';provider.input.dispatchEvent(new Event('change'));
+        }else refresh();
+        status.textContent='目錄已更新；品質選項只列目錄宣告能力，實際供應商可能有額外限制。';
+      }catch(_){if(!dead)status.textContent='無法讀取 OpenRouter 生圖目錄，請稍後手動重試。';}
+      finally{clearTimeout(timer);discovery=null;discover.disabled=false;}
+    });
+    const commit=chosen=>{
+      Object.assign(settings,{provider:chosen.provider,model:chosen.model,key:chosen.key,endpoint:chosen.provider==='custom'?chosen.endpoint:''});
+      revision=++settingsRevision;allowSaved=true;key.input.value='';hint();
+    };
+    const dispose=()=>{dead=true;discovery?.abort();key.input.value='';};
+    return {provider,model,customModel,endpoint,customConsent,key,discover,config,refresh,commit,dispose};
+  }
+  let personalDialog=null;
+  function closePersonal(){
+    if(!personalDialog)return;
+    const current=personalDialog;personalDialog=null;current.connection.dispose();
+    if(current.dialog.open)current.dialog.close();current.dialog.remove();
+    if(current.trigger?.isConnected&&current.trigger.closest('#me-view.active'))current.trigger.focus({preventScroll:true});
+  }
+  function openPersonal(trigger){
+    if(!document.querySelector('#me-view.active'))return false;
+    closePersonal();
+    const dialog=el('dialog');dialog.id='bao-personal-image-settings';dialog.className='image-generation';
+    dialog.setAttribute('aria-labelledby','bao-personal-image-title');
+    const title=el('h2','我的圖片生成服務');title.id='bao-personal-image-title';
+    const status=el('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+    const connection=connectionFields(status);
+    const {provider,model,customModel,endpoint,customConsent,key,discover}=connection;
+    const form=el('form');form.autocomplete='off';form.className='image-personal-form';
+    const save=el('button','保存本頁設定');save.type='submit';
+    const clear=button('清除本頁設定',()=>{Object.assign(settings,defaults());settingsRevision++;closePersonal();});
+    form.append(provider.wrap,model.wrap,discover,customModel.wrap,endpoint.wrap,customConsent.wrap,key.wrap,status,save,clear,button('取消',closePersonal));
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      try{
+        const chosen=connection.config();Core.capability(chosen);
+        if(!validKey(chosen.key))throw new Error('請輸入自己的圖片 API Key。');
+        connection.commit(chosen);closePersonal();
+      }catch(error){statusError(status)(error);}
+    });
+    dialog.append(title,el('p','此設定供故事場景、角色照片與手機相簿共用。保存不會生成圖片；每次生成仍須確認提示詞與費用。金鑰只留在本頁，與文字模型分開。'),form);
+    dialog.addEventListener('cancel',event=>{event.preventDefault();closePersonal();});
+    personalDialog={dialog,connection,trigger};document.body.append(dialog);connection.refresh();dialog.showModal();provider.input.focus();
+    return true;
+  }
   function download(blob,name) {
     const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
@@ -130,11 +230,8 @@
     kind.input.addEventListener('change',kindChanged);
     refreshPerson();character.input.addEventListener('change',refreshPerson);
     const photo=field('拍攝場景、服裝、表情、構圖與風格','textarea');photo.input.rows=2;photo.input.placeholder='例如：窗邊、微笑、半身自拍、自然光';
-    const provider=field('圖片供應商','select');options(provider.input,[['openai','OpenAI Images'],['gemini','Google Gemini Image'],['openrouter','OpenRouter Images'],['custom','自訂 OpenAI Images 中轉（未驗證）']]);provider.input.value=settings.provider;
-    const model=field('圖片模型','select'),customModel=field('中轉圖片 Model ID'),endpoint=field('中轉完整 Images 端點');
-    endpoint.input.type='url';endpoint.input.value=settings.endpoint;customModel.input.value='';
-    const customConsent=check('我已查閱此中轉文件，確認所填模型及端點支援 OpenAI Images；金鑰會交給此中轉。');
-    const key=field('圖片 API Key（只留在本頁，重載後需重填）');key.input.type='password';key.input.autocomplete='off';key.input.value=settings.key;
+    const connection=connectionFields(status,()=>updateCaps());
+    const {provider,model,customModel,endpoint,customConsent,key,discover}=connection;
     const ratio=field('圖片比例','select'),quality=field('品質／解析度','select');
     const reference=field('選用已授權的角色參考圖');reference.input.type='file';reference.input.accept='image/png,image/jpeg,image/webp';
     const authorized=check('我有權將此參考圖片送給所選供應商。');let referenceData='',referenceBusy=false,referenceEpoch=0;
@@ -153,10 +250,8 @@
       if(!sender)appearance.input.value='';
     }
     compile();kindChanged();
-    const config=()=>({provider:provider.input.value,model:provider.input.value==='custom'?customModel.input.value:model.input.value,
-      endpoint:endpoint.input.value,key:key.input.value,catalog,ratio:ratio.input.value,quality:quality.input.value,
-      referenceAuthorized:authorized.input.checked,
-      confirmedRoute:customConsent.input.checked?endpoint.input.value+'|'+customModel.input.value:''});
+    const config=()=>({...connection.config(),ratio:ratio.input.value,quality:quality.input.value,
+      referenceAuthorized:authorized.input.checked});
     const updateCaps=()=>{
       try{const caps=Core.capability(config());options(ratio.input,caps.ratios);options(quality.input,caps.qualities);
         reference.wrap.hidden=authorized.wrap.hidden=!caps.reference;
@@ -165,34 +260,13 @@
       }catch(error){options(ratio.input,['']);options(quality.input,['']);consistency.textContent=error.message;}
       consent.input.checked=false;
     };
-    const refreshModels=()=>{
-      const p=provider.input.value;options(model.input,p==='openai'?Core.OPENAI:p==='gemini'?Core.GEMINI:p==='openrouter'?catalog.map(m=>[m.id,m.name||m.id]):[]);
-      if([...model.input.options].some(o=>o.value===settings.model))model.input.value=settings.model;
-      model.wrap.hidden=p==='custom';customModel.wrap.hidden=endpoint.wrap.hidden=customConsent.wrap.hidden=p!=='custom';updateCaps();
-    };
-    const discover=button('讀取 OpenRouter 生圖目錄',async()=>{
-      discover.disabled=true;status.textContent='正在讀取公開模型能力目錄（不生成圖片）…';
-      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
-      try{const res=await fetch('https://openrouter.ai/api/v1/images/models',{signal:controller.signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
-        if(!res.ok)throw new Error('模型目錄讀取失敗。');
-        const parsed=JSON.parse(new TextDecoder().decode(await Core.readBounded(res,2*1024*1024)));
-        catalog=(parsed.data||[]).filter(m=>typeof m.id==='string' && m.architecture?.output_modalities?.includes('image')).slice(0,500);
-        if(!catalog.length)throw new Error('目錄沒有可用生圖模型。');
-        if(provider.input.value!=='openrouter'){
-          provider.input.value='openrouter';provider.input.dispatchEvent(new Event('change'));
-        }else refreshModels();status.textContent='目錄已更新；品質選項只列目錄宣告能力，實際供應商可能有額外限制。';
-      }catch(_){status.textContent='無法讀取 OpenRouter 生圖目錄，請稍後手動重試。';}finally{clearTimeout(timer);discover.disabled=false;}
-    });
-    provider.input.addEventListener('change',()=>{referenceEpoch++;referenceBusy=false;key.input.value='';referenceData='';reference.input.value='';authorized.input.checked=false;refreshModels();});
-    model.input.addEventListener('change',updateCaps);
-    for(const input of [endpoint.input,customModel.input])input.addEventListener('input',()=>{customConsent.input.checked=false;updateCaps();});
-    customConsent.input.addEventListener('change',updateCaps);
+    provider.input.addEventListener('change',()=>{referenceEpoch++;referenceBusy=false;referenceData='';reference.input.value='';authorized.input.checked=false;updateCaps();});
     reference.input.addEventListener('change',async()=>{
       const epoch=++referenceEpoch;referenceData='';referenceBusy=false;authorized.input.checked=false;const file=reference.input.files?.[0];if(!file)return;
       referenceBusy=true;
       try{const encoded=await window.BAOStoryImages.encode(file);if(epoch!==referenceEpoch)return;referenceData=encoded.data;status.textContent='參考圖已在本機縮圖；只有主動生成時才傳送。';}catch(error){if(epoch===referenceEpoch){statusError(status)(error);reference.input.value='';}}finally{if(epoch===referenceEpoch)referenceBusy=false;}
     });
-    refreshModels();
+    connection.refresh();
     const price=el('p','每次只生成 1 張。費用依模型、品質、尺寸與輸入計算；取消或逾時不保證免收費。不自動重試或換模型。OpenAI 可能要求組織驗證；中轉需允許瀏覽器 CORS。');
     const links=el('p');for(const [label,url] of [['OpenAI 價格','https://developers.openai.com/api/docs/pricing'],['Google 價格','https://ai.google.dev/gemini-api/docs/pricing'],['OpenRouter 模型價格','https://openrouter.ai/models?output_modalities=image']]){const a=el('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';links.append(a,document.createTextNode('　'));}
     const result=el('section'),busyStatus=el('p');result.className='image-gen-result';busyStatus.setAttribute('role','status');let controller=null,resultUrl='';
@@ -203,8 +277,8 @@
       if(referenceBusy){status.textContent='參考圖片仍在處理中。';return;}
       if(!consent.input.checked){status.textContent='請先核對完整提示詞、模型及費用，勾選本次確認。';return;}
       const chosen=config(),snapshot={kind:kind.input.value,characterId:kind.input.value==='selfie'?character.input.value:'',characterName:kind.input.value==='selfie'?people.find(p=>p.id===character.input.value)?.name:'',description:photo.input.value};
-      try{Core.request(chosen,prompt.input.value,referenceData);}catch(error){statusError(status)(error);return;}
-      settings.provider=chosen.provider;settings.model=chosen.model;settings.key=chosen.key;settings.endpoint=chosen.endpoint;
+      try{if(!validKey(chosen.key))throw new Error('請輸入自己的圖片 API Key。');Core.request(chosen,prompt.input.value,referenceData);}catch(error){statusError(status)(error);return;}
+      connection.commit(chosen);
       controller=new AbortController();generate.disabled=true;cancel.hidden=false;consent.input.checked=false;
       busyStatus.textContent='正在生成圖片…請保持此頁開啟。';status.textContent='';
       try{
@@ -247,7 +321,7 @@
     });
     body.prepend(el('p','一般故事 JSON／TXT／Drive 備份不包含生成圖片。請用此處的完整備份攜帶圖片；備份含私人圖片與故事，請自行保管。'),backup,restore.wrap);
     panel.append(section);if(!dm)panel.append(gallery);
-    view.onDismiss(()=>{referenceEpoch++;controller?.abort();cleanupCollection();});
+    view.onDismiss(()=>{referenceEpoch++;controller?.abort();connection.dispose();cleanupCollection();});
   }
   async function renderStory() {
     const revision=++renderRevision,current=Assets.scope();if(!current.storyId){storyCleanup();return;}
@@ -269,5 +343,5 @@
     storyCleanup=()=>cleanup.forEach(fn=>fn());
   }
   window.addEventListener('bao:generated-images-changed',()=>{void renderStory();window.BAOPhoneUI?.refreshFromState();});
-  window.BAOImageGeneration=Object.freeze({thumbnail,attach,renderStory,mountCollection,exportStory,importStory});
+  window.BAOImageGeneration=Object.freeze({thumbnail,attach,renderStory,mountCollection,exportStory,importStory,openPersonal,closePersonal,hasPersonal});
 })();

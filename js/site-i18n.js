@@ -192,6 +192,27 @@
     "你的夜灣桌面。故事、人物與服務，都從這裡出發。": ["你的夜湾桌面。故事、人物与服务，都从这里出发。", "Your YoruBay desktop. Stories, characters and services start here."],
     "最近的故事": ["最近的故事", "Recent story"],
     "我的 App": ["我的 App", "My apps"],
+    "自備相容生圖服務；與故事及手機共用本頁設定。": ["自备兼容生图服务；与故事及手机共用本页设置。","Bring a compatible image service; share page settings with stories and Phone."],
+    "設定我的生圖服務": ["设置我的生图服务","Set up my image service"],
+    "本頁已有圖片設定，尚未驗證連線。": ["本页已有图片设置，尚未验证连接。","Image settings exist on this page; not verified."],
+    "尚未設定圖片金鑰": ["尚未设置图片密钥","Image key not configured"],
+    "圖片設定仍在載入，請稍後再試。": ["图片设置仍在加载，请稍后再试。","Image settings are loading. Try again."],
+    "我的圖片生成服務": ["我的图片生成服务","My image generation service"],
+    "此設定供故事場景、角色照片與手機相簿共用。保存不會生成圖片；每次生成仍須確認提示詞與費用。金鑰只留在本頁，與文字模型分開。": ["此设置供故事场景、角色照片与手机相册共用。保存不会生成图片；每次生成仍须确认提示词与费用。密钥只留在本页，与文字模型分开。","Shared by story scenes, character photos and Phone albums. Saving does not generate images; every generation requires prompt and cost confirmation. The key stays on this page, separate from text models."],
+    "圖片供應商": ["图片供应商","Image provider"],
+    "圖片模型": ["图片模型","Image model"],
+    "中轉圖片 Model ID": ["中转图片 Model ID","Custom image model ID"],
+    "中轉完整 Images 端點": ["中转完整 Images 端点","Custom full Images endpoint"],
+    "自訂 OpenAI Images 中轉（未驗證）": ["自定义 OpenAI Images 中转（未验证）","Custom OpenAI Images relay (unverified)"],
+    "我已查閱此中轉文件，確認所填模型及端點支援 OpenAI Images；金鑰會交給此中轉。": ["我已查阅此中转文档，确认所填模型及端点支持 OpenAI Images；密钥会交给此中转。","I checked the relay documentation and confirm the model and endpoint support OpenAI Images. The key is sent to this relay."],
+    "圖片 API Key（只留在本頁，重載後需重填）": ["图片 API Key（只留在本页，重载后需重填）","Image API key (page only; re-enter after reload)"],
+    "留空沿用本頁圖片金鑰": ["留空沿用本页图片密钥","Leave blank to use the page's image key"],
+    "貼上自己的圖片 API Key": ["粘贴自己的图片 API Key","Enter your image API key"],
+    "讀取 OpenRouter 生圖目錄": ["读取 OpenRouter 生图目录","Load OpenRouter image catalog"],
+    "正在讀取公開模型能力目錄（不生成圖片）…": ["正在读取公开模型能力目录（不生成图片）…","Loading public model capabilities (no image generation)…"],
+    "目錄已更新；品質選項只列目錄宣告能力，實際供應商可能有額外限制。": ["目录已更新；品质选项只列目录声明能力，实际供应商可能有额外限制。","Catalog updated. Providers may impose additional limits."],
+    "無法讀取 OpenRouter 生圖目錄，請稍後手動重試。": ["无法读取 OpenRouter 生图目录，请稍后手动重试。","Could not load OpenRouter image catalog. Retry manually."],
+    "請輸入自己的圖片 API Key。": ["请输入自己的图片 API Key。","Enter your own image API key."],
     "使用我的模型連線": ["使用我的模型连接","Use my model connection"],
     "已選用本頁連線；修改模型或連線設定後需重新選用。": ["已选用本页连接；修改模型或连接设置后需重新选用。","Using this page's connection. Select it again after changing model or connection settings."],
     "已在「我的」設定模型？可直接選用本頁連線。": ["已在「我的」设置模型？可直接选用本页连接。","Already set up a model in My apps? Use this page's connection."],
@@ -377,7 +398,7 @@
     "[contenteditable], [data-i18n-skip], " +
     "script, style, noscript, code, pre, textarea";
   const ROOTS = ".topbar, .author-topbar, #bao-mobile-nav, #home-view, #explore-view, #builder-view, #me-view, #chat-view, " +
-    ".app-shell > footer, .bao-player-modal, .yb-wrap, body.bao-brand-document > main, body > header, #bao-chat-api-backdrop[data-personal='1']";
+    ".app-shell > footer, .bao-player-modal, .yb-wrap, body.bao-brand-document > main, body > header, #bao-chat-api-backdrop[data-personal='1'], #bao-personal-image-settings";
   const originalNodes = new WeakMap();
   const originalAttributes = new WeakMap();
 

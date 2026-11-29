@@ -28,3 +28,9 @@
 .story-image-dialog button:hover,.image-generation button:hover { background:var(--yoru-control-hover,#382d43); }
 .image-generation .image-gen-generate { border:2px solid var(--yoru-purple,#9c8cff); font-weight:700; }
 .image-gen-result { display:grid; gap:10px; min-width:0; }
+
+#bao-personal-image-settings{box-sizing:border-box;width:min(560px,calc(100% - 24px));max-height:85dvh;overflow:auto;margin:auto;padding:clamp(14px,4vw,24px);border:1px solid var(--yoru-border,#766780);border-radius:18px;background:var(--yoru-tool,#28232f);color:var(--yoru-text,#ece8f4)}
+#bao-personal-image-settings:not([open]){display:none}
+#bao-personal-image-settings::backdrop{background:rgba(10,8,17,.72)}
+#bao-personal-image-settings h2,#bao-personal-image-settings p{margin:0;overflow-wrap:anywhere;line-height:1.55}
+#bao-personal-image-settings .image-personal-form{display:grid;gap:8px;min-width:0}

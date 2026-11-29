@@ -343,3 +343,35 @@ test('phone photo retry cannot silently change private recipient, public scope o
  expect(calls).toBe(2);
  expect(await page.evaluate(()=>Chat.messages.filter(m=>m.storyImage).length)).toBe(1);
 });
+
+test('personal image service reused by story, never by a changed provider or custom endpoint',async({page})=>{
+ const calls=await setup(page);await page.waitForFunction(()=>window.BAOPlayerShellV2&&BAOImageGeneration.openPersonal);
+ await page.evaluate(()=>App.showView('me'));
+ await page.locator('#me-view [data-bao-player-action="services"]').click();
+ await page.locator('[data-bao-personal-image]').click();
+ const settings=page.locator('#bao-personal-image-settings');
+ await settings.getByLabel('圖片 API Key（只留在本頁，重載後需重填）').fill('SYNTHETIC_IMAGE_SHARED');
+ await settings.getByRole('button',{name:'保存本頁設定'}).click();
+ await expect(settings).toHaveCount(0);expect(calls).toHaveLength(0);
+ await page.evaluate(()=>{App.showView('chat');App.renderChatShell(false)});
+ const before=await page.evaluate(()=>JSON.stringify({state:GameState.current,config:App.config,messages:Chat.messages}));
+ await open(page);
+ await expect(page.getByLabel('圖片 API Key（只留在本頁，重載後需重填）')).toHaveValue('');
+ await page.getByRole('button',{name:'確認並生成 1 張圖片'}).click();expect(calls).toHaveLength(0);
+ let matching=false;
+ page.on('request',request=>{if(request.url()==='https://api.openai.com/v1/images/generations'&&request.method()==='POST')matching=request.headers().authorization==='Bearer SYNTHETIC_IMAGE_SHARED';});
+ await consent(page).check();await page.getByRole('button',{name:'確認並生成 1 張圖片'}).click();
+ await expect(page.getByText('圖片已生成，尚未保存。重新生成需再次勾選費用確認。')).toBeVisible();
+ expect(calls).toHaveLength(1);expect(matching).toBe(true);
+ await page.getByLabel('圖片供應商',{exact:true}).selectOption('custom');
+ await page.getByLabel('中轉圖片 Model ID').fill('fixture');
+ await page.getByLabel('中轉完整 Images 端點').fill('https://relay.example.invalid/v1/images/generations');
+ await page.getByLabel('圖片 API Key（只留在本頁，重載後需重填）').fill('SYNTHETIC_OTHER_KEY');
+ await page.getByLabel('中轉完整 Images 端點').fill('https://other.example.invalid/v1/images/generations');
+ await expect(page.getByLabel('圖片 API Key（只留在本頁，重載後需重填）')).toHaveValue('');
+ await page.getByLabel('圖片供應商',{exact:true}).selectOption('openai');
+ await consent(page).check();await page.getByRole('button',{name:'確認並生成 1 張圖片'}).click();
+ expect(calls).toHaveLength(1);
+ expect(await page.evaluate(()=>JSON.stringify({state:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
+ expect(await page.evaluate(()=>![JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerHTML].some(s=>s.includes('SYNTHETIC_IMAGE_SHARED')))).toBe(true);
+});
