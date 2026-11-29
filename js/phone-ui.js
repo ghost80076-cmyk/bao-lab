@@ -649,7 +649,9 @@
                   return window.BAOStoryRealtimeVoice?.actorContext({target,display:live,state,card:App.activeCharacter,config:App.config,details,
                     clock:window.BAOPhonePlayerCore?.clockDisplay(live,state),
                     resolveActor:name=>window.BAOEpisodicMemory?.resolveActor(state,name),
-                    readTimeline:id=>window.BAONPCTimeline?.snapshot(id)})||null;
+                    readTimeline:id=>window.BAONPCTimeline?.snapshot(id),
+                    worldbookCore:window.YoruWorldbookLibraryCore,
+                    canReadActors:(entry,actors)=>window.BAOEpisodicMemory?.canRead(entry,actors,state)===true})||null;
                 },refreshPhone:()=>{if(active()){config=phoneSource();render();}}});
               area.querySelector('.bp-app-header')?.append(call);
             }
