@@ -453,3 +453,30 @@ test.describe('YoruOS personal connection editor', () => {
     });
   }
 });
+
+test('personal image settings without a story: save, cancel, clear, navigation and no POST',async({page})=>{
+  await page.setViewportSize({width:320,height:844});await page.goto('/');
+  await page.waitForFunction(()=>window.BAOPlayerShellV2&&window.BAOImageGeneration?.openPersonal&&window.BAOExtensionLoadHealth?.snapshot().story==='ready');
+  await page.evaluate(()=>{App.showView('me');WorldStateEngine.ensureTrackingPreference(App.config)});
+  const before=await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}));
+  const posts=[];page.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
+  const launcher=page.locator('#me-view [data-bao-player-action="services"]'),dialog=page.locator('#bao-personal-image-settings');
+  const open=async()=>{await launcher.click();await page.locator('[data-bao-personal-image]').click();await expect(dialog).toBeVisible();};
+  await open();await expect(dialog.locator('select').first()).toBeFocused();
+  const bounds=await dialog.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(321);
+  await dialog.getByLabel('圖片 API Key（只留在本頁，重載後需重填）').fill('SYNTHETIC_IMAGE_PERSONAL');
+  await dialog.getByRole('button',{name:'保存本頁設定'}).click();await expect(dialog).toHaveCount(0);await expect(launcher).toBeFocused();
+  expect(await page.evaluate(()=>BAOImageGeneration.hasPersonal())).toBe(true);
+  await open();await expect(dialog.locator('input[type=password]')).toHaveValue('');
+  await dialog.getByLabel('圖片供應商',{exact:true}).selectOption('gemini');
+  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>BAOImageGeneration.hasPersonal())).toBe(true);
+  await open();await expect(dialog.getByLabel('圖片供應商',{exact:true})).toHaveValue('openai');
+  await page.evaluate(()=>App.showView('home'));await expect(dialog).toHaveCount(0);
+  await page.evaluate(()=>App.showView('me'));await open();
+  await dialog.getByRole('button',{name:'清除本頁設定'}).click();await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>BAOImageGeneration.hasPersonal())).toBe(false);
+  expect(await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
+  expect(await page.evaluate(()=>![JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerHTML].some(s=>s.includes('SYNTHETIC_IMAGE_PERSONAL')))).toBe(true);
+  expect(posts).toEqual([]);
+});

@@ -144,7 +144,7 @@
             <dl>
               <div><dt>故事與圖片理解</dt><dd>自備 API 或相容故事模型；在開始故事或故事設定中選擇。</dd><button type="button" class="secondary" data-bao-personal-api>設定我的模型</button></div>
               <div><dt>記憶與狀態</dt><dd>可沿用主模型或在故事內設定獨立模型。</dd></div>
-              <div><dt>圖片生成</dt><dd>自備相容生圖服務；目前在故事內設定。</dd></div>
+              <div><dt>圖片生成</dt><dd>自備相容生圖服務；與故事及手機共用本頁設定。</dd><p data-bao-image-status></p><button type="button" class="secondary" data-bao-personal-image>設定我的生圖服務</button></div>
               <div><dt>語音與通話</dt><dd>裝置能力或自備語音服務；聲線與通話在故事內設定。</dd></div>
               <div><dt>本地模型</dt><dd>使用自己的本地服務；在開始故事或故事設定中連線。</dd></div>
               <div><dt>燈火與備份</dt><dd>回到我的桌面管理帳號、燈火與選用的 Google Drive 備份；不共用 API Key。</dd></div>
@@ -223,6 +223,8 @@
       const api = window.BAOChatAPISettings;
       note.textContent = api?.canUsePersonal?.() ? "本頁已有設定，可在新故事選用；尚未驗證連線。" :
         api?.hasPersonal?.() ? "本頁已有設定，尚未驗證；此連線仍須在故事內設定。" : "尚未在此驗證連線";
+      serviceDialog.querySelector("[data-bao-image-status]").textContent = window.BAOImageGeneration?.hasPersonal?.()
+        ? "本頁已有圖片設定，尚未驗證連線。" : "尚未設定圖片金鑰";
       serviceDialog.showModal();
       serviceDialog.querySelector("[data-bao-services-close]").focus({ preventScroll: true });
     });
@@ -234,6 +236,14 @@
       }
       serviceDialog.close();
       editor.openPersonal(serviceLauncher);
+    });
+    serviceDialog.querySelector("[data-bao-personal-image]").addEventListener("click", () => {
+      const editor=window.BAOImageGeneration;
+      if(!editor?.openPersonal){
+        serviceDialog.querySelector("[data-bao-image-status]").textContent="圖片設定仍在載入，請稍後再試。";
+        return;
+      }
+      serviceDialog.close();editor.openPersonal(serviceLauncher);
     });
     serviceDialog.querySelector("[data-bao-services-close]").addEventListener("click", () => serviceDialog.close());
     serviceDialog.addEventListener("close", () => {
@@ -631,6 +641,7 @@
     document.getElementById("bao-chat-cost-backdrop")?.remove();
     document.querySelector("#chat-view .chat-main")?.classList.remove("bao-mobile-panel-open");
     window.BAOChatAPISettings?.closePersonal?.();
+    window.BAOImageGeneration?.closePersonal?.();
     const services = $("bao-personal-services");
     if (services?.open) services.close();
     const drive = $("bao-drive-panel");
