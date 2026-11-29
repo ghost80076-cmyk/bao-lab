@@ -273,7 +273,17 @@
     App.renderChatShell(false);
     App.showView("chat");
     status();
-    if (!save.config?.demoMode && (!hasKey() || isRetiredMiMo(App.config.api?.model))) open();
+    // Reading a restored remote BYOK story does not require a credential.
+    // Keep hosted, local, retired-model and special offline reconnection
+    // behavior; separate helper credentials retain their own restore guard.
+    const api = App.config.api;
+    const hosted = api.type === "bao-credits" || api.route === "bao-credits" ||
+      Boolean(window.BAOCreditsPilot?.isAccountConnection?.(api));
+    const local = api.type === "lmstudio" || api.route === "local" || api.local === true ||
+      Boolean(localEndpoint(api.baseUrl, api.protocol));
+    const needsImmediateConnection = hosted || local || App.config.offlineWorldPreview ||
+      isRetiredMiMo(api.model) || window.BAOStoryHelperReconnect?.missing?.(App.config);
+    if (!save.config?.demoMode && ((!hasKey() && needsImmediateConnection) || isRetiredMiMo(api.model))) open();
     return true;
   };
 
