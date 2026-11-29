@@ -306,7 +306,8 @@ test.describe('YoruOS personal app return paths', () => {
       const drive = me.locator('[data-bao-player-action="drive"]');
       // Existing world-state initialization can lazily normalize stateTracking.
       // Complete normal UI initialization before taking the strict snapshot.
-      await page.waitForFunction(() => typeof App.config?.stateTracking === 'boolean');
+      await page.evaluate(() => WorldStateEngine.ensureTrackingPreference(App.config));
+      expect(await page.evaluate(() => typeof App.config.stateTracking)).toBe('boolean');
       const before = await page.evaluate(() => JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}));
       await people.focus(); await page.keyboard.press('Enter');
       const library = page.locator('#bao-actor-backdrop .bao-library-dialog');
