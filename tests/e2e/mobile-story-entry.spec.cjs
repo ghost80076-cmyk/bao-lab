@@ -47,12 +47,14 @@ for (const width of [390, 375, 1280]) {
         await page.locator('#continue-story').click();
       }
       await expect(page.locator('#chat-view')).toHaveClass(/active/);
-      await expect(page.getByRole('dialog', { name: '目前故事的模型連線' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: '目前故事的模型連線' })).toHaveCount(0);
+      await expect(page.locator('#user-input')).toBeVisible();
       await page.reload();
       await expect(page.locator('#home-continue')).toBeVisible();
       await page.locator('#home-continue').click();
       await expect(page.locator('#chat-view')).toHaveClass(/active/);
-      await expect(page.getByRole('dialog', { name: '目前故事的模型連線' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: '目前故事的模型連線' })).toHaveCount(0);
+      await expect(page.locator('#user-input')).toBeVisible();
       expect(await page.evaluate(() => Storage.loadStory()?.config?.api?.key || '')).toBe('');
       expect(errors).toEqual([]);
     } finally {
@@ -75,7 +77,7 @@ test.describe('YoruOS P0 player journey baseline', () => {
       const endpoint = origin + '/v1/chat/completions';
       const firstReply = '夜灣旅程測試：第一輪有效回覆。';
       const resumedReply = '夜灣旅程測試：續玩有效回覆。';
-      const metrics = { viewport: width, browser: testInfo.project.name, scenario: 'custom BYOK mock, cold resume',
+      const metrics = { viewport: width, browser: testInfo.project.name, scenario: 'custom BYOK mock, cold resume (read before reconnect)',
         actions: [], mockRequests: [], blockedPosts: 0, missingKeyBlocks: 0, resumedKeyRefills: 0,
         firstReplyVisible: false, resumedReplyVisible: false };
       let phase = 'new';
@@ -171,17 +173,16 @@ test.describe('YoruOS P0 player journey baseline', () => {
         await click('resume-from-home', page.locator('#home-continue'));
         await expect(page.locator('#chat-view')).toHaveClass(/active/);
         const dialog = page.getByRole('dialog', { name: '目前故事的模型連線' });
-        await expect(dialog).toBeVisible();
-        await expect(dialog.locator('[name="model"]')).toHaveValue('yoruos-baseline');
-        await expect(dialog.locator('[name="key"]')).toHaveValue('');
-        await click('dismiss-reconnect', dialog.getByRole('button', { name: '關閉設定' }));
         await expect(dialog).toHaveCount(0);
+        metrics.resumeReadWithoutDialog = true;
         await expect(page.locator('#chat-stream .message.assistant .bubble').last()).toContainText(firstReply);
         await page.waitForFunction(() => window.BAOExtensionLoadHealth?.snapshot().story === 'ready');
         await fill('resume-draft', page.locator('#user-input'), '測試續玩草稿。');
         const requestCount = metrics.mockRequests.length;
         await click('send-without-key', page.locator('#chat-view .composer button.primary'));
         await expect(dialog).toBeVisible();
+        await expect(dialog.locator('[name="model"]')).toHaveValue('yoruos-baseline');
+        await expect(dialog.locator('[name="key"]')).toHaveValue('');
         await expect(page.locator('#user-input')).toHaveValue('測試續玩草稿。');
         expect(metrics.mockRequests).toHaveLength(requestCount);
         metrics.missingKeyBlocks++;
