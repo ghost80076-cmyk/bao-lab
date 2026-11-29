@@ -233,7 +233,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOOptionalGroup("chapter-recall", ["js/chapter-memory-recall-core.js?v=1", "js/chapter-memory-recall.js?v=1"]))
     .then(() => worldModulesReady)
     .then(() => loadBAOScript("js/story-timeline.js?v=2"))
-    .then(() => loadBAOScript("js/npc-timeline.js?v=6"))
+    .then(() => loadBAOScript("js/npc-timeline.js?v=7"))
     .then(() => loadBAOScript("js/three-realms-events.js?v=3"))
     .then(() => loadBAOScript("js/worldbook-library-core.js?v=8"))
     .then(() => loadBAOScript("js/worldbook-library.js?v=14"))
