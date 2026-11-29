@@ -1233,6 +1233,7 @@
    if(!Recognition)legacy.append(el('p','此瀏覽器不支援語音辨識，仍可使用鍵盤語音輸入或直接打字。'));
    modal.append(header,avatar);
    realtime=window.BAOStoryRealtimeCallUI?.mount({host:modal,legacy,target,context:realtimeContext,
+     canSchedule:()=>!!window.BAONPCTimeline?.scheduleFromRecap&&Number.isSafeInteger(GameState.current?.worldClock?.tickMinutes)&&GameState.current.worldClock.tickMinutes>=0,
      canEnter:()=>ready()&&!speechTurn&&!draft.input.value.trim(),
      active:()=>valid()&&!busy&&!App.__requestPending&&draftClear()&&!sourceInput.value.trim()&&!window.BAOStoryImages?.hasDraft?.()&&!window.BAOStoryNativeTurn?.hasDraft?.(),
      anchor:historyAnchor,
@@ -1251,10 +1252,20 @@
        try{
          const anchor=await R.recapAnchor(Chat.messages);
          if(!anchor||!activeScope()||GameState.current!==owner)return {ok:false,accepted:false,message:'故事已變更，紀錄未提交。'};
-         const identity=record.storyRecall?R.callActorIdentity(realtimeContext(false)?.actor?.identity):null;
-         if(record.storyRecall&&!identity)return {ok:false,accepted:false,message:'角色身分無法確認，請取消故事召回選項後保存。'};
-         const row=R.recapRecord({version:1,...record,threadId:target.threadId,senderId:target.senderId,after:anchor,...(identity?{storyActor:identity}:{})});
-         owner.phoneCallRecaps=R.appendRecap(owner.phoneCallRecaps,row);
+         const identity=(record.storyRecall||record.callSchedule)?R.callActorIdentity(realtimeContext(false)?.actor?.identity):null;
+         if((record.storyRecall||record.callSchedule)&&!identity)return {ok:false,accepted:false,message:'角色身分無法確認，請取消故事召回或日程選項後保存。'};
+         if(record.callSchedule&&JSON.stringify(identity)!==JSON.stringify(record.callSchedule.actor))return {ok:false,accepted:false,message:'日程人物已變更，紀錄未提交。'};
+         const row=R.recapRecord({version:1,...record,threadId:target.threadId,senderId:target.senderId,after:anchor,...(record.storyRecall&&identity?{storyActor:identity}:{})});
+         const prior=owner.phoneCallRecaps,next=R.appendRecap(prior,row);
+         owner.phoneCallRecaps=next;
+         let scheduled=null;
+         if(row.callSchedule){
+           try{scheduled=window.BAONPCTimeline?.scheduleFromRecap(row)||null;}catch(_){}
+           if(!scheduled){
+             if(prior===undefined)delete owner.phoneCallRecaps;else owner.phoneCallRecaps=prior;
+             return {ok:false,accepted:false,message:'無法加入日程，請確認故事時間、角色及未完成日程容量，或清空日程欄位後保存。'};
+           }
+         }
          accepted=true;
          if(App.saveStory(false)===false||!await guard.whenIdle())return {ok:false,accepted,message:'紀錄仍保留於本頁，尚未確認寫入；請重試本機保存。'};
          if(!activeScope()||GameState.current!==owner)return {ok:false,accepted,message:'故事已切換，未確認本次保存結果。'};
@@ -1262,7 +1273,8 @@
          if(!activeScope()||GameState.current!==owner)return {ok:false,accepted,message:'故事已切換，未確認本次保存結果。'};
          const verified=R.recapRecords(stored?.state?.phoneCallRecaps).find(item=>item.id===row.id);
          if(JSON.stringify(verified)!==JSON.stringify(row))return {ok:false,accepted,message:'故事庫尚未核對到紀錄，請重試本機保存。'};
-         return {ok:true,accepted,message:'通話紀錄已確認保存到本機，未呼叫額外模型。'};
+         if(scheduled&&!stored?.state?.npcTimeline?.schedules?.some(task=>JSON.stringify(task)===JSON.stringify(scheduled)))return {ok:false,accepted,message:'故事庫尚未核對到通話日程，請重試本機保存。'};
+         return {ok:true,accepted,message:scheduled?'通話紀錄及待判定日程已確認保存到本機，未呼叫額外模型。':'通話紀錄已確認保存到本機，未呼叫額外模型。'};
        }catch(error){return {ok:false,accepted,message:accepted?'紀錄仍保留於本頁，尚未確認寫入；請重試本機保存。':String(error?.message||'無法保存通話紀錄。')};}
      },
      onDraft:text=>{
