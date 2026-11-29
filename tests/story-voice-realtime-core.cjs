@@ -151,3 +151,16 @@ test('call context is actor-scoped, bounded and does not export protected chats 
   assert.equal(Core.actorContext({...args,display:{...display,interactions:{locks:[{target:{app:'kakao',id:'ta'}}]}}}),null);
   assert.equal(Core.actorContext({...args,target:{...target,group:true}}),null);
 });
+
+test('story recall requires explicit consent, matching stable actor, intact prefix and single audience',async()=>{
+  if(!globalThis.crypto)globalThis.crypto=require('node:crypto').webcrypto;
+  const messages=[{id:'a1',role:'assistant',content:'晚安'}],after=await Core.recapAnchor(messages);
+  const identity={kind:'npc',id:'npc-1',name:'A'},target={threadId:'ta',senderId:'a'};
+  const record={version:1,id:'recap-12345678-1234-1234-1234-123456789abc',threadId:'ta',senderId:'a',text:'約定晚餐',after,createdAt:'2026-11-29T00:00:00.000Z',storyActor:identity};
+  const args={records:[record],messages,target,identity,audience:['A'],input:'繼續'};
+  assert.equal((await Core.storyRecap(args)).text,'約定晚餐');
+  for(const delta of [{records:[{...record,storyActor:undefined}]},{identity:{...identity,id:'npc-2'}},{audience:['A','B']},{audience:['B']},{audience:[]},{input:'【X｜發文】秘密'},{messages:[{...messages[0],content:'改寫'}]}])
+    assert.equal(await Core.storyRecap({...args,...delta}),null);
+  assert.equal((await Core.storyRecap({...args,explicit:true,audience:[],input:'【電話】晚安'})).text,'約定晚餐');
+  assert.equal(await Core.storyRecap({...args,target:{...target,senderId:'b'},explicit:true}),null);
+});
