@@ -206,7 +206,44 @@
   // first; a unique exact contact name is the compatibility fallback. Conflicts
   // and duplicate names fail closed for actor enrichment.
   const callText=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
-  function actorContext({target,display,state,card,config,clock,resolveActor,readTimeline,details=true}={}){
+  // Reuse the same authored NPC source as the story prompt, not a second card.
+  // Only an exact, unique original name or explicitly resolved alias can match.
+  function authoredNPC(card,actor,resolveActor){
+    if(card?.prompt_options?.include_npcs===false||!actor?.name||typeof resolveActor!=='function')return null;
+    const rows=(Array.isArray(card?.initial_state?.npcs)?card.initial_state.npcs:[]).filter(n=>
+      n&&typeof n.name==='string'&&resolveActor(n.name)===actor.name);
+    if(rows.length!==1)return null;
+    return rows[0];
+  }
+  const meaningful=(value,max)=>{const s=callText(value,max);return ['未知','未設定','NPC'].includes(s)?'':s;};
+  // Do not infer who knows a legacy text block by keyword/name matches.
+  // Public, explicitly actor-scoped, locally available worldbook snapshots
+  // may reuse the existing selector and its condition / review gates.
+  function callWorldbook({state,identity,worldbookCore,canReadActors}={}){
+    const actor=callActorIdentity(identity),library=state?.worldbookLibrary;
+    if(!actor||!worldbookCore?.normalizePack||!worldbookCore?.select||typeof canReadActors!=='function'||
+      library?.version!==1||!Array.isArray(library.enabled)||library.enabled.length>100||library.recallMode==='off')return '';
+    const raw=[...(Array.isArray(library.installed)?library.installed:[]),...Object.values(library.pinned||{})];
+    if(raw.length>100)return '';
+    const enabled=new Set(library.enabled),packs=[],seen=new Set();
+    for(const source of raw){
+      if(!enabled.has(source?.meta?.id)||seen.has(source.meta.id))continue;
+      seen.add(source.meta.id);
+      try{packs.push(worldbookCore.normalizePack(source));}catch(_){return '';}
+    }
+    // If an enabled snapshot is missing, do not fetch or guess the active world.
+    if([...enabled].some(id=>!seen.has(id)))return '';
+    const world=packs.find(p=>p.meta.world!=='general')?.meta.world||'';
+    const eligible=packs.filter(p=>p.meta.visibility==='public'&&p.meta.classification!=='scenario')
+      .map(p=>({...p,entries:p.entries.filter(e=>e.knowledge_scope==='actors'&&
+        Array.isArray(e.known_by)&&e.known_by.length&&['foundation','constant'].includes(e.mode)&&
+        canReadActors(e,[actor.name])===true).map(e=>({...e,mode:'foundation'}))}));
+    const chosen=worldbookCore.select(eligible,[...enabled],{
+      actors:[actor.name],world,flags:Array.isArray(state.worldbookFlags)?state.worldbookFlags:[],canReadActors
+    },{maxChars:1200,maxEntries:2,recallMode:'scene'});
+    return typeof chosen?.text==='string'&&chosen.text.length<=1200?chosen.text:'';
+  }
+  function actorContext({target,display,state,card,config,clock,resolveActor,readTimeline,worldbookCore,canReadActors,details=true}={}){
     if(!target||target.group||!scopePart(target.threadId,true)||!scopePart(target.senderId)||!display?.apps?.includes('kakao'))return null;
     const thread=target.threadId?display.threads?.find(t=>t.id===target.threadId):null;
     if(target.threadId?thread?.participants?.length!==1||thread.participants[0]!==target.senderId:display.contactName!==target.senderId)return null;
@@ -226,10 +263,20 @@
       .slice(-6).map(m=>({speaker:m.from==='me'?'玩家':name,text:callText(m.text,240)})).filter(m=>m.text);
     const data={name,recent,clock:clock?{time:callText(clock.time,30),date:callText(clock.date,80)}:null};
     if(actor&&resolved){
-      const fields={};
+      const fields={},authored=authoredNPC(card,actor,resolveActor);
+      // Current state wins for changing facts; original stable personality is
+      // retained separately when the state tracker has compressed/changed it.
       for(const key of ['role','personality','mood','location','relationship']){
-        const value=callText(actor[key],key==='personality'?800:160);
-        if(value&&value!=='未知'&&value!=='未設定')fields[key]=value;
+        const limit=key==='personality'?800:160;
+        const value=meaningful(actor[key],limit)||(['role','personality'].includes(key)?meaningful(authored?.[key],limit):'');
+        if(value)fields[key]=value;
+      }
+      if(authored){
+        const original=meaningful(authored.personality,800);
+        if(original&&original!==fields.personality)fields.authoredPersonality=original;
+        for(const key of ['speech_style','voice']){
+          const value=meaningful(authored[key],160);if(value)fields[key]=value;
+        }
       }
       data.actor={name,fields,...(callActorIdentity({kind:'npc',id:actor.npc_id,name})?{identity:callActorIdentity({kind:'npc',id:actor.npc_id,name})}:{})};
       // The existing timeline verifies source revisions and actor identity.
@@ -243,13 +290,17 @@
             .slice(-4).map(s=>({task:callText(s.text,160),status:s.status,...(Number.isSafeInteger(s.due)&&s.due>=0?{dueMinutes:s.due}:{})})).filter(s=>s.task);
         }
       }
-    }else if(!direct.length&&!named.length&&!npcs.length&&config?.narrativeMode==='immersive'&&card?.name===name&&(!target.threadId||target.senderId===card.id)){
+    }else if(!direct.length&&!named.length&&config?.narrativeMode==='immersive'&&card?.name===name&&card?.prompt_options?.include_profile!==false&&(!target.threadId||target.senderId===card.id)&&typeof resolveActor==='function'&&resolveActor(name)===name){
       const fields={};
-      for(const key of ['personality','role','speech_style','voice','個性','性格','說話風格','身分']){
+      for(const key of ['personality','role','speech_style','voice','個性','性格','說話風格','身分','身份','語氣','口吻','說話方式','職業']){
         const value=callText(card.profile?.[key],key==='personality'||key==='個性'||key==='性格'?800:160);
         if(value)fields[key]=value;
       }
       data.actor={name,fields,...(callActorIdentity({kind:'primary',id:card.id,name})?{identity:callActorIdentity({kind:'primary',id:card.id,name})}:{})};
+    }
+    if(details&&data.actor?.identity){
+      const lore=callWorldbook({state,identity:data.actor.identity,worldbookCore,canReadActors});
+      if(lore)data.actorLore=lore;
     }
     return data;
   }
@@ -392,5 +443,5 @@
       }catch(_){close();throw new Error('即時語音連線失敗或已取消。');}
     }});
   }
-  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret,createRecapLedger,recapRecord,recapRecords,recapAnchor,recentRecaps,appendRecap,actorContext,callInstructions,callActorIdentity,storyRecap});
+  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret,createRecapLedger,recapRecord,recapRecords,recapAnchor,recentRecaps,appendRecap,actorContext,callInstructions,callActorIdentity,storyRecap,callWorldbook});
 });
