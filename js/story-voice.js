@@ -1237,6 +1237,32 @@
      active:()=>valid()&&!busy&&!App.__requestPending&&draftClear()&&!sourceInput.value.trim()&&!window.BAOStoryImages?.hasDraft?.()&&!window.BAOStoryNativeTurn?.hasDraft?.(),
      anchor:historyAnchor,
      reviewAnchor:()=>JSON.stringify(Chat.messages.map(m=>[m.id,m.role,m.content,m.context_content||'',m.phonePatch||null])),
+     onRecent:async()=>{
+       if(!valid())return [];
+       return window.BAOStoryRealtimeVoice?.recentRecaps(GameState.current.phoneCallRecaps,Chat.messages,target)||[];
+     },
+     onSave:async(record,reviewValid)=>{
+       const R=window.BAOStoryRealtimeVoice,guard=window.BAOStorageWriteGuard,library=window.BAOStoryLibrary;
+       const activeScope=()=>valid()&&reviewValid()&&!App.__requestPending&&!Chat.summarizing&&!window.BAOStoryMaintenanceLock?.has?.(GameState.current)
+         &&!busy&&draftClear()&&!sourceInput.value.trim()&&!window.BAOStoryImages?.hasDraft?.()&&!window.BAOStoryNativeTurn?.hasDraft?.();
+       if(!R||!guard?.whenIdle||!library||!current.storyId||!current.chapterId||!activeScope())return {ok:false,accepted:false,message:'目前故事或儲存範圍不可用，紀錄未提交。'};
+       const owner=GameState.current;
+       let accepted=false;
+       try{
+         const anchor=await R.recapAnchor(Chat.messages);
+         if(!anchor||!activeScope()||GameState.current!==owner)return {ok:false,accepted:false,message:'故事已變更，紀錄未提交。'};
+         const row=R.recapRecord({version:1,...record,threadId:target.threadId,senderId:target.senderId,after:anchor});
+         owner.phoneCallRecaps=R.appendRecap(owner.phoneCallRecaps,row);
+         accepted=true;
+         if(App.saveStory(false)===false||!await guard.whenIdle())return {ok:false,accepted,message:'紀錄仍保留於本頁，尚未確認寫入；請重試本機保存。'};
+         if(!activeScope()||GameState.current!==owner)return {ok:false,accepted,message:'故事已切換，未確認本次保存結果。'};
+         const stored=await library.reconstruct(current.storyId,current.chapterId);
+         if(!activeScope()||GameState.current!==owner)return {ok:false,accepted,message:'故事已切換，未確認本次保存結果。'};
+         const verified=R.recapRecords(stored?.state?.phoneCallRecaps).find(item=>item.id===row.id);
+         if(JSON.stringify(verified)!==JSON.stringify(row))return {ok:false,accepted,message:'故事庫尚未核對到紀錄，請重試本機保存。'};
+         return {ok:true,accepted,message:'通話紀錄已確認保存到本機，未呼叫額外模型。'};
+       }catch(error){return {ok:false,accepted,message:accepted?'紀錄仍保留於本頁，尚未確認寫入；請重試本機保存。':String(error?.message||'無法保存通話紀錄。')};}
+     },
      onDraft:text=>{
        if(!valid()||busy||App.__requestPending||!draftClear()||sourceInput.value.trim()||window.BAOStoryImages?.hasDraft?.()||window.BAOStoryNativeTurn?.hasDraft?.())return false;
        const marker=window.BAOPhoneStoryCore?.recapPrefix(target.threadId,target.senderId);
