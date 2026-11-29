@@ -1392,6 +1392,18 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
        secret:JSON.stringify(rows).includes('ek_fixture'),inPrompt:App.buildSystemPrompt().includes(rows[0].text),
        schedules:stored.state.npcTimeline.schedules.map(s=>({text:s.text,status:s.status,kind:s.kind,due:s.due,source:s.callSource.id===rows[0].id}))};
    })).toEqual({text:'玩家確認：明天共進晚餐。',count:1,match:1,other:0,secret:false,inPrompt:false,schedules:[{text:'明天共進晚餐',status:'scheduled',kind:'decision',due:60,source:true}]});
+   const scopeChecks=await page.evaluate(()=>{
+     const row=GameState.current.phoneCallRecaps[0],P=BAOPhoneStoryCore;
+     return {
+       sameCall:BAOPhoneUI.callScheduleTarget(row,P.callPrefix('private-a','a')+'晚安'),
+       otherCall:BAOPhoneUI.callScheduleTarget(row,P.callPrefix('private-b','b')+'晚安'),
+       sameDM:BAOPhoneUI.callScheduleTarget(row,'【KakaoTalk｜對 A 私訊 發送訊息｜聊天室 ID：private-a】晚安'),
+       otherDM:BAOPhoneUI.callScheduleTarget(row,'【KakaoTalk｜對 B 私訊 發送訊息｜聊天室 ID：private-b】晚安'),
+       recap:BAOPhoneUI.callScheduleTarget(row,P.recapPrefix('private-a','a')+'確認紀錄'),
+       ordinary:BAOPhoneUI.callScheduleTarget(row,'晚安')
+     };
+   });
+   expect(scopeChecks).toEqual({sameCall:true,otherCall:false,sameDM:true,otherDM:false,recap:false,ordinary:false});
    const recall=await page.evaluate(async()=>{
      const owner=GameState.current,card=App.activeCharacter,config=App.config,messages=Chat.messages;
      const args={owner,card,config,messages,input:'繼續',audience:['A']};
