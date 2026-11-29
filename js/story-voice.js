@@ -1101,7 +1101,7 @@
  }
  // A call uses the existing story transport and shared voice playback. No
  // continuous microphone, additional RP model, or background conversation.
- function openCall({target,active:targetActive,draftClear,refreshPhone}){
+ function openCall({target,active:targetActive,draftClear,refreshPhone,realtimeContext}){
    if(active||target.group||!inStory()||App.__requestPending||!targetActive()||!draftClear())return;
    cancelQuickInput();
    const current=scope(),sourceInput=document.getElementById('user-input'),focus=document.activeElement;
@@ -1119,20 +1119,20 @@
    const autoSend=field('放開即送出辨識文字（依原故事模型計費）','input');autoSend.input.type='checkbox';
    const draft=field('通話逐字稿（可修改）','textarea');draft.input.rows=3;draft.input.maxLength=1200;
    const answer=el('p','');answer.setAttribute('aria-live','polite');
-   let rec=null,timer=null,watch=null,closed=false,busy=false,reply=null,speechTurn=null,pointer=null;
+   let rec=null,timer=null,watch=null,closed=false,busy=false,reply=null,speechTurn=null,pointer=null,realtime=null;
    const valid=()=>!closed&&modal.isConnected&&same(current)&&inStory()&&targetActive()&&document.getElementById('user-input')===sourceInput;
-   const ready=()=>valid()&&!busy&&!App.__requestPending&&draftClear()&&!sourceInput.value.trim()&&!window.BAOStoryImages?.hasDraft?.()&&!window.BAOStoryNativeTurn?.hasDraft?.();
+   const ready=()=>valid()&&!realtime?.selected&&!busy&&!App.__requestPending&&draftClear()&&!sourceInput.value.trim()&&!window.BAOStoryImages?.hasDraft?.()&&!window.BAOStoryNativeTurn?.hasDraft?.();
    const report=t=>{if(valid())status.textContent=t;};
    const replyVersion=m=>JSON.stringify([Core.storyVoiceSource(m),m?.phonePatch||null]);
    const historyAnchor=()=>JSON.stringify([Chat.messages.length,replyVersion(Chat.messages.at(-1))]);
-   const replyCurrent=()=>valid()&&!busy&&!speechTurn&&!!reply&&replyVersion(Chat.messages.at(-1))===reply.version;
+   const replyCurrent=()=>valid()&&!realtime?.selected&&!busy&&!speechTurn&&!!reply&&replyVersion(Chat.messages.at(-1))===reply.version;
    const cancelMic=()=>{
      const old=rec,job=speechTurn;rec=null;speechTurn=null;pointer=null;clearTimeout(timer);
      if(old){old.onresult=old.onerror=old.onend=null;try{old.abort();}catch(_){}}
      if(job)draft.input.value='';
    };
    const sync=()=>{
-     hold.disabled=!Recognition||busy||!micConsent.input.checked;
+     hold.disabled=!!realtime?.selected||!Recognition||busy||!micConsent.input.checked;
      hold.setAttribute('aria-pressed',String(!!speechTurn));
      hold.textContent=speechTurn?(speechTurn.finished?'辨識完成 · 放開送出或確認':'正在聆聽 · 放開停止'):'按住說話';
      send.disabled=busy||!!speechTurn||!draft.input.value.trim();replay.disabled=!replyCurrent();
@@ -1140,7 +1140,7 @@
      autoSend.input.disabled=!!speechTurn||busy;autoPlay.input.disabled=!!speechTurn||busy;
    };
    const finish=()=>{
-     if(closed)return;closed=true;cancelMic();clearInterval(watch);stopSequence();window.removeEventListener('pagehide',finish);document.removeEventListener('visibilitychange',hide);
+     if(closed)return;closed=true;realtime?.close();cancelMic();clearInterval(watch);stopSequence();window.removeEventListener('pagehide',finish);document.removeEventListener('visibilitychange',hide);
      modal.remove();active=null;if(focus?.isConnected)focus.focus();
      if(targetActive())refreshPhone?.();
    };
@@ -1228,8 +1228,14 @@
    const transcript=el('details');transcript.className='yoru-call-transcript';transcript.append(el('summary','逐字稿與手動輸入'),draft.wrap);transcript.open=true;
    answer.className='yoru-call-answer';
    const controls=el('div');controls.className='yoru-call-actions';controls.append(send,replay,btn('停止播放',()=>{stopSequence();report('已停止播放。');}));
-   modal.append(header,avatar,status,el('p','輪流語音對話 · 不是持續即時音訊通話。'),micConsent.wrap,autoSend.wrap,hold,transcript,controls,answer,settings);
-   if(!Recognition)modal.append(el('p','此瀏覽器不支援語音辨識，仍可使用鍵盤語音輸入或直接打字。'));
+   const legacy=el('div');legacy.append(status,el('p','輪流語音對話 · 不是持續即時音訊通話。'),micConsent.wrap,autoSend.wrap,hold,transcript,controls,answer,settings);
+   if(!Recognition)legacy.append(el('p','此瀏覽器不支援語音辨識，仍可使用鍵盤語音輸入或直接打字。'));
+   modal.append(header,avatar);
+   realtime=window.BAOStoryRealtimeCallUI?.mount({host:modal,legacy,target,context:realtimeContext,
+     canEnter:()=>ready()&&!speechTurn&&!draft.input.value.trim(),
+     active:()=>valid()&&!busy&&!App.__requestPending&&draftClear()&&!sourceInput.value.trim()&&!window.BAOStoryImages?.hasDraft?.()&&!window.BAOStoryNativeTurn?.hasDraft?.(),
+     anchor:historyAnchor,onEnter:()=>{cancelMic();stopSequence();reply=null;answer.textContent='';sync();},onExit:sync});
+   modal.append(legacy);
    settings.open=false;
    document.body.append(modal);active=modal;stopSequence();
    window.addEventListener('pagehide',finish);document.addEventListener('visibilitychange',hide);modal.addEventListener('cancel',e=>{e.preventDefault();finish();});modal.addEventListener('close',finish);
