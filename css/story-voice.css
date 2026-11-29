@@ -75,3 +75,9 @@
 .yoru-voice-call>[role=status]{text-align:center;min-height:1.6em;overflow-wrap:anywhere}
 .yoru-call-transcript{margin:6px 0}
 .yoru-call-hold{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+
+/* Optional realtime mode stays in the existing call dialog. */
+.yoru-call-realtime{min-width:0;display:grid;gap:8px}
+.yoru-call-realtime [data-realtime-log]{max-height:12rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--yoru-border,#647082);border-radius:8px;padding:8px}
+.yoru-call-realtime [data-realtime-log]:empty{display:none}
+.yoru-call-realtime textarea{min-height:100px}
