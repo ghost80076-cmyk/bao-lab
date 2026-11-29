@@ -27,7 +27,7 @@
     if (document.querySelector('link[href^="css/player-shell-v2.css"]')) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/player-shell-v2.css?v=12";
+    link.href = "css/player-shell-v2.css?v=13";
     document.head.appendChild(link);
   };
 
@@ -132,7 +132,29 @@
               <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18H6a4 4 0 0 1-1-8 6 6 0 0 1 11-2 5 5 0 0 1 2 10h-1M12 20v-9m-4 4 4-4 4 4"/></svg></span>
               <b>雲端故事</b><small>選用 Google Drive</small>
             </button>
+            <button type="button" data-bao-player-action="services" class="bao-personal-app" aria-haspopup="dialog" aria-controls="bao-personal-services">
+              <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9 2 2-3 3 1 1-2 2-1-1-4 4"/></svg></span>
+              <b>服務連線</b><small>模型、圖片與語音</small>
+            </button>
           </div>
+          <dialog id="bao-personal-services" class="bao-personal-services" aria-labelledby="bao-personal-services-title">
+            <h2 id="bao-personal-services-title">服務設定中心</h2>
+            <p>查看服務來源與設定位置；此頁不會測試連線或保存金鑰。</p>
+            <p class="bao-personal-services-note">尚未在此驗證連線</p>
+            <dl>
+              <div><dt>故事與圖片理解</dt><dd>自備 API 或相容故事模型；在開始故事或故事設定中選擇。</dd></div>
+              <div><dt>記憶與狀態</dt><dd>可沿用主模型或在故事內設定獨立模型。</dd></div>
+              <div><dt>圖片生成</dt><dd>自備相容生圖服務；目前在故事內設定。</dd></div>
+              <div><dt>語音與通話</dt><dd>裝置能力或自備語音服務；聲線與通話在故事內設定。</dd></div>
+              <div><dt>本地模型</dt><dd>使用自己的本地服務；在開始故事或故事設定中連線。</dd></div>
+              <div><dt>燈火與備份</dt><dd>回到我的桌面管理帳號、燈火與選用的 Google Drive 備份；不共用 API Key。</dd></div>
+            </dl>
+            <div class="bao-player-actions">
+              <a class="secondary" href="api-guide.html">AI 連線說明</a>
+              <a class="secondary" href="lm-studio-guide.html">本地模型教學</a>
+              <button class="secondary" type="button" data-bao-services-close autofocus>返回我的桌面</button>
+            </div>
+          </dialog>
           <section class="bao-player-account-card" aria-labelledby="bao-player-account-title">
             <div>
               <h2 id="bao-player-account-title">帳號狀態</h2>
@@ -192,6 +214,18 @@
     section.querySelector('[data-bao-player-action="resume"]')?.addEventListener("click", resumeStory);
     section.querySelector('[data-bao-player-action="drive"]')?.addEventListener("click", openDrive);
     section.querySelector('[data-bao-player-action="people"]')?.addEventListener("click", openPeople);
+    const serviceLauncher = section.querySelector('[data-bao-player-action="services"]');
+    const serviceDialog = $("bao-personal-services");
+    serviceLauncher?.addEventListener("click", () => {
+      personalLaunchEpoch++;
+      if (!section.classList.contains("active") || serviceDialog.open) return;
+      serviceDialog.showModal();
+      serviceDialog.querySelector("[data-bao-services-close]").focus({ preventScroll: true });
+    });
+    serviceDialog.querySelector("[data-bao-services-close]").addEventListener("click", () => serviceDialog.close());
+    serviceDialog.addEventListener("close", () => {
+      if (!serviceDialog.open) focusPersonal(serviceLauncher);
+    });
     section.querySelector('[data-bao-player-action="experience"]')?.addEventListener("click", () => {
       if (typeof window.YoruExperience?.open === 'function') window.YoruExperience.open();
       else document.getElementById("yoru-experience-open")?.click();
@@ -583,6 +617,8 @@
     window.BAOStorySurface?.closeStatus?.();
     document.getElementById("bao-chat-cost-backdrop")?.remove();
     document.querySelector("#chat-view .chat-main")?.classList.remove("bao-mobile-panel-open");
+    const services = $("bao-personal-services");
+    if (services?.open) services.close();
     const drive = $("bao-drive-panel");
     if (drive?.open) {
       try { drive.close?.(); }

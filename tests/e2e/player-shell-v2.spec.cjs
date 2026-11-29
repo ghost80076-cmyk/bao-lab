@@ -266,7 +266,7 @@ test.describe('YoruOS personal desktop launcher', () => {
       const me = page.locator('#me-view');
       await expect(me).toHaveClass(/active/);
       const apps = me.locator('.bao-personal-app-grid .bao-personal-app');
-      await expect(apps).toHaveCount(4);
+      await expect(apps).toHaveCount(5);
       for (const app of await apps.all()) {
         await expect(app).toBeVisible();
         const rect = await app.boundingBox();
@@ -352,4 +352,46 @@ test.describe('YoruOS personal app return paths', () => {
     await expect(page.locator('#home-view')).toHaveClass(/active/);
     await expect(page.locator('#bao-actor-backdrop')).toHaveCount(0);
   });
+});
+
+test.describe('YoruOS service directory', () => {
+  for (const width of [320, 390, 1280]) {
+    test(`service center works without a story at ${width}px`, async ({page}) => {
+      await page.setViewportSize({width,height:844});
+      await page.goto('/');
+      await page.waitForFunction(() => window.BAOPlayerShellV2 && window.BAOExtensionLoadHealth?.snapshot().story === 'ready');
+      await page.evaluate(() => {App.showView('me'); WorldStateEngine.ensureTrackingPreference(App.config);});
+      const before = await page.evaluate(() => JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}));
+      const posts = [];
+      const listener = request => { if (request.method() === 'POST') posts.push(request.url()); };
+      page.on('request', listener);
+      const launcher = page.locator('#me-view [data-bao-player-action="services"]');
+      const dialog = page.locator('#bao-personal-services');
+      await launcher.focus();
+      await page.keyboard.press('Enter');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('dl>div')).toHaveCount(6);
+      await expect(dialog.locator('input,textarea')).toHaveCount(0);
+      await expect(dialog.locator('a[href="api-guide.html"]')).toBeVisible();
+      await expect(dialog.locator('a[href="lm-studio-guide.html"]')).toBeVisible();
+      await expect(dialog.locator('[data-bao-services-close]')).toBeFocused();
+      const bounds = await dialog.boundingBox();
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x+bounds.width).toBeLessThanOrEqual(width+1);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(launcher).toBeFocused();
+      await launcher.click();
+      await dialog.locator('[data-bao-services-close]').click();
+      await expect(dialog).toBeHidden();
+      await expect(launcher).toBeFocused();
+      await launcher.click();
+      await page.evaluate(() => App.showView('home'));
+      await expect(dialog).toBeHidden();
+      await expect(page.locator('#home-view')).toHaveClass(/active/);
+      expect(await page.evaluate(() => JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
+      expect(posts).toEqual([]);
+      page.off('request',listener);
+    });
+  }
 });

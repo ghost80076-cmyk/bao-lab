@@ -164,9 +164,9 @@ test.describe('touch-capable Story / Stage breakpoint polish', () => {
 
   test('touch-capable Story keeps Stage and message actions discoverable across breakpoints', async ({ page }) => {
     await openDemoStory(page, 821);
-    await expect(page.locator('link[href="css/player-shell-v2.css?v=12"]')).toHaveCount(1);
+    await expect(page.locator('link[href="css/player-shell-v2.css?v=13"]')).toHaveCount(1);
     await page.waitForFunction(() => Boolean(
-      document.querySelector('link[href="css/player-shell-v2.css?v=12"]')?.sheet
+      document.querySelector('link[href="css/player-shell-v2.css?v=13"]')?.sheet
     ));
     // A first-party toolbar styling probe rather than a fabricated working
     // command. Actual Stage handlers have their own stage-capability E2E suite.

@@ -585,3 +585,20 @@
   #me-view .bao-personal-app small{font-size:10px}
 }
 @media(max-width:350px){#me-view .bao-personal-app-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}}
+
+/* YoruOS P3b: read-only platform service directory, no credentials or model requests. */
+#me-view .bao-personal-services{
+  box-sizing:border-box;width:min(640px,calc(100% - 24px));max-height:85dvh;overflow:auto;
+  margin:auto;padding:clamp(14px,4vw,24px);border:1px solid var(--yoru-card-border,rgba(241,232,218,.2));
+  border-radius:18px;background:var(--yoru-card,#262332);color:var(--yoru-text,#f1eee8);
+}
+#me-view .bao-personal-services::backdrop{background:rgba(10,8,17,.68)}
+#me-view .bao-personal-services h2{margin:0 0 8px}
+#me-view .bao-personal-services p,#me-view .bao-personal-services dd{margin:0;color:var(--yoru-muted,#bcb6c7);line-height:1.55;overflow-wrap:anywhere}
+#me-view .bao-personal-services .bao-personal-services-note{margin-top:8px;font-size:12px}
+#me-view .bao-personal-services dl{display:grid;gap:8px;margin:16px 0}
+#me-view .bao-personal-services dl>div{padding:10px 12px;border:1px solid var(--yoru-card-border,rgba(241,232,218,.14));border-radius:12px;min-width:0}
+#me-view .bao-personal-services dt{font-weight:700;margin-bottom:4px}
+#me-view .bao-personal-services dd{font-size:13px}
+#me-view .bao-personal-services .bao-player-actions{display:flex;flex-wrap:wrap;gap:8px}
+#me-view .bao-personal-services .bao-player-actions>*{min-height:44px;max-width:100%;white-space:normal}
