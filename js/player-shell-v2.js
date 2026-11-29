@@ -40,9 +40,11 @@
     return null;
   };
 
-  const openStoryLibrary = async () => {
+  const openStoryLibrary = async event => {
+    const trigger = event?.currentTarget;
+    const returnFocus = trigger?.matches?.('#me-view [data-bao-player-action="stories"]') ? trigger : null;
     const open = await waitFor(() => window.BAOStoryTools?.openLibrary);
-    if (open) return open();
+    if (open) return open({ returnFocus });
     alert("故事書庫仍在載入，請稍後再試。");
   };
 
