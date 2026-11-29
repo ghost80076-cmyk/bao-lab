@@ -108,7 +108,9 @@
       return;
     }
     if (action === "model") {
-      const field = $("model-select") || $("model-id");
+      const manual = $("model-id");
+      const field = manual?.getClientRects().length && !String(manual.value || "").trim()
+        ? manual : ($("model-select") || manual);
       field?.scrollIntoView?.({ behavior: "smooth", block: "center" });
       field?.focus?.();
       return;
@@ -198,6 +200,30 @@
       syncing = false;
     }
   };
+
+  // Intercept only a quick-start click with a known missing condition.
+  // The existing startStory validation remains authoritative for every
+  // ready, advanced or programmatic start. Never create a story here.
+  view.addEventListener("click", event => {
+    if (!event.target?.closest?.("#start-story") || view.dataset.baoSetup !== "quick" ||
+        !view.classList.contains("active") || event.defaultPrevented) return;
+    const state = sync();
+    if (!state || state.canStart) return;
+    const missing = state.missing;
+    if (!["key", "model", "endpoint", "local-model", "account"].includes(missing)) return;
+    // Account login remains an explicit navigation choice; do not discard
+    // the selected work or setup by silently redirecting.
+    const accountLink = $("bao-start-readiness")?.querySelector("[data-start-ready-link]");
+    if (missing === "account" && (!accountLink || accountLink.hidden)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (missing === "account") {
+      accountLink.scrollIntoView({ behavior: "smooth", block: "center" });
+      accountLink.focus();
+      return;
+    }
+    performAction(missing);
+  }, true);
 
   const visibilityObserver = new MutationObserver(() => {
     if (view.classList.contains("active")) window.setTimeout(sync, 0);
