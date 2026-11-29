@@ -641,13 +641,15 @@
             if(!target.group&&window.BAOStoryVoice?.openCall){
               const call=$('button','bp-voice-read-button','通話');call.type='button';call.setAttribute('aria-label','開始角色語音通話');
               call.onclick=()=>window.BAOStoryVoice.openCall({target,active,draftClear,closePhone:()=>{if(active())close();},
-                realtimeContext:()=>{
+                realtimeContext:(details=true)=>{
                   if(!active())return null;
-                  const live=phoneSource(),rows=threadId?live?.threads.find(t=>t.id===threadId)?.messages:live?.chat;
-                  const name=live?.contacts.find(c=>c.id===target.senderId)?.name||target.name;
-                  const recent=(rows||[]).filter(m=>m.from==='me'||(m.from==='them'&&(!m.senderId||m.senderId===target.senderId)))
-                    .slice(-6).map(m=>({speaker:m.from==='me'?'玩家':name,text:String(m.text||'').slice(0,240)}));
-                  return {name:String(name).slice(0,80),recent};
+                  const live=phoneSource(),state=GameState.current;
+                  const access=threadId?Puzzles?.access(live,state?.phoneInteractions,{app:'kakao',id:threadId}):null;
+                  if(threadId&&(!access?.exists||access.locked||access.hidden))return null;
+                  return window.BAOStoryRealtimeVoice?.actorContext({target,display:live,state,card:App.activeCharacter,config:App.config,details,
+                    clock:window.BAOPhonePlayerCore?.clockDisplay(live,state),
+                    resolveActor:name=>window.BAOEpisodicMemory?.resolveActor(state,name),
+                    readTimeline:id=>window.BAONPCTimeline?.snapshot(id)})||null;
                 },refreshPhone:()=>{if(active()){config=phoneSource();render();}}});
               area.querySelector('.bp-app-header')?.append(call);
             }

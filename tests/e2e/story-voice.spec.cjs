@@ -1308,6 +1308,10 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
    App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A'},{id:'b',name:'B'}],threads:[
      {id:'private-a',name:'A 私訊',participants:['a'],messages:[{from:'them',senderId:'a',text:'只屬於 A 的訊息'}]},
      {id:'private-b',name:'B 私訊',participants:['b'],messages:[{from:'them',senderId:'b',text:'PRIVATE_B_ONLY'}]}]};
+   GameState.current.npcs.find(n=>n.name==='A').personality='A_CALL_PERSONALITY';
+   GameState.current.npcs.find(n=>n.name==='B').personality='B_CALL_PRIVATE';
+   GameState.current.location='PLAYER_LOCATION_PRIVATE';GameState.current.time='09:20';
+   App.activeCharacter.system_prompt='AUTHOR_PROMPT_PRIVATE';
    App.renderChatShell(false);
    window.__rt={connect:0,close:0,muted:true,interrupt:0,auth:null,instructions:''};
    const track={kind:'audio',enabled:true,stop(){window.__rt.close++;},addEventListener(){},removeEventListener(){}};
@@ -1335,7 +1339,7 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
  await d.getByRole('button',{name:'試用即時通話（選配）'}).click();
  await expect(d.getByRole('button',{name:'按住說話'})).toBeHidden();
  const context=d.getByLabel('即時通話上下文（送出前可檢查）');
- await expect(context).toHaveValue(/只屬於 A 的訊息/);expect(await context.inputValue()).not.toContain('PRIVATE_B_ONLY');
+ await expect(context).toHaveValue(/只屬於 A 的訊息/);await expect(context).toHaveValue(/A_CALL_PERSONALITY/);expect(await context.inputValue()).not.toMatch(/PRIVATE_B_ONLY|B_CALL_PRIVATE|PLAYER_LOCATION_PRIVATE|AUTHOR_PROMPT_PRIVATE/);
  const credential=JSON.stringify({value:'ek_fixture123456789',expires_at:Math.floor(Date.now()/1000)+120,session:{type:'realtime',model:'fixture-realtime'}});
  await d.getByLabel('一次性短效憑證 JSON').fill(credential);
  const start=d.getByRole('button',{name:'開始即時通話'});
@@ -1345,7 +1349,7 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
  await start.click();await expect(d).toContainText('已連線，麥克風靜音。');
  expect(requests).toBe(1);expect(await page.evaluate(()=>window.__rtTrack.enabled)).toBe(false);
  await expect(d.getByLabel('一次性短效憑證 JSON')).toHaveValue('');
- expect(await page.evaluate(()=>window.__rt.instructions)).not.toContain('PRIVATE_B_ONLY');
+ expect(await page.evaluate(()=>window.__rt.instructions)).toContain('A_CALL_PERSONALITY');expect(await page.evaluate(()=>window.__rt.instructions)).not.toMatch(/PRIVATE_B_ONLY|B_CALL_PRIVATE|PLAYER_LOCATION_PRIVATE|AUTHOR_PROMPT_PRIVATE/);
  await d.getByRole('button',{name:'開啟麥克風'}).click();
  expect(await page.evaluate(()=>window.__rtTrack.enabled)).toBe(true);
  await page.evaluate(()=>{

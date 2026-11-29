@@ -127,3 +127,27 @@ test('local recap is bounded, idempotent, recipient-specific and tied to exact h
   for(const other of [{...target,senderId:'b'},{...target,threadId:'b-thread'},{...target,group:true}])
     assert.deepEqual(await Core.recentRecaps(rows,messages,other),[]);
 });
+
+test('call context is actor-scoped, bounded and does not export protected chats or full author state',()=>{
+  const a={id:'a',npc_id:'npc-1',name:'A',personality:'A_PERSONALITY',location:'A_LOCATION',notes:'A_PRIVATE_NOTES'};
+  const b={id:'b',npc_id:'npc-2',name:'B',personality:'B_PRIVATE'};
+  const target={threadId:'ta',senderId:'a'};
+  const display={apps:['kakao'],contacts:[{id:'a',name:'A'},{id:'b',name:'B'}],threads:[
+    {id:'ta',participants:['a'],messages:[{from:'them',senderId:'a',text:'A_DM'},{from:'them',senderId:'b',text:'WRONG_SENDER'}]},
+    {id:'tb',participants:['b'],messages:[{from:'them',senderId:'b',text:'B_DM'}]}]};
+  const state={npcs:[a,b],memory:['GLOBAL_PRIVATE'],location:'PLAYER_PRIVATE'};
+  const card={name:'World',system_prompt:'AUTHOR_PRIVATE',profile:{personality:'WRONG_PROFILE'}};
+  const args={target,display,state,card,clock:{time:'09:00',date:'故事日期'},resolveActor:n=>n,
+    readTimeline:id=>({npcId:id,name:'A',events:[
+      {actor:'A',text:'A_KNOWN',mode:'told',certainty:'confirmed',evidence:[{id:'u1'}]},
+      {actor:'A',text:'STALE',mode:'told',evidence:[]},{actor:'B',text:'B_KNOWN',mode:'told',evidence:[{id:'u2'}]}],
+      schedules:[{npcId:id,actor:'A',text:'A_SCHEDULE',status:'ready',due:90,resolution:{quote:'PRIVATE_QUOTE'}},
+        {npcId:'npc-2',actor:'B',text:'B_SCHEDULE',status:'ready'}]})};
+  const data=Core.actorContext(args),prompt=Core.callInstructions(data);
+  for(const key of ['A_PERSONALITY','A_LOCATION','A_DM','A_KNOWN','A_SCHEDULE','09:00'])assert.ok(prompt.includes(key),key);
+  for(const key of ['B_PRIVATE','B_DM','WRONG_SENDER','GLOBAL_PRIVATE','PLAYER_PRIVATE','AUTHOR_PRIVATE','WRONG_PROFILE','A_PRIVATE_NOTES','STALE','B_KNOWN','B_SCHEDULE','PRIVATE_QUOTE'])assert.ok(!prompt.includes(key),key);
+  assert.equal(Core.actorContext({...args,details:false}).knowledge,undefined);
+  assert.equal(Core.actorContext({...args,state:{npcs:[a,b,{name:'A',npc_id:'npc-3'}]}}).actor,undefined);
+  assert.equal(Core.actorContext({...args,display:{...display,interactions:{locks:[{target:{app:'kakao',id:'ta'}}]}}}),null);
+  assert.equal(Core.actorContext({...args,target:{...target,group:true}}),null);
+});
