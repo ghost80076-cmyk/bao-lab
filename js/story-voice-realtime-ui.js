@@ -28,6 +28,7 @@
      }
    };
    const sync=()=>{
+     mode.disabled=disposed||(!selected&&!canEnter());
      const state=session?.status||'idle',configurable=state==='idle';
      const info=configurable?parsed():null;
      if(configurable)model.textContent=info?'憑證模型：'+info.model:'尚未確認模型。';
@@ -50,7 +51,7 @@
    });
    const start=btn('開始即時通話',async()=>{
      if(start.disabled||!eligible()||session)return;
-     const info=parsed();if(!info)return;
+     const info=parsed();if(!info){status.textContent='憑證已過期或格式不符，請重新取得。';sync();return;}
      let secret=info;
      key.input.value='';model.textContent='已選模型：'+info.model;
      try{
@@ -79,7 +80,7 @@
    for(const input of [key.input,instructions.input])input.addEventListener('input',()=>{consent.input.checked=false;sync();});
    consent.input.addEventListener('change',sync);
    host.append(mode,panel);sync();
-   return Object.freeze({get selected(){return selected;},close(){if(disposed)return;disposed=true;session?.close();session=null;clear();}});
+   return Object.freeze({get selected(){return selected;},refresh:sync,close(){if(disposed)return;disposed=true;session?.close();session=null;clear();}});
  }
  window.BAOStoryRealtimeCallUI=Object.freeze({mount});
 })();
