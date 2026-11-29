@@ -17,6 +17,7 @@
    const consent=field('我同意將以上上下文與麥克風音訊傳給 OpenAI，依自帶服務計費');consent.input.type='checkbox';
    const log=el('div');log.dataset.realtimeLog='1';log.setAttribute('aria-label','暫存通話逐字稿');
    const review=field('確認通話紀錄（可修改）','textarea');review.input.rows=5;review.input.maxLength=1200;review.wrap.hidden=true;
+   const staleReview=el('p','故事或角色內容已變更，這次通話紀錄不能保存至目前故事。');staleReview.hidden=true;staleReview.setAttribute('role','status');
    const reviewHint=el('p','僅預填近期有完整緩衝區證據的角色台詞及已提交的玩家轉錄；不保證實際聽見或辨識正確。請自行核對，不確定的內容刪除。最多 1200 字。');reviewHint.hidden=true;
    const recall=field('後續與此角色單獨互動時可帶入原故事模型（原模型可能計費）');recall.input.type='checkbox';recall.wrap.hidden=true;
    const schedule=el('details');schedule.hidden=true;schedule.append(el('summary','選配：將通話約定加入既有 NPC 日程'));
@@ -53,10 +54,12 @@
      const info=configurable?parsed():null;
      if(configurable)model.textContent=info?'憑證模型：'+info.model:'尚未確認模型。';
      key.input.disabled=!configurable;instructions.input.readOnly=!configurable;consent.input.disabled=!configurable;
-     start.disabled=!configurable||!eligible()||!supported()||!info||!consent.input.checked||!instructions.input.value.trim();
+     start.disabled=!configurable||!reviewEligible()||!supported()||!info||!consent.input.checked||!instructions.input.value.trim();
      mute.disabled=state!=='connected';mute.textContent=session?.muted===false?'關閉麥克風':'開啟麥克風';
      interrupt.disabled=state!=='connected';stop.disabled=!['connecting','connected'].includes(state);
-     const reviewing=state==='closed'&&connectedOnce&&eligible()&&typeof onDraft==='function';
+     const ended=state==='closed'&&connectedOnce;
+     const reviewing=ended&&reviewEligible()&&typeof onDraft==='function';
+     staleReview.hidden=!ended||reviewing;
      review.wrap.hidden=reviewHint.hidden=handoff.hidden=!reviewing;
      const validText=!!review.input.value.trim()&&review.input.value.trim().length<=1200;
      review.input.readOnly=saving||accepted||saved;
@@ -136,7 +139,7 @@
    });
    const actions=el('div');actions.className='yoru-call-actions';actions.append(start,mute,interrupt,stop,back);
    const note=el('p','實驗性功能：需自備相容 OpenAI Realtime 短效憑證，不接受一般 API Key。最長 5 分鐘（非金額上限）。只送已審核的對象上下文（原作與當前角色欄位、已授權的公開世界書條目、有效個人認知與日程、故事時間、近期私訊），不傳完整角色卡、其他聊天室或全局秘密。上下文不完整時不推測角色設定。逐字稿不會自動存檔；結束連線後可確認本機保存（隨現有故事備份／已啟用同步），或帶回故事草稿自行送出。保存不另呼叫模型；預設僅本機保存，可選擇讓同一角色的後續單獨故事互動參考，不加入全局記憶。玩家轉錄依憑證設定提供，可能不完整。');
-   panel.append(note,previous,key.wrap,model,instructions.wrap,consent.wrap,status,actions,log,reviewHint,review.wrap,recall.wrap,schedule,saveLocal,handoff,audio);
+   panel.append(note,previous,key.wrap,model,instructions.wrap,consent.wrap,status,actions,log,staleReview,reviewHint,review.wrap,recall.wrap,schedule,saveLocal,handoff,audio);
    for(const input of [review.input,task.input,delay.input])input.addEventListener('input',sync);
    for(const input of [key.input,instructions.input])input.addEventListener('input',()=>{consent.input.checked=false;sync();});
    consent.input.addEventListener('change',sync);
