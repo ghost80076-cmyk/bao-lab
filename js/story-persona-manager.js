@@ -546,7 +546,7 @@
     const detail = p.personality || p.background || p.relationship || '尚未填寫更多設定';
     return `<article class="bao-library-card"><div><b>${esc(record.label || p.name || '未命名玩家角色')}</b><span>${esc(p.name || '未命名')} ${meta ? '· ' + esc(meta) : ''}</span><small>${librarySnippet(detail)}</small></div><div class="bao-library-card-actions"><button type="button" class="secondary" data-library-edit="${esc(record.id)}">編輯</button><details class="bao-library-more"><summary aria-label="更多人物操作">更多</summary><div class="bao-library-more-actions"><button type="button" class="secondary" data-person-json="${esc(record.id)}">下載 JSON</button><button type="button" class="secondary" data-person-txt="${esc(record.id)}">下載 TXT</button><button type="button" class="secondary" data-library-copy="${esc(record.id)}">複製</button><button type="button" class="secondary" data-library-delete="${esc(record.id)}">刪除</button></div></details></div></article>`;
   }
-  function openLibrary(mode = 'player') {
+  function openLibrary(mode = 'player', options = {}) {
     close();
     libraryQueries.player = '';
     libraryQueries.actor = '';
@@ -557,7 +557,11 @@
     dialog.querySelectorAll('[data-close]').forEach(button => button.onclick = close);
     dialog.addEventListener('click', event => {if (event.target === dialog) close();});
     dialog.querySelectorAll('[data-library-mode]').forEach(button => button.onclick = () => renderLibrary(button.dataset.libraryMode));
+    if (options.returnFocus?.matches?.('#me-view [data-bao-player-action="people"]')) {
+      dialog.__baoPersonalReturnFocus = options.returnFocus;
+    }
     renderLibrary(mode === 'actor' ? 'actor' : 'player');
+    if (dialog.__baoPersonalReturnFocus) dialog.querySelector('[data-close]')?.focus();
   }
   function renderLibrary(mode = 'player') {
     if (!dialog) return;
@@ -843,7 +847,11 @@
     }
     dialog.querySelector('#bao-actor-feedback').textContent = `已儲存「${savedName}」。可以繼續新增下一位 AI 人物。`;
   }
-  function close() {dialog?.remove(); dialog = null;}
+  function close() {
+    const trigger = dialog?.__baoPersonalReturnFocus;
+    dialog?.remove(); dialog = null;
+    if (trigger?.isConnected && trigger.closest("#me-view.active") && trigger.getClientRects().length) trigger.focus({preventScroll:true});
+  }
   function installChatEntry() {
     const aside = document.querySelector('#chat-view aside');
     if (!aside || document.getElementById('bao-actor-entry')) return;

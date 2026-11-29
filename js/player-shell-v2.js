@@ -18,9 +18,9 @@
     }
   };
   const plainText = value => {
-    const node = document.createElement("div");
+    const node = document.createElement("template");
     node.innerHTML = String(value || "");
-    return String(node.textContent || node.innerText || "").replace(/\s+/g, " ").trim();
+    return String(node.content.textContent || "").replace(/\s+/g, " ").trim();
   };
 
   const ensureStyles = () => {
@@ -40,19 +40,36 @@
     return null;
   };
 
-  const openStoryLibrary = async event => {
-    const trigger = event?.currentTarget;
-    const returnFocus = trigger?.matches?.('#me-view [data-bao-player-action="stories"]') ? trigger : null;
-    const open = await waitFor(() => window.BAOStoryTools?.openLibrary);
-    if (open) return open({ returnFocus });
-    alert("故事書庫仍在載入，請稍後再試。");
+  let personalLaunchEpoch = 0;
+  const personalTrigger = event => {
+    const target = event?.currentTarget;
+    return target?.matches?.("#me-view .bao-personal-app") ? target : null;
   };
-
-  const openDrive = async () => {
-    const button = await waitFor(() => $("bao-drive-button"));
-    if (button) return button.click();
-    alert("跨裝置同步仍在載入，請稍後再試。");
+  const focusPersonal = trigger => {
+    if (trigger?.isConnected && trigger.closest("#me-view.active") && trigger.getClientRects().length) {
+      trigger.focus({ preventScroll: true });
+    }
   };
+  // A slow module must not open a stale overlay after navigation or a newer
+  // launcher action. Keep the existing non-personal entry behavior unchanged.
+  const launchPersonal = async (event, getter, invoke, missing) => {
+    const trigger = personalTrigger(event);
+    const epoch = trigger ? ++personalLaunchEpoch : null;
+    const target = await waitFor(getter);
+    if (trigger && (epoch !== personalLaunchEpoch || !trigger.closest("#me-view.active"))) return;
+    if (target) return invoke(target, trigger);
+    alert(missing);
+  };
+  const openStoryLibrary = event => launchPersonal(event, () => window.BAOStoryTools?.openLibrary,
+    (open, returnFocus) => open({ returnFocus }), "故事書庫仍在載入，請稍後再試。");
+  const openPeople = event => launchPersonal(event, () => window.BAOStoryActors?.openLibrary,
+    (open, returnFocus) => open("player", { returnFocus }), "人物庫仍在載入，請稍後再試。");
+  const openDrive = event => launchPersonal(event, () => $("bao-drive-button"), (button, trigger) => {
+    const panel = $("bao-drive-panel");
+    if (panel?.open) return;
+    button.click();
+    if (trigger && panel?.open) panel.addEventListener("close", () => focusPersonal(trigger), { once: true });
+  }, "跨裝置同步仍在載入，請稍後再試。");
 
   const resumeStory = () => {
     if (!window.Storage?.hasStory?.()) {
@@ -90,7 +107,7 @@
 
         <section class="bao-player-panel bao-personal-recent" aria-labelledby="bao-personal-recent-title">
           <h2 id="bao-personal-recent-title">最近的故事</h2>
-          <p id="bao-player-story-state">故事優先保存在目前裝置。</p>
+          <p id="bao-player-story-state" data-i18n-skip>故事優先保存在目前裝置。</p>
           <div class="bao-player-actions">
             <button class="primary" type="button" data-bao-player-action="resume">繼續最近故事</button>
           </div>
@@ -174,11 +191,7 @@
     section.querySelector('[data-bao-player-action="stories"]')?.addEventListener("click", openStoryLibrary);
     section.querySelector('[data-bao-player-action="resume"]')?.addEventListener("click", resumeStory);
     section.querySelector('[data-bao-player-action="drive"]')?.addEventListener("click", openDrive);
-    section.querySelector('[data-bao-player-action="people"]')?.addEventListener("click", () => {
-      const people = window.BAOStoryActors;
-      if (people?.openLibrary) people.openLibrary("player");
-      else window.alert("人物庫仍在載入，請稍後再試。");
-    });
+    section.querySelector('[data-bao-player-action="people"]')?.addEventListener("click", openPeople);
     section.querySelector('[data-bao-player-action="experience"]')?.addEventListener("click", () => {
       if (typeof window.YoruExperience?.open === 'function') window.YoruExperience.open();
       else document.getElementById("yoru-experience-open")?.click();
@@ -601,6 +614,7 @@
   };
 
   const playerShellViewWrapper = function(next, view, ...args) {
+    personalLaunchEpoch++;
     dismissNavigationSurfaces();
     const result = next(view, ...args);
     if (view === "me") refreshMeView();
