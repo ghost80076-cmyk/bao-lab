@@ -225,3 +225,7 @@ U6c 的日程手機活動與 U7 語音 transport 各自獨立。此處補充既�
 
 ### U7b-2a — 有證據的通話紀錄交接（本 PR）
 #1042 18/18 PR CI 通過，合併 main `2156cd6a415f1942052531f5d3fa88076a39709e`。新增 bounded session ledger：玩家轉錄需對應 input committed，角色轉錄需對應 response ID、成功結束與完整 server output buffer drain；取消、打斷、清除、模糊項目一律不預填。這只是提供玩家核對的候選內容，不證明耳朵實際聽見，也不保證 STT 正確。結束連線後於原 dialog 可編輯最近候選（1200 字上限）並明確帶回既有故事 composer；核對全故事訊息、章節、收件、聊天內容與空白草稿，未新增任何請求或自動寫入。玩家自行送出才走原故事回合、保存及記憶流程（原故事模型費用照舊）；過去通話記錄標明同一對象，禁止再次產生 Phone patch，不重播通話。不聲稱已完成免模型請求的本機通話檔案保存、所有角色記憶隔離或語音即時全上下文；後續需另做正式本機保存與回溯契約。官方事件 https://developers.openai.com/api/reference/resources/realtime/server-events 與 https://developers.openai.com/api/docs/guides/realtime-conversations 。不新增燈火、模型或後端。待 CI、真實服務與實機。
+
+
+### U7b-2b（本機紀錄第一支）
+#1043 18/18 PR CI 通過並合併 `2db10b3`；#1044 全站服務總綱 9/9 PR CI 通過並合併 `93e839432ec37314100f03cacf9f240d48ba7c71`。依 [全站服務總綱](yorubay-service-commercial-roadmap.md) 僅完成本機／BYOK。結束即時連線後，玩家確認 1200 字內的文字紀錄，可明確保存到目前故事線的既有 state.phoneCallRecaps（最多 40 則、拒絕超額，不默默刪舊紀錄）；不新增 DB、音檔、模型、API、憑證、後端、會員或扣點。保存使用 App.saveStory、StorageWriteGuard 與 Story Library reconstruct 核對；未確認寫入保留本頁並可按同一 ID 重試。記錄精確 threadId、senderId、已完成 assistant 前綴 SHA-256、時間及文字；沒有原音、憑證、供應商事件、完整角色卡或未確認轉錄。既有故事備份／已啟用的同步會隨 state 保存，非額外雲端服務。分支與回溯以原 checkpoint 為界：只顯示仍匹配已保存歷史前綴的紀錄；同一回覆已更新的 checkpoint 包含該點已確認通話。舊分支不回填，前綴變更後不再顯示或加入上下文；不承諾所有 state 重建工具均已驗收。下次相同一對一通話時在 dialog 顯示最近有效紀錄，玩家可明確加入上次紀錄至已審核上下文；不自動進入其他角色、全局摘要、世界狀態或普通故事模型請求，仍保留 #1043 帶回故事草稿選項。新增 core 與 mock E2E 待 CI；真實裝置、服務、全分支／匯入／備份流程尚待驗證。U7c/U8 仍依總綱另行決策。
