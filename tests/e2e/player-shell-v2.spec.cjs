@@ -255,3 +255,40 @@ for (const width of [1440, 390]) {
     }
   });
 }
+test.describe('YoruOS personal desktop launcher', () => {
+  for (const width of [320, 390, 1280]) {
+    test(`personal app entry and keyboard navigation at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({width,height:844});
+      await page.goto('/');
+      await page.waitForFunction(() => window.BAOPlayerShellV2 && window.Storage?.status?.().ready);
+      const entry = width <= 820 ? page.locator('[data-player-nav="me"]') : page.locator('#bao-me-nav');
+      await entry.click();
+      const me = page.locator('#me-view');
+      await expect(me).toHaveClass(/active/);
+      const apps = me.locator('.bao-personal-app-grid .bao-personal-app');
+      await expect(apps).toHaveCount(4);
+      for (const app of await apps.all()) {
+        await expect(app).toBeVisible();
+        const rect = await app.boundingBox();
+        expect(rect.width).toBeGreaterThanOrEqual(44);
+        expect(rect.height).toBeGreaterThanOrEqual(44);
+        expect(rect.x).toBeGreaterThanOrEqual(0);
+        expect(rect.x + rect.width).toBeLessThanOrEqual(width + 1);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await expect(me.locator('[data-bao-player-action="resume"]')).toBeHidden();
+      await expect(me.locator('a[href="account.html"]')).toHaveCount(1);
+      await expect(me.locator('[data-bao-player-action="drive"]')).toHaveCount(1);
+      await expect(me.locator('[data-bao-adult-content-toggle]')).toBeVisible();
+      const library = me.locator('[data-bao-player-action="stories"]');
+      await library.focus();
+      await expect(library).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.story-tools-backdrop')).toBeVisible({timeout:10000});
+      await entry.click();
+      await expect(page.locator('.story-tools-backdrop')).toHaveCount(0);
+      await expect(me).toHaveClass(/active/);
+      await expect(me.locator('.bao-personal-app-grid')).toBeVisible();
+    });
+  }
+});
