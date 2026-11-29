@@ -9,6 +9,7 @@ assert.ok(match, "playerShellViewWrapper must remain directly testable");
 
 const calls = [];
 const context = {
+  personalLaunchEpoch: 0,
   dismissNavigationSurfaces() { calls.push("dismiss"); },
   refreshMeView() { calls.push("refresh-me"); },
   decorateDetail() { calls.push("decorate-detail"); },
@@ -38,6 +39,7 @@ let result = wrapper(
   "extra"
 );
 assert.equal(result, "me-result");
+assert.equal(context.personalLaunchEpoch, 1, "navigation invalidates pending personal launches");
 assert.deepEqual(calls, [
   "dismiss",
   ["view", "me", "extra"],
@@ -56,6 +58,7 @@ result = wrapper(
   "detail"
 );
 assert.equal(result, "detail-result");
+assert.equal(context.personalLaunchEpoch, 2);
 assert.deepEqual(calls, [
   "dismiss",
   ["view", "detail"],
@@ -75,6 +78,7 @@ result = wrapper(
   "chat"
 );
 assert.equal(result, "chat-result");
+assert.equal(context.personalLaunchEpoch, 3);
 assert.deepEqual(calls, [
   "dismiss",
   ["view", "chat"],
