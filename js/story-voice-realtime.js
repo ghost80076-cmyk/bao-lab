@@ -148,6 +148,10 @@
   // provider transcript, message count alone, or mutable display name.
   const RECAP_LIMIT=40,RECAP_TEXT_LIMIT=1200;
   const scopePart=(s,empty=false)=>typeof s==='string'&&s.length<=80&&(empty||!!s.trim())&&!/[\x00-\x1f\x7f】]/.test(s);
+  function callActorIdentity(value){
+    if(!value||!['npc','primary'].includes(value.kind)||!scopePart(value.id)||!scopePart(value.name))return null;
+    return {kind:value.kind,id:value.id,name:value.name};
+  }
   function recapRecord(value){
     if(!value||value.version!==1||typeof value.id!=='string'||!/^recap-[a-f0-9-]{36}$/i.test(value.id)||
       !scopePart(value.threadId,true)||!scopePart(value.senderId)||
@@ -156,7 +160,8 @@
       value.after.id.length>300||typeof value.after.digest!=='string'||!/^[a-f0-9]{64}$/.test(value.after.digest)||
       typeof value.createdAt!=='string'||!Number.isFinite(Date.parse(value.createdAt)))return null;
     return {version:1,id:value.id,threadId:value.threadId,senderId:value.senderId,text:value.text.trim(),
-      after:{index:value.after.index,id:value.after.id,digest:value.after.digest},createdAt:value.createdAt};
+      after:{index:value.after.index,id:value.after.id,digest:value.after.digest},createdAt:value.createdAt,
+      ...(callActorIdentity(value.storyActor)?{storyActor:callActorIdentity(value.storyActor)}:{})};
   }
   function recapRecords(value){
     if(value===undefined||value===null)return [];
@@ -226,7 +231,7 @@
         const value=callText(actor[key],key==='personality'?800:160);
         if(value&&value!=='未知'&&value!=='未設定')fields[key]=value;
       }
-      data.actor={name,fields};
+      data.actor={name,fields,...(callActorIdentity({kind:'npc',id:actor.npc_id,name})?{identity:callActorIdentity({kind:'npc',id:actor.npc_id,name})}:{})};
       // The existing timeline verifies source revisions and actor identity.
       // Export only actor claims/status, never full evidence or state.
       if(details&&actor.npc_id&&typeof readTimeline==='function'){
@@ -244,9 +249,18 @@
         const value=callText(card.profile?.[key],key==='personality'||key==='個性'||key==='性格'?800:160);
         if(value)fields[key]=value;
       }
-      data.actor={name,fields};
+      data.actor={name,fields,...(callActorIdentity({kind:'primary',id:card.id,name})?{identity:callActorIdentity({kind:'primary',id:card.id,name})}:{})};
     }
     return data;
+  }
+  async function storyRecap({records,messages,target,identity,audience,input,explicit=false}={}){
+    const actor=callActorIdentity(identity);
+    if(!actor||!target||target.group||typeof input!=='string'||!input.trim())return null;
+    if(!explicit&&(!Array.isArray(audience)||audience.length!==1||audience[0]!==actor.name||/^\s*【/.test(input)))return null;
+    let rows;try{rows=recapRecords(records);}catch(_){return null;}
+    const eligible=rows.filter(r=>r.storyActor&&JSON.stringify(r.storyActor)===JSON.stringify(actor));
+    const recent=await recentRecaps(eligible,messages,target,1);
+    return recent.length?{id:recent[0].id,actor:actor.name,text:recent[0].text}:null;
   }
   function callInstructions(data){
     if(!data?.name)return '';
@@ -378,5 +392,5 @@
       }catch(_){close();throw new Error('即時語音連線失敗或已取消。');}
     }});
   }
-  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret,createRecapLedger,recapRecord,recapRecords,recapAnchor,recentRecaps,appendRecap,actorContext,callInstructions});
+  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret,createRecapLedger,recapRecord,recapRecords,recapAnchor,recentRecaps,appendRecap,actorContext,callInstructions,callActorIdentity,storyRecap});
 });

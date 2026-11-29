@@ -1251,7 +1251,9 @@
        try{
          const anchor=await R.recapAnchor(Chat.messages);
          if(!anchor||!activeScope()||GameState.current!==owner)return {ok:false,accepted:false,message:'故事已變更，紀錄未提交。'};
-         const row=R.recapRecord({version:1,...record,threadId:target.threadId,senderId:target.senderId,after:anchor});
+         const identity=record.storyRecall?R.callActorIdentity(realtimeContext(false)?.actor?.identity):null;
+         if(record.storyRecall&&!identity)return {ok:false,accepted:false,message:'角色身分無法確認，請取消故事召回選項後保存。'};
+         const row=R.recapRecord({version:1,...record,threadId:target.threadId,senderId:target.senderId,after:anchor,...(identity?{storyActor:identity}:{})});
          owner.phoneCallRecaps=R.appendRecap(owner.phoneCallRecaps,row);
          accepted=true;
          if(App.saveStory(false)===false||!await guard.whenIdle())return {ok:false,accepted,message:'紀錄仍保留於本頁，尚未確認寫入；請重試本機保存。'};

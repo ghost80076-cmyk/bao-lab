@@ -160,6 +160,27 @@ ctx.API = { async send(api, messages) {
   ctx.Chat.messages[0].content = '已改寫';
   output = await ctx.App.buildMessages(config);
   assert.doesNotMatch(output[1].content, /本輪事件回憶/);
+  // Private call recall uses the existing live story request, never a preview
+  // or a revision history view. It does not change the stable prompt prefix.
+  let recallCalls=0;
+  ctx.BAOPhoneUI={async storyCallRecall({owner,card,audience,input}){
+    recallCalls++;
+    assert.equal(owner,ctx.GameState.current);assert.equal(card,ctx.App.activeCharacter);
+    assert.equal(audience[0],'艾琳');assert.equal(input,'妳是不是還在怪我？');
+    return {id:'recap-test',actor:'艾琳',text:'約好晚餐'};
+  }};
+  ctx.App.__requestPending=true;
+  output=await ctx.App.buildMessages(config);
+  assert.equal(output[0].content,'固定前綴');
+  assert.match(output.at(-1).content,/同一角色的已確認通話紀錄/);
+  assert.match(output.at(-1).content,/約好晚餐/);
+  output=await ctx.App.buildMessages(config,{sourceMessages:ctx.Chat.messages.slice()});
+  assert.doesNotMatch(output.at(-1).content,/約好晚餐/);
+  ctx.App.__requestPending=false;
+  output=await ctx.App.buildMessages(config);
+  assert.doesNotMatch(output.at(-1).content,/約好晚餐/);
+  assert.equal(recallCalls,1);assert.equal(calls,1);
+  delete ctx.BAOPhoneUI;
   // Late responses cannot write an event into a newly opened story.
   ctx.Chat.reset(); ctx.GameState.current = {};
   ctx.Chat.messages = Array.from({ length: 16 }, (_, i) => ({ id: `late${i}`, role: i % 2 ? 'assistant' : 'user', content: `原文${i}` }));
