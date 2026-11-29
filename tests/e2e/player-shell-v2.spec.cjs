@@ -293,3 +293,59 @@ test.describe('YoruOS personal desktop launcher', () => {
     });
   }
 });
+
+test.describe('YoruOS personal app return paths', () => {
+  for (const width of [320, 390, 1280]) {
+    test(`people and Drive return to their launchers at ${width}px`, async ({page}) => {
+      await page.setViewportSize({width,height:844});
+      await page.goto('/');
+      await page.waitForFunction(() => window.BAOPlayerShellV2 && window.BAOStoryActors?.openLibrary && document.getElementById('bao-drive-panel'));
+      await page.evaluate(() => App.showView('me'));
+      const me = page.locator('#me-view');
+      const people = me.locator('[data-bao-player-action="people"]');
+      const drive = me.locator('[data-bao-player-action="drive"]');
+      const before = await page.evaluate(() => JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}));
+      await people.focus(); await page.keyboard.press('Enter');
+      const library = page.locator('#bao-actor-backdrop .bao-library-dialog');
+      await expect(library).toBeVisible();
+      await expect(library.locator('[data-library-mode="player"]')).toHaveAttribute('aria-pressed','true');
+      await expect(library.locator('[data-close]')).toBeFocused();
+      await library.locator('[data-library-mode="actor"]').click();
+      await expect(library.locator('[data-library-mode="actor"]')).toHaveAttribute('aria-pressed','true');
+      await library.locator('[data-close]').click();
+      await expect(library).toHaveCount(0);
+      await expect(people).toBeFocused();
+      await drive.focus(); await page.keyboard.press('Enter');
+      const panel = page.locator('#bao-drive-panel');
+      await expect(panel).toBeVisible();
+      await panel.getByRole('button',{name:'關閉',exact:true}).click();
+      await expect(panel).toBeHidden();
+      await expect(drive).toBeFocused();
+      await expect(me).toHaveClass(/active/);
+      expect(await page.evaluate(() => JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
+      for (const theme of ['night','mist','dawn','dusk','sunset']) {
+        await page.evaluate(theme => window.YoruExperience.choose({theme}),theme);
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1)).toBe(true);
+        await expect(people).toBeVisible();
+        await expect(drive).toBeVisible();
+      }
+    });
+  }
+  test('delayed person manager cannot open after leaving My', async ({page}) => {
+    await page.goto('/');
+    await page.waitForFunction(() => window.BAOPlayerShellV2 && window.BAOStoryActors?.openLibrary);
+    await page.evaluate(() => {
+      App.showView('me');
+      const open = window.BAOStoryActors.openLibrary;
+      window.BAOStoryActors.openLibrary = null;
+      document.querySelector('#me-view [data-bao-player-action="people"]').click();
+      App.showView('home');
+      setTimeout(() => { window.BAOStoryActors.openLibrary = open; }, 200);
+    });
+    await page.waitForFunction(()=>typeof window.BAOStoryActors.openLibrary==='function');
+    // Wait beyond the polling interval to observe a stale open if it occurs.
+    await page.waitForTimeout(300);
+    await expect(page.locator('#home-view')).toHaveClass(/active/);
+    await expect(page.locator('#bao-actor-backdrop')).toHaveCount(0);
+  });
+});
