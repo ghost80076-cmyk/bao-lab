@@ -14,12 +14,12 @@ assert(memoryWorkbenchSource.includes('data-summary-mode-notice'));
 assert(siteUI.includes('js/world-state-cost.js?v=14'));
 assert(siteUI.includes('js/provider-policy-guard.js?v=1'), 'policy circuit must load before hosted transport');
 assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=10'));
-assert(index.includes('src="js/site-ui.js?v=228"'), 'story lifecycle loader must use refreshed site UI');
+assert(index.includes('src="js/site-ui.js?v=229"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/chat-tool-navigation.js?v=18'), 'tool search must use refreshed navigation');
 assert(siteUI.includes('js/mobile-reading-layout.js?v=28'), 'mobile tools must use refreshed shortcuts');
 assert(siteUI.includes('js/story-control-center.js?v=16'), 'story overview must use refreshed common controls');
 assert(siteUI.includes('loadBAOScript("js/story-branches.js?v=8")'), 'reader positioning must use the refreshed branch script');
-assert(index.includes('src="js/app.js?v=19"'));
+assert(index.includes('src="js/app.js?v=20"'));
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-memory"'), 'chapter workbench must not block story sends');
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-recall"'), 'optional recall must not block story sends');
 assert(siteUI.indexOf('js/episodic-memory.js?v=6') < siteUI.indexOf('js/chapter-memory-recall.js?v=1'), 'chapter recall must follow knowledge resolver');
@@ -112,7 +112,7 @@ increasing(siteUI, [
   'loadBAOScript("js/player-builder-v2.js?v=9")',
   'loadBAOScript("js/quick-start-mode.js?v=3")',
   'loadBAOScript("js/story-start-readiness-core.js")',
-  'loadBAOScript("js/story-start-readiness.js?v=3")'
+  'loadBAOScript("js/story-start-readiness.js?v=4")'
 ], "builder progressive disclosure");
 
 assert.match(quickStartMode, /window\.BAOQuickSetup/);

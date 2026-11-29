@@ -75,11 +75,17 @@
         <span data-start-ready-message></span>
         <button type="button" class="secondary" data-start-ready-action></button>
         <a data-start-ready-link hidden></a>
+        <button type="button" class="secondary" data-start-defer hidden>先進故事，稍後連線</button>
       </div>`;
     const progress = choice.querySelector(".bao-first-run-progress");
     if (progress) progress.insertAdjacentElement("afterend", panel);
     else choice.prepend(panel);
     panel.querySelector("[data-start-ready-action]")?.addEventListener("click", () => performAction(snapshot().missing));
+    panel.querySelector("[data-start-defer]")?.addEventListener("click", () => {
+      const config = safeConfig();
+      if (!App.canDeferStoryConnection?.(config)) return;
+      App.startStory({ deferConnection: true });
+    });
     return panel;
   };
 
@@ -164,6 +170,8 @@
       const message = panel.querySelector("[data-start-ready-message]");
       const button = panel.querySelector("[data-start-ready-action]");
       const link = panel.querySelector("[data-start-ready-link]");
+      const defer = panel.querySelector("[data-start-defer]");
+      if (defer) defer.hidden = state.canStart || state.ai.mode !== "byok" || !App.canDeferStoryConnection?.(safeConfig());
 
       panel.dataset.ready = state.canStart ? "true" : "false";
       if (summary) summary.textContent = state.canStart

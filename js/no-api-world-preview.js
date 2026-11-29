@@ -51,8 +51,8 @@
       App.setStep(5);
     }
   }
-  App.startStory = function () {
-    if (!isWorld() || !legacyBuilderPresent()) return originalStart();
+  App.startStory = function (...args) {
+    if (!isWorld() || !legacyBuilderPresent()) return originalStart(...args);
     return startOffline();
   };
   document.addEventListener('click', event => {
