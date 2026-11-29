@@ -97,11 +97,11 @@
         <section class="bao-personal-launcher" aria-labelledby="bao-personal-launcher-title">
           <h2 id="bao-personal-launcher-title">我的 App</h2>
           <div class="bao-personal-app-grid">
-            <button type="button" data-bao-player-action="stories" class="bao-personal-app">
+            <button type="button" data-bao-player-action="stories" class="bao-personal-app" aria-label="打開故事書庫">
               <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14"/></svg></span>
               <b>故事書庫</b><small>存檔與續玩</small>
             </button>
-            <button type="button" data-bao-player-action="people" class="bao-personal-app">
+            <button type="button" data-bao-player-action="people" class="bao-personal-app" aria-label="打開我的人物庫">
               <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg></span>
               <b>我的人物</b><small>RP 身分與 NPC</small>
             </button>
@@ -109,7 +109,7 @@
               <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h14a2 2 0 0 1 2 2v10H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2l12-2v4M20 11h-6a2 2 0 0 0 0 4h6"/><path d="M14 13h.01"/></svg></span>
               <b>帳號與燈火</b><small>帳號與額度</small>
             </a>
-            <button type="button" data-bao-player-action="drive" class="bao-personal-app">
+            <button type="button" data-bao-player-action="drive" class="bao-personal-app" aria-label="雲端故事">
               <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18H6a4 4 0 0 1-1-8 6 6 0 0 1 11-2 5 5 0 0 1 2 10h-1M12 20v-9m-4 4 4-4 4 4"/></svg></span>
               <b>雲端故事</b><small>選用 Google Drive</small>
             </button>
