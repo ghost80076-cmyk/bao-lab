@@ -151,23 +151,26 @@
     const messages=(patch.threads||[]).filter(t=>t.id===scope.id).flatMap(t=>replies(t.messages)).slice(0,5);
     return messages.length?{threads:[{id:scope.id,messages}]}:null;
   }
-  const CALL_MARKER='【KakaoTalk 語音通話｜對象：';
+  const CALL_MARKER='【KakaoTalk 語音通話｜對象：', RECAP_MARKER='【KakaoTalk 已結束即時通話紀錄｜對象：';
   function callPrefix(threadId,senderId){
     if(typeof threadId!=='string'||typeof senderId!=='string'||!senderId.trim()||threadId.length>80||senderId.length>80||/[\x00-\x1f\x7f】]/.test(threadId+senderId))return '';
     return CALL_MARKER+JSON.stringify([threadId,senderId])+'】';
   }
+  function recapPrefix(threadId,senderId){const prefix=callPrefix(threadId,senderId);return prefix?RECAP_MARKER+prefix.slice(CALL_MARKER.length):'';}
+  function isRecap(message){return message?.role==='user'&&typeof message.content==='string'&&message.content.startsWith(RECAP_MARKER);}
   function callIntent(message){
-    if(message?.role!=='user'||typeof message.content!=='string'||!message.content.startsWith(CALL_MARKER))return null;
-    const end=message.content.indexOf('】',CALL_MARKER.length);if(end<0)return null;
+    if(message?.role!=='user'||typeof message.content!=='string'||!isCall(message))return null;
+    const marker=isRecap(message)?RECAP_MARKER:CALL_MARKER;
+    const end=message.content.indexOf('】',marker.length);if(end<0)return null;
     try{
-      const value=JSON.parse(message.content.slice(CALL_MARKER.length,end));
+      const value=JSON.parse(message.content.slice(marker.length,end));
       if(!Array.isArray(value)||value.length!==2)return null;
-      const [id,senderId]=value,prefix=callPrefix(id,senderId),text=message.content.slice(end+1);
+      const [id,senderId]=value,prefix=isRecap(message)?recapPrefix(id,senderId):callPrefix(id,senderId),text=message.content.slice(end+1);
       if(!prefix||!text.trim()||text.length>1200||message.content!==prefix+text)return null;
       return {id,members:[senderId]};
     }catch(_){return null;}
   }
-  function isCall(message){return message?.role==='user'&&typeof message.content==='string'&&message.content.startsWith(CALL_MARKER);}
+  function isCall(message){return message?.role==='user'&&typeof message.content==='string'&&(message.content.startsWith(CALL_MARKER)||isRecap(message));}
   function callScope(message,display,allowed=()=>true){
     const intent=callIntent(message);if(!intent||!display?.apps?.includes('kakao'))return null;
     if(!intent.id)return display.contactName===intent.members[0]?intent:null;
@@ -408,6 +411,7 @@
     '以上欄位同樣放進該 JSON 區塊。沿用人物覆寫中的 ID；多人或群聊請用 threads，勿混入主要聯絡人的 chat。新聊天室須提供 name 與 participants；既有聊天室只附新訊息。照片與筆記依 ID 更新，照片只能使用故事已提供的真實圖片網址，不得編造網址。照片與筆記只屬於手機主人可取得的資料。',
     '收到一對一 KakaoTalk 私訊時，角色若以私訊回覆，將回覆文字放在同一個 chat 或 threads 的 messages。偶爾可隨角色意願在同一區塊附 photoOffer:{threadId:"聊天室 ID（主要聯絡人填空字串）",kind:"scene 或 selfie",description:"角色想分享的具體畫面"}。只在玩家正在私訊該角色且自然適合時提議，不必每輪提供。提議尚未傳送照片，不得描寫已收到、看到或分享；玩家傳來的私訊圖片只有該私訊對象可見。',
     '收到含「群聊成員 ID」的 KakaoTalk 群聊訊息時，附件只屬於該聊天室及所列成員，不可透露給其他聊天室、X 或未列出的 NPC。若群內某成員自然想分享照片，photoOffer 必須填同一 threadId、senderId（必須是列出的成員 ID）、kind、description，並在該 threads.messages 中提供同一 senderId 的實際回覆。最多一個提議，不需每輪提供；未確認送達前不可敘述已分享。群組成員變更不代表新成員已看到先前照片。',
+    '收到【KakaoTalk 已結束即時通話紀錄｜對象：...】時，後文是玩家確認的過去通話紀錄，不是當前正在說的台詞。只讓該通話雙方合理知道紀錄，不重演通話、不虛構其他角色知情、不另發手機訊息、不輸出手機動態區塊。依故事自然延續；不把轉錄當成絕對客觀事實。',
     '收到【KakaoTalk 語音通話｜對象：[聊天室ID,角色ID]】開頭的玩家逐字稿時，這是已接通的一對一輪流通話。只將該角色直接說出口的簡短回覆放入原 chat（空聊天室 ID）或原 threads.messages，from:"them"、明確 senderId、kind:"voice"、text；不得代玩家說話、換對象、加入其他手機動態或敘述已播放音訊。區塊外可保留簡短故事情境。不要自行開始下一輪通話。',
     '只有本輪另有「可引用的日程手機活動」清單時，才可在一般故事回合附 scheduledMessages:[{scheduleId,threadId,senderId,text,quote,time}]，最多兩則。必須完全使用清單中的 ID，quote 逐字引用本輪正文中含該角色姓名及實際已送達的 text，不能只是計畫、假設或私人日程。不要在 chat/threads 重複同一訊息，不必為日程補造聯絡；此欄不會結案日程。',
     '只有角色在故事內明確對此手機公開可聯絡狀態時，才可附 presence:[{threadId:"既有一對一聊天室 ID，主要聯絡人填空字串",senderId:"該聯絡人 ID，主要聯絡人用名稱",status:"available/busy/away/offline/unknown"}]，每輪最多三筆。這是最近公開狀態而非真實在線監測，不得從私人日程推斷、不得用於群聊或鎖定聊天室，不因狀態代玩家決定是否聯絡。沒有變更就省略；不再顯示時用 unknown。',
@@ -417,5 +421,5 @@
     'NPC 可偶爾提出公開照片：同一區塊的 tweets 必須含明確 id、authorId、文字及必要 replyTo；另填 xPhotoOffer:{postId:"該貼文 ID",senderId:"相同 authorId",kind:"scene 或 selfie",description:"公開照片的具體畫面"}。只限公開、來源合理的貼文，不在私訊／群聊／視訊回合提出，不每輪提出，未經玩家確認生成及發布前不能敘述照片已公開或被看見。不得使用相簿 ID、私訊 ID 或編造照片網址。每輪最多一張提議。',
     '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
-  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,callIntent,isCall,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,xPhotoRows});
+  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,xPhotoRows});
 });

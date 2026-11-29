@@ -640,7 +640,7 @@
             const draftClear=()=>!input.value.trim()&&!photoDraft?.image&&!photoDraft?.busy;
             if(!target.group&&window.BAOStoryVoice?.openCall){
               const call=$('button','bp-voice-read-button','通話');call.type='button';call.setAttribute('aria-label','開始角色語音通話');
-              call.onclick=()=>window.BAOStoryVoice.openCall({target,active,draftClear,
+              call.onclick=()=>window.BAOStoryVoice.openCall({target,active,draftClear,closePhone:()=>{if(active())close();},
                 realtimeContext:()=>{
                   if(!active())return null;
                   const live=phoneSource(),rows=threadId?live?.threads.find(t=>t.id===threadId)?.messages:live?.chat;

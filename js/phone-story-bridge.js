@@ -8,6 +8,8 @@
   const enabled = () => !!window.GameState?.current && !!activePhone();
   const callPatch=(patch,user)=>{
     if(!Core.isCall(user))return patch;
+    // A reviewed past call is not a new phone action. No replayed phone patch.
+    if(Core.isRecap(user))return null;
     const state=GameState.current,display=Core.mergeDisplay(activePhone(),state?.phoneUI);
     const scope=Core.callScope(user,display,id=>{
       const access=window.BAOPhoneInteractionCore?.access(display,state?.phoneInteractions,{app:'kakao',id});

@@ -1348,7 +1348,16 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
  expect(await page.evaluate(()=>window.__rt.instructions)).not.toContain('PRIVATE_B_ONLY');
  await d.getByRole('button',{name:'開啟麥克風'}).click();
  expect(await page.evaluate(()=>window.__rtTrack.enabled)).toBe(true);
- await page.evaluate(()=>{window.__rtEmit({type:'response.created',response:{id:'r1'}});window.__rtEmit({type:'response.output_audio_transcript.done',item_id:'i1',response_id:'r1',transcript:'測試台詞'});});
+ await page.evaluate(()=>{
+   const emit=window.__rtEmit;
+   emit({type:'input_audio_buffer.committed',item_id:'u1'});
+   emit({type:'conversation.item.input_audio_transcription.completed',item_id:'u1',transcript:'晚安'});
+   emit({type:'response.created',response:{id:'r0'}});emit({type:'output_audio_buffer.started',response_id:'r0'});
+   emit({type:'response.output_audio_transcript.done',item_id:'i0',response_id:'r0',transcript:'完整台詞'});
+   emit({type:'response.done',response:{id:'r0',status:'completed'}});emit({type:'output_audio_buffer.stopped',response_id:'r0'});
+   emit({type:'response.created',response:{id:'r1'}});emit({type:'output_audio_buffer.started',response_id:'r1'});
+   emit({type:'response.output_audio_transcript.done',item_id:'i1',response_id:'r1',transcript:'測試台詞'});
+ });
  await expect(d.getByLabel('暫存通話逐字稿')).toContainText('測試台詞');
  await d.getByRole('button',{name:'打斷角色'}).click();expect(await page.evaluate(()=>window.__rt.interrupt)).toBe(1);
  if(width===1440){
@@ -1356,8 +1365,19 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
    await expect(d).toContainText('即時通話已停止');
    expect(await page.evaluate(()=>window.__rt.close)).toBe(1);
  }
- await d.getByRole('button',{name:'掛斷'}).click();await expect(d).toHaveCount(0);
+ if(width===320){
+   await d.getByRole('button',{name:'結束即時連線'}).click();
+   const review=d.getByLabel('確認通話紀錄（可修改）');
+   await expect(review).toHaveValue('玩家：晚安\n角色：完整台詞');
+   await review.fill('玩家確認：晚安，角色已道別。');
+   await d.getByRole('button',{name:'確認並帶回故事草稿'}).click();
+   await expect(page.locator('#user-input')).toHaveValue('【KakaoTalk 已結束即時通話紀錄｜對象：["private-a","a"]】玩家確認：晚安，角色已道別。');
+   expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before);
+ }else{
+   await expect(d.getByRole('button',{name:'確認並帶回故事草稿'})).toBeHidden();
+   await d.getByRole('button',{name:'掛斷'}).click();
+ }
+ await expect(d).toHaveCount(0);
  expect(await page.evaluate(()=>window.__rt.close)).toBe(1);
- if(width===320)expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before);
  expect(requests).toBe(1);
 });

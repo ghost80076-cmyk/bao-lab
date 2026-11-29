@@ -1101,7 +1101,7 @@
  }
  // A call uses the existing story transport and shared voice playback. No
  // continuous microphone, additional RP model, or background conversation.
- function openCall({target,active:targetActive,draftClear,refreshPhone,realtimeContext}){
+ function openCall({target,active:targetActive,draftClear,refreshPhone,realtimeContext,closePhone}){
    if(active||target.group||!inStory()||App.__requestPending||!targetActive()||!draftClear())return;
    cancelQuickInput();
    const current=scope(),sourceInput=document.getElementById('user-input'),focus=document.activeElement;
@@ -1235,7 +1235,15 @@
    realtime=window.BAOStoryRealtimeCallUI?.mount({host:modal,legacy,target,context:realtimeContext,
      canEnter:()=>ready()&&!speechTurn&&!draft.input.value.trim(),
      active:()=>valid()&&!busy&&!App.__requestPending&&draftClear()&&!sourceInput.value.trim()&&!window.BAOStoryImages?.hasDraft?.()&&!window.BAOStoryNativeTurn?.hasDraft?.(),
-     anchor:historyAnchor,onEnter:()=>{cancelMic();stopSequence();reply=null;answer.textContent='';sync();},onExit:sync});
+     anchor:historyAnchor,
+     reviewAnchor:()=>JSON.stringify(Chat.messages.map(m=>[m.id,m.role,m.content,m.context_content||'',m.phonePatch||null])),
+     onDraft:text=>{
+       if(!valid()||busy||App.__requestPending||!draftClear()||sourceInput.value.trim()||window.BAOStoryImages?.hasDraft?.()||window.BAOStoryNativeTurn?.hasDraft?.())return false;
+       const marker=window.BAOPhoneStoryCore?.recapPrefix(target.threadId,target.senderId);
+       if(!marker||typeof text!=='string'||!text.trim()||text.length>1200)return false;
+       sourceInput.value=marker+text.trim();sourceInput.dispatchEvent(new Event('input',{bubbles:true}));
+       finish();closePhone?.();sourceInput.focus();return true;
+     },onEnter:()=>{cancelMic();stopSequence();reply=null;answer.textContent='';sync();},onExit:sync});
    modal.append(legacy);
    settings.open=false;
    document.body.append(modal);active=modal;stopSequence();

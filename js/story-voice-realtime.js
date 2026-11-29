@@ -73,6 +73,7 @@
     switch(event.type){
       case 'input_audio_buffer.speech_started':return {type:'speech-start'};
       case 'input_audio_buffer.speech_stopped':return {type:'speech-stop'};
+      case 'input_audio_buffer.committed':return id?{type:'input-committed',id}:null;
       case 'conversation.item.input_audio_transcription.completed':
         return id?{type:'transcript',speaker:'player',id,text:safeText(event.transcript,4000)}:null;
       case 'response.output_audio_transcript.done':
@@ -80,11 +81,67 @@
       case 'response.created':return {type:'response-start',id:safeText(event.response?.id,128)};
       case 'response.done':return {type:'response-end',id:safeText(event.response?.id,128),
         status:['completed','cancelled','failed','incomplete'].includes(event.response?.status)?event.response.status:'unknown'};
-      case 'output_audio_buffer.started':return {type:'playback-start'};
-      case 'output_audio_buffer.stopped':return {type:'playback-stop'};
-      case 'output_audio_buffer.cleared':return {type:'playback-cleared'};
+      case 'output_audio_buffer.started':return {type:'playback-start',id:safeText(event.response_id,128)};
+      case 'output_audio_buffer.stopped':return {type:'playback-stop',id:safeText(event.response_id,128)};
+      case 'output_audio_buffer.cleared':return {type:'playback-cleared',id:safeText(event.response_id,128)};
       default:return null;
     }
+  }
+  // Transcript completion alone is not evidence of completed output audio.
+  // Keep a bounded, fail-closed ledger for the current call only. Server
+  // buffer drain is a candidate for human review, not proof of audibility.
+  function createRecapLedger(){
+    const inputs=new Map(),responses=new Map();let order=0;
+    const validId=id=>typeof id==='string'&&id.length>0&&id.length<=128;
+    const complete=r=>r?.done===true&&r.started===true&&r.drained===true&&!r.invalid;
+    const invalidatePending=()=>{for(const r of responses.values())if(!complete(r))r.invalid=true;};
+    const record=e=>{
+      if(!e||typeof e.type!=='string')return;
+      if(e.type==='speech-start'){invalidatePending();return;}
+      const id=e.id;
+      if(!validId(id)){if(e.type==='playback-cleared')invalidatePending();return;}
+      if(e.type==='input-committed'){
+        if(!inputs.has(id)&&inputs.size<60)inputs.set(id,{order:order++,text:''});
+        return;
+      }
+      if(e.type==='response-start'){
+        if(!responses.has(id)&&responses.size<60)responses.set(id,{order:order++,started:false,done:false,drained:false,invalid:false,text:'',item:''});
+        return;
+      }
+      if(e.type==='transcript'){
+        const value=typeof e.text==='string'?e.text.trim():'';
+        // Do not turn a truncated or ambiguous transcript into a full line.
+        if(!value||value.length>1000)return;
+        if(e.speaker==='player'){
+          const input=inputs.get(id);if(input&&(!input.text||input.text===value))input.text=value;
+          else if(input)input.invalid=true;
+        }else if(e.speaker==='npc'){
+          const r=responses.get(e.responseId);
+          if(!r)return;
+          if(r.item&&(r.item!==id||r.text!==value)){r.invalid=true;return;}
+          r.item=id;r.text=value;
+        }
+        return;
+      }
+      const r=responses.get(id);if(!r)return;
+      if(e.type==='playback-start')r.started=true;
+      if(e.type==='playback-stop'){if(!r.started||!r.done)r.invalid=true;r.drained=true;}
+      if(e.type==='playback-cleared')r.invalid=true;
+      if(e.type==='response-end'){
+        if(e.status==='completed')r.done=true;else r.invalid=true;
+      }
+    };
+    const candidates=()=>[
+      ...[...inputs.values()].filter(r=>r.text&&!r.invalid).map(r=>({order:r.order,speaker:'player',text:r.text})),
+      ...[...responses.values()].filter(r=>r.text&&complete(r)).map(r=>({order:r.order,speaker:'npc',text:r.text}))
+    ].sort((a,b)=>a.order-b.order).slice(-30).map(({speaker,text})=>({speaker,text}));
+    const draft=()=>{
+      const lines=candidates().map(r=>(r.speaker==='player'?'玩家':'角色')+'：'+r.text);
+      const out=[];let size=0;
+      for(let i=lines.length-1;i>=0;i--){if(size+lines[i].length+(out.length?1:0)>1200)break;out.unshift(lines[i]);size+=lines[i].length+(out.length>1?1:0);}
+      return out.join('\n');
+    };
+    return Object.freeze({record,interrupt:invalidatePending,candidates,draft});
   }
   function parseClientSecret(raw,now=Date.now()){
     if(typeof raw!=='string'||raw.length>16384)throw new Error('短效憑證格式不符。');
@@ -212,5 +269,5 @@
       }catch(_){close();throw new Error('即時語音連線失敗或已取消。');}
     }});
   }
-  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret});
+  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret,createRecapLedger});
 });
