@@ -41,12 +41,18 @@ async function saveStoryWithoutPersistingKey(page) {
   await expect(page.locator("#home-continue")).toBeVisible();
 }
 
-test("resuming a story opens editable API settings, preserves the story and does not save the key", async ({ page }) => {
+test("resume reads first and opens editable API settings on send, preserves story and never saves key", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await saveStoryWithoutPersistingKey(page);
   await page.locator("#home-continue").click();
+  await expect(page.locator("#chat-view")).toHaveClass(/active/);
   const dialog = page.getByRole("dialog", { name: "目前故事的模型連線" });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("#chat-stream")).toContainText("這是一段測試劇情");
+  await page.locator("#user-input").fill("尚未送出的續玩草稿");
+  await page.locator("#chat-view .composer button.primary").click();
   await expect(dialog).toBeVisible();
+  await expect(page.locator("#user-input")).toHaveValue("尚未送出的續玩草稿");
   const help = dialog.getByRole("button", { name: "模型連線說明" });
   await expect(help).toBeVisible();
   await expect(dialog.locator("#bao-chat-api-intro")).toBeHidden();
@@ -90,8 +96,14 @@ test("desktop chat can reopen API settings and switch models without restarting"
   await page.setViewportSize({ width: 1440, height: 900 });
   await saveStoryWithoutPersistingKey(page);
   await page.locator("#home-continue").click();
+  await expect(page.locator("#chat-view")).toHaveClass(/active/);
   const dialog = page.getByRole("dialog", { name: "目前故事的模型連線" });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("#chat-stream")).toContainText("這是一段測試劇情");
+  await page.locator("#user-input").fill("尚未送出的續玩草稿");
+  await page.locator("#chat-view .composer button.primary").click();
   await expect(dialog).toBeVisible();
+  await expect(page.locator("#user-input")).toHaveValue("尚未送出的續玩草稿");
   await dialog.locator('[name="key"]').fill("DESKTOP_TEST_KEY");
   await dialog.getByRole("button", { name: "套用到目前故事" }).click();
   await expect(dialog).toHaveCount(0);
@@ -118,8 +130,14 @@ test("custom OpenAI loopback connection reuses LM Studio local transport without
   await page.setViewportSize({ width: 1280, height: 900 });
   await saveStoryWithoutPersistingKey(page);
   await page.locator("#home-continue").click();
+  await expect(page.locator("#chat-view")).toHaveClass(/active/);
   const dialog = page.getByRole("dialog", { name: "目前故事的模型連線" });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("#chat-stream")).toContainText("這是一段測試劇情");
+  await page.locator("#user-input").fill("尚未送出的續玩草稿");
+  await page.locator("#chat-view .composer button.primary").click();
   await expect(dialog).toBeVisible();
+  await expect(page.locator("#user-input")).toHaveValue("尚未送出的續玩草稿");
   await page.waitForFunction(() =>
     typeof window.BAOLMStudioCore?.endpoint === "function" &&
     typeof window.BAOLMStudio?.open === "function"
