@@ -168,7 +168,7 @@
   const reviewSources = ({npcId,eventId,eventActor,scheduleId} = {}) => {
     const data = snapshot(npcId);
     if (!data || Boolean(eventId) === Boolean(scheduleId)) return null;
-    let refs, title, kind;
+    let refs, title, kind, callSource=null;
     if (eventId) {
       const matches = data.events.filter(e => e.id === eventId && (!eventActor || e.actor === eventActor));
       const event = matches.length === 1 ? matches[0] : null;
@@ -179,17 +179,18 @@
       const task = data.schedules.find(s => s.id === scheduleId);
       if (!task) return null;
       title = task.text; kind = 'schedule'; refs = [];
+      if(task.callSource)callSource={id:task.callSource.id,label:'玩家確認的通話約定（僅日程原文）',available:true,role:'call',content:task.text,chars:task.text.length,truncated:false};
       if (task.anchor) refs.push({...task.anchor,label:'建立日程時的對話位置'});
       if (task.completedAnchor) refs.push({...task.completedAnchor,label:'到期記錄時的對話位置'});
       if (task.resolution?.evidence) refs.push({...task.resolution.evidence,label:'結案故事原文',storyOnly:true});
     }
-    return {title,kind,sources:refs.map(ref => {
+    return {title,kind,sources:[...(callSource?[callSource]:[]),...refs.map(ref => {
       const message = Chat.messages.find(m => m.id === ref.id && BAOEpisodicMemory.signature(m) === ref.signature && (!ref.storyOnly || m.role === 'assistant' && !m.greeting));
       const base = {id:ref.id,label:ref.label,available:Boolean(message)};
       if (!message) return base;
       const content = String(message.content || '');
       return {...base,role:message.role,greeting:Boolean(message.greeting),content:content.slice(0,12000),chars:content.length,truncated:content.length>12000};
-    })};
+    })]};
   };
   const promptBlock = () => {
     const available = localSchedules().filter(s => ['completed','ready','resolved'].includes(s.status));
@@ -256,7 +257,7 @@
       const data = reviewSources({npcId:root.querySelector('[data-npc]').value,eventId:details.dataset.sourceEvent,eventActor:details.dataset.sourceActor,scheduleId:details.dataset.sourceSchedule});
       const body = details.querySelector('[data-source-body]');
       if (!data) { body.textContent = '來源已變更或不在目前分支，請重新開啟時間線。'; return; }
-      body.innerHTML = `${data.kind === 'schedule' ? '<p>日程由玩家安排；建立與到期的對話位置不代表事件已在故事發生。</p>' : ''}${data.sources.map(source => `<p><b>${esc(source.label)}</b> · ${esc(source.id)}${source.available ? ` · ${esc(source.greeting ? '開場' : source.role === 'assistant' ? '故事回覆' : source.role === 'user' ? '玩家輸入' : source.role)} · ${source.chars.toLocaleString()} 字元${source.truncated ? '（顯示節錄）' : ''}` : ' · 來源已變更或已移除'}</p>${source.available ? `<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%">${esc(source.content)}</pre>` : ''}`).join('') || '<p>建立時沒有對話來源。</p>'}`;
+      body.innerHTML = `${data.kind === 'schedule' ? '<p>日程由玩家安排；建立與到期的對話位置不代表事件已在故事發生。</p>' : ''}${data.sources.map(source => `<p><b>${esc(source.label)}</b> · ${esc(source.id)}${source.available ? ` · ${esc(source.greeting ? '開場' : source.role === 'assistant' ? '故事回覆' : source.role === 'user' ? '玩家輸入' : source.role === 'call' ? '通話確認紀錄' : source.role)} · ${source.chars.toLocaleString()} 字元${source.truncated ? '（顯示節錄）' : ''}` : ' · 來源已變更或已移除'}</p>${source.available ? `<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%">${esc(source.content)}</pre>` : ''}`).join('') || '<p>建立時沒有對話來源。</p>'}`;
     }, true);
     root.querySelector('[data-npc]')?.addEventListener('change', render);
     root.querySelector('form')?.addEventListener('submit', e => {
