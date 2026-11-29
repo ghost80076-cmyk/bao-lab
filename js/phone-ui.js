@@ -1164,6 +1164,29 @@
     if ((page === 'photos' || page === 'notes') || page === 'home' || page === 'lock' || page === 'phone' || page === 'x' ||
         (page === 'kakao' && subpage !== 'chat')) render();
   };
+  // Read-only exact recipient check for a previously confirmed call
+  // agreement. No extra prompt, no mutation, no fallback to display names.
+  const callScheduleTarget=(record,input)=>{
+    const R=window.BAOStoryRealtimeVoice,phone=window.BAOPhoneStoryCore,state=GameState.current;
+    if(!R||!phone||!state||typeof input!=='string')return false;
+    const row=R.recapRecord(record),plan=row?.callSchedule;
+    if(!plan)return false;
+    const display=phoneSource(),target=chatPhotoTarget(display,row.threadId,state);
+    if(!target||target.group||target.senderId!==row.senderId)return false;
+    if(row.threadId){
+      const access=Puzzles?.access(display,state.phoneInteractions,{app:'kakao',id:row.threadId});
+      if(!access?.exists||access.hidden||access.locked)return false;
+    }
+    const message={role:'user',content:input};
+    if(phone.isRecap(message))return false;
+    if(phone.isCall(message)){
+      const intent=phone.callScope(message,display);
+      if(!intent||intent.id!==row.threadId||intent.members[0]!==row.senderId)return false;
+    }else if(!input.startsWith(target.prefix)||!input.slice(target.prefix.length).trim())return false;
+    const identity=R.actorContext({target,display,state,card:App.activeCharacter,config:App.config,details:false,
+      resolveActor:name=>window.BAOEpisodicMemory?.resolveActor(state,name)})?.actor?.identity;
+    return JSON.stringify(identity)===JSON.stringify(plan.actor);
+  };
   // Read-only projection for the existing story turn; no additional request.
   const storyCallRecall=async({owner,card,config,messages,input,audience})=>{
     const R=window.BAOStoryRealtimeVoice,phone=window.BAOPhoneStoryCore;
@@ -1211,5 +1234,5 @@
     const selected=records.slice().reverse().find(r=>matches.some(m=>m.id===r.id));
     return selected?matches.find(m=>m.id===selected.id):null;
   };
-  window.BAOPhoneUI=Object.freeze({open,close,refresh:makeLauncher,refreshFromState,storyCallRecall});
+  window.BAOPhoneUI=Object.freeze({open,close,refresh:makeLauncher,refreshFromState,storyCallRecall,callScheduleTarget});
 })();

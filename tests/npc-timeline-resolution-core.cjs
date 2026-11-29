@@ -80,6 +80,25 @@ function harness(separate = false) {
   assert.equal(cs.npcTimeline.schedules[0].status,'ready','even away, a call agreement is never automatically completed');
   cs.npcs[0].presence='present';assert.match(ct.promptBlock(),/明日共進晚餐/);assert.doesNotMatch(ct.promptBlock(),/其餘私人談話/);
   cs.npcs.push({npc_id:'npc-2',name:'守衛',presence:'present'});assert.equal(ct.pendingContext().length,0);cs.npcs.pop();
+  // A present NPC must not expose a private call agreement in an unrelated
+  // Phone conversation, even if its presence still matches the scene.
+  const tagged={id:'phone-u',role:'user',content:'【KakaoTalk｜對 守衛 發送訊息】晚安'};
+  cc.Chat.messages.push(tagged);
+  assert.equal(ct.pendingContext().length,0,'missing explicit recipient resolver fails closed');
+  cc.BAOPhoneUI={callScheduleTarget:(row,input)=>row.id===record.id&&input==='【KakaoTalk｜對 艾琳 發送訊息】晚安'};
+  assert.equal(ct.pendingContext().length,0);
+  tagged.content='【KakaoTalk｜對 艾琳 發送訊息】晚安';assert.equal(ct.pendingContext().length,1);
+  cc.BAOStoryNativeTurn={phoneReplyScope:()=>({threadId:'private-b',members:['b']})};
+  assert.equal(ct.pendingContext().length,0);delete cc.BAOStoryNativeTurn;
+  cc.Chat.messages.pop();delete cc.BAOPhoneUI;
+  cs.worldClock.tickMinutes=59;assert.equal(ct.pendingContext().length,0);
+  assert.equal(ct.snapshot('npc-1').schedules[0].status,'invalidated');
+  cs.worldClock.tickMinutes=60;
+  const complete=cs.npcTimeline.schedules[0].completedAnchor;
+  cs.npcTimeline.schedules[0].completedAnchor={id:'missing',signature:'missing'};
+  assert.equal(ct.snapshot('npc-1').schedules[0].status,'invalidated');
+  assert.equal(ct.pendingContext().length,0);
+  cs.npcTimeline.schedules[0].completedAnchor=complete;
   cc.Chat.messages[0].content='改寫早期來源';assert.equal(ct.snapshot('npc-1').schedules.length,0);assert.equal(ct.pendingContext().length,0);
   cc.Chat.messages[0].content='我離開城市。';assert.equal(ct.pendingContext().length,1);
   delete cs.phoneCallRecaps;assert.equal(ct.pendingContext().length,0);assert.equal(ct.reviewSources({npcId:'npc-1',scheduleId:task.id}),null);
