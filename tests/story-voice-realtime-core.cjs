@@ -187,3 +187,17 @@ test('realtime reuses original NPC personality and only authorized public worldb
   assert.equal(primary.actor.fields['說話方式'],'簡短');
   assert.equal(primary.actor.identity.id,'card-a');
 });
+
+test('confirmed schedule plan is an exact bounded recap excerpt with a specific NPC and relative delay',()=>{
+  const actor={kind:'npc',id:'npc-1',name:'A'},text='確認：明天晚餐';
+  const plan={actor,text:'明天晚餐',inMinutes:60};
+  assert.deepEqual(Core.recapSchedule(plan,text),plan);
+  for(const bad of [{...plan,text:'未確認'},{...plan,inMinutes:0},{...plan,inMinutes:1.5},{...plan,actor:{...actor,kind:'primary'}}])
+    assert.equal(Core.recapSchedule(bad,text),null);
+  const signature=m=>m.content;
+  const history=[{id:'u1',role:'user',content:'前文'},{id:'a1',role:'assistant',content:'晚安'}];
+  const proof=Core.recapTimelineProof(history,1,signature);
+  assert.equal(Core.recapTimelineProof([...history,{id:'u2',role:'user',content:'繼續'}],1,signature),proof);
+  assert.notEqual(Core.recapTimelineProof([{...history[0],content:'改寫'},history[1]],1,signature),proof);
+  assert.notEqual(Core.recapTimelineProof([history[0],{...history[1],activeVariant:1}],1,signature),proof);
+});
