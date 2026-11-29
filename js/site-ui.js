@@ -229,7 +229,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOOptionalGroup("google-drive", ["js/google-drive-config.js", "js/google-drive-sync.js?v=4"]))
     .then(() => loadBAOScript("js/prompt-cache.js?v=14"))
     .then(() => loadBAOScript("js/prompt-orchestrator.js?v=8"))
-    .then(() => loadBAOScript("js/episodic-memory.js?v=5"))
+    .then(() => loadBAOScript("js/episodic-memory.js?v=6"))
     .then(() => loadBAOOptionalGroup("chapter-recall", ["js/chapter-memory-recall-core.js?v=1", "js/chapter-memory-recall.js?v=1"]))
     .then(() => worldModulesReady)
     .then(() => loadBAOScript("js/story-timeline.js?v=2"))
