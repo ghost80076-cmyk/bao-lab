@@ -91,7 +91,7 @@ test.describe('YoruOS P0 player journey baseline', () => {
       const click = (name, locator) => action(name, 'click', () => locator.click());
       const fill = (name, locator, value) => action(name, 'fill', () => locator.fill(value));
       const select = (name, locator, value) => action(name, 'select', () => locator.selectOption(value));
-      const noKeyInSave = () => page.evaluate(() => !Storage.loadStory()?.config?.api?.key);
+      const noKeyInSave = () => page.evaluate(() => { const save = Storage.loadStory(); return Boolean(save?.config?.api) && !save.config.api.key; });
       await page.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
