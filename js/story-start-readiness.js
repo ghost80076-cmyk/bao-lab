@@ -208,9 +208,9 @@
     if (!event.target?.closest?.("#start-story") || view.dataset.baoSetup !== "quick" ||
         !view.classList.contains("active") || event.defaultPrevented) return;
     const state = sync();
-    if (!state || state.canStart) return;
+    if (!state || state.canStart || !["byok", "hosted"].includes(state.ai.mode)) return;
     const missing = state.missing;
-    if (!["key", "model", "endpoint", "local-model", "account"].includes(missing)) return;
+    if (!["key", "model", "endpoint", "account"].includes(missing)) return;
     // Account login remains an explicit navigation choice; do not discard
     // the selected work or setup by silently redirecting.
     const accountLink = $("bao-start-readiness")?.querySelector("[data-start-ready-link]");
