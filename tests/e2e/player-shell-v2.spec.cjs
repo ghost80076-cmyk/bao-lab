@@ -285,10 +285,11 @@ test.describe('YoruOS personal desktop launcher', () => {
       await expect(library).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(page.locator('.story-tools-backdrop')).toBeVisible({timeout:10000});
-      await page.locator('.story-tools-backdrop .story-tools-close').first().click();
+      await page.locator('.story-tools-backdrop [data-back]').click();
       await expect(page.locator('.story-tools-backdrop')).toHaveCount(0);
       await expect(me).toHaveClass(/active/);
       await expect(me.locator('.bao-personal-app-grid')).toBeVisible();
+      await expect(library).toBeFocused();
     });
   }
 });
