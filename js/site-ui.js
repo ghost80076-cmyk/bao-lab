@@ -208,7 +208,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .catch(err => console.warn("BAO/LAB cost, provider compatibility, model routing or Hosted credits controls failed to load:", err));
   loadBAOScript("js/storage-write-guard.js?v=5")
     .then(() => loadBAOScript("js/chat-shell-fix.js?v=4"))
-    .then(() => loadBAOScript("js/player-settings.js?v=17"))
+    .then(() => loadBAOScript("js/player-settings.js?v=18"))
     .then(() => loadBAOScript("js/player-text-replace-mod.js?v=2"))
     .then(() => loadBAOScript("js/narrative-settings.js?v=18"))
     .then(() => loadBAOScript("js/memory-workbench-core.js?v=18"))
@@ -301,7 +301,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOScript("js/bao-mascot.js?v=6"))
     .then(() => loadBAOScript("js/quick-start-mode.js?v=3"))
     .then(() => loadBAOScript("js/story-start-readiness-core.js"))
-    .then(() => loadBAOScript("js/story-start-readiness.js?v=3"))
+    .then(() => loadBAOScript("js/story-start-readiness.js?v=4"))
     .catch(err => console.warn("BAO/LAB brand, mascot, Player 2.0 UI or story-start readiness failed to load:", err));
   setTimeout(async () => {
     await Storage.ready();
