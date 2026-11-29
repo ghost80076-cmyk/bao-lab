@@ -1237,7 +1237,7 @@
      canEnter:()=>ready()&&!speechTurn&&!draft.input.value.trim(),
      active:()=>valid()&&!busy&&!App.__requestPending&&draftClear()&&!sourceInput.value.trim()&&!window.BAOStoryImages?.hasDraft?.()&&!window.BAOStoryNativeTurn?.hasDraft?.(),
      anchor:historyAnchor,
-     reviewAnchor:()=>JSON.stringify(Chat.messages.map(m=>[m.id,m.role,m.content,m.context_content||'',m.phonePatch||null])),
+     reviewAnchor:()=>JSON.stringify(Chat.messages.map(m=>[m.id,m.role,m.content,m.context_content||'',m.activeVariant||0,m.phonePatch||null])),
      onRecent:async()=>{
        if(!valid())return [];
        return window.BAOStoryRealtimeVoice?.recentRecaps(GameState.current.phoneCallRecaps,Chat.messages,target)||[];
