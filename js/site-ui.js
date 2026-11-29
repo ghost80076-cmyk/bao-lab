@@ -174,7 +174,7 @@ window.addEventListener("DOMContentLoaded", () => {
   loadBAOScript("js/experience-preferences-core.js?v=2")
     .then(() => loadBAOScript("js/experience-preferences.js?v=5"))
     .catch(err => console.warn("YoruBay experience preferences unavailable:", err));
-  loadBAOScript("js/chat-api-settings.js?v=7")
+  loadBAOScript("js/chat-api-settings.js?v=8")
     .then(() => loadBAOScript("js/model-discovery.js?v=4"))
     .catch(err => console.warn("BAO/LAB chat API settings or model discovery failed to load:", err));
   loadBAOScript("js/autonomous-world-workbench.js?v=1")
@@ -201,7 +201,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .catch(reportWorldFailure);
   loadBAOScript("js/cost-control.js?v=7")
     .then(() => loadBAOScript("js/provider-browser-compat.js?v=1"))
-    .then(() => loadBAOScript("js/model-routing.js?v=12"))
+    .then(() => loadBAOScript("js/model-routing.js?v=13"))
     .then(() => providerPolicyReady)
     .then(() => loadBAOScript("js/provider-diagnostics.js"))
     .then(() => loadBAOScript("js/credits-pilot.js?v=10"))
@@ -294,7 +294,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOScript("js/reader-context.js?v=7"))
     .then(() => loadBAOScript("js/bao-visual-ui.js?v=22"))
     .then(() => loadBAOScript("js/player-shell-v2.js?v=22"))
-    .then(() => loadBAOScript("js/player-builder-v2.js?v=10"));
+    .then(() => loadBAOScript("js/player-builder-v2.js?v=11"));
   playerPresentationReady
     .then(() => new Promise(resolve => setTimeout(resolve, 100)))
     .then(() => loadBAOScript("js/bao-guide.js?v=4"))

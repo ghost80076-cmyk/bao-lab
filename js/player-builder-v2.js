@@ -569,10 +569,10 @@
     provider()?.addEventListener("change", sync);
     model()?.addEventListener("change", sync);
     view.addEventListener("input", event => {
-      if (event.target?.matches?.("#api-key,#model-id,#base-url,#bao-builder-discovery-protocol")) sync();
+      if (event.target?.matches?.("#api-key,#model-id,#base-url,#bao-builder-discovery-protocol,#bao-lm-endpoint,#bao-lm-model-manual,#bao-lm-models")) sync();
     });
     view.addEventListener("change", event => {
-      if (event.target?.matches?.("#api-key,#model-id,#base-url,#bao-builder-discovery-protocol")) sync();
+      if (event.target?.matches?.("#api-key,#model-id,#base-url,#bao-builder-discovery-protocol,#bao-lm-endpoint,#bao-lm-model-manual,#bao-lm-models")) sync();
     });
     new MutationObserver(() => { if (view.classList.contains("active")) sync(); })
       .observe(view, { attributes: true, attributeFilter: ["class"] });

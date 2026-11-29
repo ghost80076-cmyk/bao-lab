@@ -100,3 +100,95 @@ test('LM Studio model discovery, no-key story request and resume', async ({ page
   const widths = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, viewport: innerWidth }));
   expect(widths.content).toBeLessThanOrEqual(widths.viewport);
 });
+
+for (const authenticated of [false, true]) {
+  test(`YoruOS personal local connection: ${authenticated ? 'Token' : 'no auth'} stays on loopback`, async ({page}) => {
+    await page.setViewportSize({width:1280,height:844});
+    await page.goto('/');
+    await page.waitForFunction(() => window.BAOLMStudio?.personalBuilderReady && window.BAOPlayerBuilderV2 &&
+      window.BAOStoryStartReadiness && window.BAOChatAPISettings?.applyPersonalLocal &&
+      window.BAOExtensionLoadHealth?.snapshot().story === 'ready' &&
+      document.querySelector('#api-type option[value="lmstudio"]') && document.getElementById('bao-builder-discovery-protocol'));
+    const token = authenticated ? 'SYNTHETIC_LOCAL_PERSONAL_TOKEN' : '';
+    const endpoint = 'http://127.0.0.1:1235/v1';
+    const model = 'yoruos-local-test';
+    await page.evaluate(({endpoint,model}) => {
+      const original = window.fetch.bind(window);
+      window.__personalLocalCalls = [];
+      window.fetch = (input,init={}) => {
+        const url = String(input?.url || input);
+        if (!url.startsWith('http://127.0.0.1:1235/v1/')) return original(input,init);
+        const headers = new Headers(init.headers || {});
+        window.__personalLocalCalls.push({url,authorization:headers.get('Authorization')});
+        const result = url.endsWith('/models') ? {data:[{id:model}]} :
+          {choices:[{message:{content:'個人本機連線測試成功'},finish_reason:'stop'}],usage:{prompt_tokens:9,completion_tokens:8,total_tokens:17}};
+        return Promise.resolve(new Response(JSON.stringify(result),{status:200,headers:{'Content-Type':'application/json'}}));
+      };
+      App.showView('me');
+    },{endpoint,model});
+    const posts = [];
+    await page.route('**/*', route => {
+      if (route.request().method() === 'POST') { posts.push(route.request().url()); return route.abort(); }
+      return route.continue();
+    });
+    await page.locator('#me-view [data-bao-player-action="services"]').click();
+    await page.locator('#bao-personal-services [data-bao-personal-api]').click();
+    const editor = page.locator('#bao-personal-api-form');
+    await editor.locator('[name="preset"]').selectOption('custom');
+    await editor.locator('details').evaluate(n=>{n.open=true});
+    await editor.locator('[name="protocol"]').selectOption('openai');
+    await editor.locator('[name="model"]').fill(model);
+    await editor.locator('[name="baseUrl"]').fill(endpoint);
+    await editor.locator('[name="key"]').fill(token);
+    await editor.locator('button[type="submit"]').click();
+    await expect(editor).toHaveCount(0);
+    await page.evaluate(() => {
+      App.activeCharacter = App.characters.find(c=>c.id==='linchenfeng') || App.characters[0];
+      App.openBuilder(); App.setStep(4);
+    });
+    const use = page.locator('#bao-use-personal-connection');
+    await expect(use).toBeVisible();
+    await use.click();
+    await expect(use).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('#api-type')).toHaveValue('lmstudio');
+    await expect(page.locator('#bao-lm-endpoint')).toHaveValue(endpoint);
+    await expect(page.locator('#bao-lm-model-manual')).toHaveValue(model);
+    await expect(page.locator('#api-key')).toHaveValue('');
+    expect(await page.evaluate(({token,endpoint,model}) => {
+      const a=App.collectConfig().api;
+      return a.key===(token||'BAO_LOCAL_NO_AUTH') && a.baseUrl===endpoint+'/chat/completions' && a.route==='local' && a.model===model;
+    },{token,endpoint,model})).toBe(true);
+    await page.locator('#bao-lm-endpoint').fill('http://127.0.0.1:1236/v1');
+    await expect(use).toHaveAttribute('aria-pressed','false');
+    expect(await page.evaluate(()=>App.collectConfig().api.key==='BAO_LOCAL_NO_AUTH')).toBe(true);
+    await use.click();
+    await page.locator('#bao-lm-model-manual').fill('another-local-model');
+    await expect(use).toHaveAttribute('aria-pressed','false');
+    expect(await page.evaluate(()=>App.collectConfig().api.key==='BAO_LOCAL_NO_AUTH')).toBe(true);
+    await use.click();
+    await page.locator('#api-type').selectOption('custom');
+    expect(await page.evaluate(()=>!App.collectConfig().api.key)).toBe(true);
+    await use.click();
+    expect(await page.evaluate(()=>window.__personalLocalCalls.length)).toBe(0);
+    await page.locator('#bao-lm-discover').click();
+    await expect(page.locator('#bao-lm-status')).toContainText('讀取成功');
+    await expect(use).toHaveAttribute('aria-pressed','true');
+    await page.evaluate(()=>App.setStep(5));
+    await page.locator('#start-story').click();
+    await expect(page.locator('#chat-view')).toHaveClass(/active/);
+    await page.locator('#user-input').fill('測試本機連線');
+    await page.locator('#chat-view .composer button.primary').click();
+    await expect(page.locator('#chat-stream')).toContainText('個人本機連線測試成功',{timeout:30000});
+    await page.evaluate(async()=>{await Storage.flush();await window.BAOStoryLibrary?.flush?.()});
+    expect(await page.evaluate(({token,endpoint})=>{
+      const calls=window.__personalLocalCalls;
+      return calls.some(c=>c.url===endpoint+'/models') &&
+        calls.some(c=>c.url===endpoint+'/chat/completions') &&
+        calls.every(c=>c.authorization===(token?'Bearer '+token:null)) &&
+        !Storage.loadStory()?.config?.api?.key &&
+        (!token || ![JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerHTML].some(s=>s.includes(token))) &&
+        !window.BAOChatAPISettings.hasBuilderPersonal();
+    },{token,endpoint})).toBe(true);
+    expect(posts).toEqual([]);
+  });
+}
