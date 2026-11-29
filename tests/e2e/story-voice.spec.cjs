@@ -1344,13 +1344,20 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
  const before=await page.evaluate(()=>JSON.stringify(Chat.messages));
  await start.click();await expect(d).toContainText('已連線，麥克風靜音。');
  expect(requests).toBe(1);expect(await page.evaluate(()=>window.__rtTrack.enabled)).toBe(false);
+ await expect(d.getByLabel('一次性短效憑證 JSON')).toHaveValue('');
+ expect(await page.evaluate(()=>window.__rt.instructions)).not.toContain('PRIVATE_B_ONLY');
  await d.getByRole('button',{name:'開啟麥克風'}).click();
  expect(await page.evaluate(()=>window.__rtTrack.enabled)).toBe(true);
  await page.evaluate(()=>{window.__rtEmit({type:'response.created',response:{id:'r1'}});window.__rtEmit({type:'response.output_audio_transcript.done',item_id:'i1',response_id:'r1',transcript:'測試台詞'});});
  await expect(d.getByLabel('暫存通話逐字稿')).toContainText('測試台詞');
  await d.getByRole('button',{name:'打斷角色'}).click();expect(await page.evaluate(()=>window.__rt.interrupt)).toBe(1);
+ if(width===1440){
+   await page.evaluate(()=>{Chat.messages.at(-1).content+='（已修訂）';});
+   await expect(d).toContainText('即時通話已停止');
+   expect(await page.evaluate(()=>window.__rt.close)).toBe(1);
+ }
  await d.getByRole('button',{name:'掛斷'}).click();await expect(d).toHaveCount(0);
  expect(await page.evaluate(()=>window.__rt.close)).toBe(1);
- expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before);
+ if(width===320)expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before);
  expect(requests).toBe(1);
 });
