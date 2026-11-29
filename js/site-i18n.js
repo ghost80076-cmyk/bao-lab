@@ -192,6 +192,25 @@
     "你的夜灣桌面。故事、人物與服務，都從這裡出發。": ["你的夜湾桌面。故事、人物与服务，都从这里出发。", "Your YoruBay desktop. Stories, characters and services start here."],
     "最近的故事": ["最近的故事", "Recent story"],
     "我的 App": ["我的 App", "My apps"],
+    "裝置語音或自備語音服務；角色聲線與通話授權仍在故事內設定。": ["设备语音或自备语音服务；角色声线与通话授权仍在故事内设置。","Device or BYOK voice; character voices and call permissions stay in stories."],
+    "設定我的語音輸入": ["设置我的语音输入","Set up my speech input"],
+    "已有 STT 接口設定，尚未驗證連線。": ["已有 STT 接口设置，尚未验证连接。","STT endpoint configured; connection not verified."],
+    "預設使用裝置語音輸入": ["默认使用设备语音输入","Device speech input by default"],
+    "語音設定仍在載入，請稍後再試。": ["语音设置仍在加载，请稍后再试。","Voice settings are loading. Try again."],
+    "我的語音輸入服務": ["我的语音输入服务","My speech input service"],
+    "裝置語音辨識仍為預設，可能連網。自訂 STT 只在故事內明確選用並同意錄音傳送時使用。網址、模型、語言保存於本機；選填金鑰只留本頁。此處不錄音、不測試連線。": ["设备语音识别仍为默认，可能联网。自定义 STT 只在故事内明确选用并同意录音传送时使用。网址、模型、语言保存在本机；选填密钥只留本页。此处不录音、不测试连接。","Device recognition remains the default and may use the network. Custom STT requires explicit selection and recording consent in the story. Endpoint, model and language are saved locally; optional keys stay on this page. No recording or connection test here."],
+    "STT 接口網址": ["STT 接口网址","STT endpoint"],
+    "STT 模型 ID": ["STT 模型 ID","STT model ID"],
+    "輸入語言": ["输入语言","Input language"],
+    "STT API Key（選填）": ["STT API Key（选填）","STT API key (optional)"],
+    "留空沿用本頁 STT 金鑰": ["留空沿用本页 STT 密钥","Leave blank to reuse page STT key"],
+    "免驗證服務可留空": ["免验证服务可留空","Leave blank for unauthenticated services"],
+    "保存 STT 接口設定": ["保存 STT 接口设置","Save STT endpoint settings"],
+    "清除本頁 STT 金鑰": ["清除本页 STT 密钥","Clear page STT key"],
+    "清除已保存 STT 設定": ["清除已保存 STT 设置","Clear saved STT settings"],
+    "已清除本頁金鑰；網址、模型與語言未變更。": ["已清除本页密钥；网址、模型与语言未变更。","Page key cleared; endpoint, model and language unchanged."],
+    "使用本頁 STT 金鑰": ["使用本页 STT 密钥","Use page STT key"],
+    "請使用自己的 STT 金鑰。": ["请使用自己的 STT 密钥。","Use your own STT key."],
     "自備相容生圖服務；與故事及手機共用本頁設定。": ["自备兼容生图服务；与故事及手机共用本页设置。","Bring a compatible image service; share page settings with stories and Phone."],
     "設定我的生圖服務": ["设置我的生图服务","Set up my image service"],
     "本頁已有圖片設定，尚未驗證連線。": ["本页已有图片设置，尚未验证连接。","Image settings exist on this page; not verified."],
@@ -398,7 +417,7 @@
     "[contenteditable], [data-i18n-skip], " +
     "script, style, noscript, code, pre, textarea";
   const ROOTS = ".topbar, .author-topbar, #bao-mobile-nav, #home-view, #explore-view, #builder-view, #me-view, #chat-view, " +
-    ".app-shell > footer, .bao-player-modal, .yb-wrap, body.bao-brand-document > main, body > header, #bao-chat-api-backdrop[data-personal='1'], #bao-personal-image-settings";
+    ".app-shell > footer, .bao-player-modal, .yb-wrap, body.bao-brand-document > main, body > header, #bao-chat-api-backdrop[data-personal='1'], #bao-personal-image-settings, #bao-personal-stt";
   const originalNodes = new WeakMap();
   const originalAttributes = new WeakMap();
 
