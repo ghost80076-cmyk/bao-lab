@@ -299,11 +299,14 @@ test.describe('YoruOS personal app return paths', () => {
     test(`people and Drive return to their launchers at ${width}px`, async ({page}) => {
       await page.setViewportSize({width,height:844});
       await page.goto('/');
-      await page.waitForFunction(() => window.BAOPlayerShellV2 && window.BAOStoryActors?.openLibrary && document.getElementById('bao-drive-panel'));
+      await page.waitForFunction(() => window.BAOPlayerShellV2 && window.BAOStoryActors?.openLibrary && document.getElementById('bao-drive-panel') && window.BAOExtensionLoadHealth?.snapshot().story === 'ready');
       await page.evaluate(() => App.showView('me'));
       const me = page.locator('#me-view');
       const people = me.locator('[data-bao-player-action="people"]');
       const drive = me.locator('[data-bao-player-action="drive"]');
+      // Existing world-state initialization can lazily normalize stateTracking.
+      // Complete normal UI initialization before taking the strict snapshot.
+      await page.waitForFunction(() => typeof App.config?.stateTracking === 'boolean');
       const before = await page.evaluate(() => JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}));
       await people.focus(); await page.keyboard.press('Enter');
       const library = page.locator('#bao-actor-backdrop .bao-library-dialog');
