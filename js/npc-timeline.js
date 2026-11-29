@@ -9,7 +9,21 @@
   const anchor = () => Chat.messages.length ? {
     id: Chat.messages.at(-1).id, signature: BAOEpisodicMemory.signature(Chat.messages.at(-1))
   } : null;
-  const valid = item => !item.anchor || Chat.messages.some(m => m.id === item.anchor.id && BAOEpisodicMemory.signature(m) === item.anchor.signature);
+  const anchorValid = item => !item.anchor || Chat.messages.some(m => m.id === item.anchor.id && BAOEpisodicMemory.signature(m) === item.anchor.signature);
+  const callSourceValid = (item,proofs=new Map()) => {
+    if(!item.callSource)return true;
+    const R=window.BAOStoryRealtimeVoice,source=item.callSource,state=GameState.current;
+    if(!R||!state||item.kind!=='decision')return false;
+    let rows;try{rows=R.recapRecords(state.phoneCallRecaps);}catch(_){return false;}
+    const row=rows.find(r=>r.id===source.id),plan=row?.callSchedule;
+    if(!plan||plan.actor.id!==item.npcId||plan.actor.name!==item.actor||plan.text!==item.text||
+      source.digest!==row.after.digest||item.anchor?.id!==row.after.id||Chat.messages[row.after.index]?.id!==row.after.id||
+      source.inMinutes!==plan.inMinutes||!Number.isSafeInteger(source.createdTick)||item.due!==source.createdTick+plan.inMinutes||
+      !state.npcs?.some(n=>n.npc_id===plan.actor.id&&n.name===plan.actor.name)||!sameActor(item.actor,plan.actor.name))return false;
+    if(!proofs.has(row.after.index))proofs.set(row.after.index,R.recapTimelineProof(Chat.messages,row.after.index,BAOEpisodicMemory.signature));
+    return typeof source.prefixProof==='string'&&proofs.get(row.after.index)===source.prefixProof;
+  };
+  const valid = (item,proofs) => anchorValid(item)&&callSourceValid(item,proofs);
   const resolutionValid = item => {
     const proof = item.resolution;
     return Boolean(proof?.evidence?.id && typeof proof.quote === 'string' && Chat.messages.some(m =>
@@ -25,7 +39,8 @@
   const localSchedules = () => {
     const actors = BAOEpisodicMemory.audience({state:GameState.current,config:App.config,primary:App.activeCharacter?.name || ''});
     if (!actors.length) return [];
-    return (GameState.current?.npcTimeline?.schedules || []).filter(s => valid(s) &&
+    const proofs=new Map();
+    return (GameState.current?.npcTimeline?.schedules || []).filter(s => valid(s,proofs) &&
       valid({anchor:s.completedAnchor}) && actors.every(a => sameActor(a,s.actor)) &&
       (s.status !== 'resolved' || resolutionValid(s)));
   };
@@ -96,11 +111,37 @@
       due:clock()+delay,status:'scheduled',anchor:anchor()});
     return true;
   };
+  // Explicitly confirmed excerpt only. This is an ordinary existing pending
+  // decision schedule, not an automatic conclusion drawn from a transcript.
+  const scheduleFromRecap = input => {
+    const R=window.BAOStoryRealtimeVoice,state=GameState.current;
+    if(!R||!state||!Number.isSafeInteger(state.worldClock?.tickMinutes)||state.worldClock.tickMinutes<0)return null;
+    const row=R.recapRecord(input),plan=row?.callSchedule;
+    if(!plan||row.after.index!==Chat.messages.length-1||row.after.id!==Chat.messages.at(-1)?.id)return null;
+    let rows;try{rows=R.recapRecords(state.phoneCallRecaps);}catch(_){return null;}
+    if(!rows.some(r=>JSON.stringify(r)===JSON.stringify(row)))return null;
+    const npc=state.npcs?.filter(n=>n.npc_id===plan.actor.id&&n.name===plan.actor.name);
+    if(npc?.length!==1||!sameActor(npc[0].name,plan.actor.name))return null;
+    const existing=(state.npcTimeline?.schedules||[]).filter(s=>s.callSource?.id===row.id);
+    if(existing.length)return existing.length===1&&valid(existing[0])?clone(existing[0]):null;
+    const tick=clock(),proof=R.recapTimelineProof(Chat.messages,row.after.index,BAOEpisodicMemory.signature);
+    if(!proof||!Number.isSafeInteger(tick+plan.inMinutes)||(state.npcTimeline?.schedules||[]).filter(s=>['scheduled','ready'].includes(s.status)).length>=50)return null;
+    const before=state.npcTimeline===undefined?undefined:clone(state.npcTimeline),beforeClock=clone(state.worldClock);
+    const restore=()=>{if(before===undefined)delete state.npcTimeline;else state.npcTimeline=before;state.worldClock=beforeClock;};
+    try{
+      if(!schedule({npcId:plan.actor.id,text:plan.text,inMinutes:plan.inMinutes,kind:'decision'})){restore();return null;}
+      const task=state.npcTimeline.schedules.at(-1);
+      task.callSource={id:row.id,digest:row.after.digest,prefixProof:proof,createdTick:tick,inMinutes:plan.inMinutes};
+      if(!valid(task)){restore();return null;}
+      return clone(task);
+    }catch(_){restore();return null;}
+  };
   const advance = () => {
     const data = GameState.current?.npcTimeline;
     if (data?.version !== 1 || !Array.isArray(data.schedules)) return;
+    const proofs=new Map();
     for (const item of data.schedules.slice(-120)) {
-      if (item.status !== 'scheduled' || !valid(item) || !Number.isSafeInteger(item.due) || item.due > clock()) continue;
+      if (item.status !== 'scheduled' || !valid(item,proofs) || !Number.isSafeInteger(item.due) || item.due > clock()) continue;
       const npc = GameState.current.npcs?.find(n => n.npc_id === item.npcId && sameActor(n.name,item.actor));
       if (!npc) continue;
       // Present/unknown characters need the active scene to decide what happens.
@@ -117,7 +158,8 @@
       .flatMap(event => event.knowledge.filter(k => BAOEpisodicMemory.resolveActor ? sameActor(k.actor,npc.name) : aliases.includes(k.actor)).map(k => ({
         id:event.id,time:event.time,text:k.claim,mode:k.mode,certainty:event.certainty,source:'message',actor:k.actor,evidence:Array.isArray(k.evidence)?k.evidence:[]
       })));
-    const schedules = (GameState.current.npcTimeline?.schedules || []).filter(s => s.npcId === npcId && valid(s))
+    const proofs=new Map();
+    const schedules = (GameState.current.npcTimeline?.schedules || []).filter(s => s.npcId === npcId && valid(s,proofs))
       .map(s => ({...clone(s),status:s.status === 'resolved' && (!resolutionValid(s) || !valid({anchor:s.completedAnchor})) || s.status === 'completed' && !valid({anchor:s.completedAnchor}) ? 'invalidated' : s.status}));
     return {npcId,name:npc.name,events,schedules};
   };
@@ -126,7 +168,7 @@
   const reviewSources = ({npcId,eventId,eventActor,scheduleId} = {}) => {
     const data = snapshot(npcId);
     if (!data || Boolean(eventId) === Boolean(scheduleId)) return null;
-    let refs, title, kind;
+    let refs, title, kind, callSource=null;
     if (eventId) {
       const matches = data.events.filter(e => e.id === eventId && (!eventActor || e.actor === eventActor));
       const event = matches.length === 1 ? matches[0] : null;
@@ -137,17 +179,18 @@
       const task = data.schedules.find(s => s.id === scheduleId);
       if (!task) return null;
       title = task.text; kind = 'schedule'; refs = [];
+      if(task.callSource)callSource={id:task.callSource.id,label:'玩家確認的通話約定（僅日程原文）',available:true,role:'call',content:task.text,chars:task.text.length,truncated:false};
       if (task.anchor) refs.push({...task.anchor,label:'建立日程時的對話位置'});
       if (task.completedAnchor) refs.push({...task.completedAnchor,label:'到期記錄時的對話位置'});
       if (task.resolution?.evidence) refs.push({...task.resolution.evidence,label:'結案故事原文',storyOnly:true});
     }
-    return {title,kind,sources:refs.map(ref => {
+    return {title,kind,sources:[...(callSource?[callSource]:[]),...refs.map(ref => {
       const message = Chat.messages.find(m => m.id === ref.id && BAOEpisodicMemory.signature(m) === ref.signature && (!ref.storyOnly || m.role === 'assistant' && !m.greeting));
       const base = {id:ref.id,label:ref.label,available:Boolean(message)};
       if (!message) return base;
       const content = String(message.content || '');
       return {...base,role:message.role,greeting:Boolean(message.greeting),content:content.slice(0,12000),chars:content.length,truncated:content.length>12000};
-    })};
+    })]};
   };
   const promptBlock = () => {
     const available = localSchedules().filter(s => ['completed','ready','resolved'].includes(s.status));
@@ -214,7 +257,7 @@
       const data = reviewSources({npcId:root.querySelector('[data-npc]').value,eventId:details.dataset.sourceEvent,eventActor:details.dataset.sourceActor,scheduleId:details.dataset.sourceSchedule});
       const body = details.querySelector('[data-source-body]');
       if (!data) { body.textContent = '來源已變更或不在目前分支，請重新開啟時間線。'; return; }
-      body.innerHTML = `${data.kind === 'schedule' ? '<p>日程由玩家安排；建立與到期的對話位置不代表事件已在故事發生。</p>' : ''}${data.sources.map(source => `<p><b>${esc(source.label)}</b> · ${esc(source.id)}${source.available ? ` · ${esc(source.greeting ? '開場' : source.role === 'assistant' ? '故事回覆' : source.role === 'user' ? '玩家輸入' : source.role)} · ${source.chars.toLocaleString()} 字元${source.truncated ? '（顯示節錄）' : ''}` : ' · 來源已變更或已移除'}</p>${source.available ? `<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%">${esc(source.content)}</pre>` : ''}`).join('') || '<p>建立時沒有對話來源。</p>'}`;
+      body.innerHTML = `${data.kind === 'schedule' ? '<p>日程由玩家安排；建立與到期的對話位置不代表事件已在故事發生。</p>' : ''}${data.sources.map(source => `<p><b>${esc(source.label)}</b> · ${esc(source.id)}${source.available ? ` · ${esc(source.greeting ? '開場' : source.role === 'assistant' ? '故事回覆' : source.role === 'user' ? '玩家輸入' : source.role === 'call' ? '通話確認紀錄' : source.role)} · ${source.chars.toLocaleString()} 字元${source.truncated ? '（顯示節錄）' : ''}` : ' · 來源已變更或已移除'}</p>${source.available ? `<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%">${esc(source.content)}</pre>` : ''}`).join('') || '<p>建立時沒有對話來源。</p>'}`;
     }, true);
     root.querySelector('[data-npc]')?.addEventListener('change', render);
     root.querySelector('form')?.addEventListener('submit', e => {
@@ -227,5 +270,5 @@
     });
     document.body.appendChild(root); document.addEventListener('keydown', onKey); render(); root.querySelector('button').focus();
   };
-  window.BAONPCTimeline = Object.freeze({schedule,advance,snapshot,promptBlock,open,pendingContext,resolutionContract,checkedResolutions,reopen,reviewSources});
+  window.BAONPCTimeline = Object.freeze({schedule,scheduleFromRecap,advance,snapshot,promptBlock,open,pendingContext,resolutionContract,checkedResolutions,reopen,reviewSources});
 })();

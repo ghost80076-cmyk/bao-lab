@@ -1311,7 +1311,7 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
    GameState.current.npcs.find(n=>n.name==='A').personality='A_CALL_PERSONALITY';
    App.activeCharacter.initial_state={...App.activeCharacter.initial_state,npcs:[{name:'A',personality:'A_AUTHORED_PERSONALITY',speech_style:'A_AUTHORED_VOICE'},{name:'B',personality:'B_AUTHORED_PRIVATE'}]};
    GameState.current.npcs.find(n=>n.name==='B').personality='B_CALL_PRIVATE';
-   GameState.current.location='PLAYER_LOCATION_PRIVATE';GameState.current.time='09:20';
+   GameState.current.location='PLAYER_LOCATION_PRIVATE';GameState.current.time='09:20';BAOWorldClock.ensureState(true);
    App.activeCharacter.system_prompt='AUTHOR_PROMPT_PRIVATE';
    App.renderChatShell(false);
    window.__rt={connect:0,close:0,muted:true,interrupt:0,auth:null,instructions:''};
@@ -1374,18 +1374,24 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
    await d.getByRole('button',{name:'結束即時連線'}).click();
    const review=d.getByLabel('確認通話紀錄（可修改）');
    await expect(review).toHaveValue('玩家：晚安\n角色：完整台詞');
-   await review.fill('玩家確認：晚安，角色已道別。');
+   await review.fill('玩家確認：明天共進晚餐。');
    await d.getByLabel('後續與此角色單獨互動時可帶入原故事模型（原模型可能計費）').check();
+   await d.getByText('選配：將通話約定加入既有 NPC 日程',{exact:true}).click();
+   await d.getByLabel('約定原文（從確認紀錄複製）').fill('未確認約定');
+   await d.getByLabel('幾個故事分鐘後').fill('60');
+   await expect(d.getByRole('button',{name:'確認並保存通話紀錄'})).toBeDisabled();
+   await d.getByLabel('約定原文（從確認紀錄複製）').fill('明天共進晚餐');
    await d.getByRole('button',{name:'確認並保存通話紀錄'}).click();
-   await expect(d).toContainText('通話紀錄已確認保存到本機，未呼叫額外模型。',{timeout:20000});
+   await expect(d).toContainText('通話紀錄及待判定日程已確認保存到本機，未呼叫額外模型。',{timeout:20000});
    expect(await page.evaluate(async()=>{
      const refs=BAOStoryLibrary.refs(),stored=await BAOStoryLibrary.reconstruct(refs.storyId,refs.chapterId);
      const rows=stored.state.phoneCallRecaps;
      const target={threadId:'private-a',senderId:'a'};
      return {text:rows[0].text,count:rows.length,match:(await BAOStoryRealtimeVoice.recentRecaps(rows,Chat.messages,target)).length,
        other:(await BAOStoryRealtimeVoice.recentRecaps(rows,Chat.messages,{threadId:'private-b',senderId:'b'})).length,
-       secret:JSON.stringify(rows).includes('ek_fixture'),inPrompt:App.buildSystemPrompt().includes(rows[0].text)};
-   })).toEqual({text:'玩家確認：晚安，角色已道別。',count:1,match:1,other:0,secret:false,inPrompt:false});
+       secret:JSON.stringify(rows).includes('ek_fixture'),inPrompt:App.buildSystemPrompt().includes(rows[0].text),
+       schedules:stored.state.npcTimeline.schedules.map(s=>({text:s.text,status:s.status,kind:s.kind,due:s.due,source:s.callSource.id===rows[0].id}))};
+   })).toEqual({text:'玩家確認：明天共進晚餐。',count:1,match:1,other:0,secret:false,inPrompt:false,schedules:[{text:'明天共進晚餐',status:'scheduled',kind:'decision',due:60,source:true}]});
    const recall=await page.evaluate(async()=>{
      const owner=GameState.current,card=App.activeCharacter,config=App.config,messages=Chat.messages;
      const args={owner,card,config,messages,input:'繼續',audience:['A']};
@@ -1394,9 +1400,9 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
      const direct=await BAOPhoneUI.storyCallRecall({...args,audience:[],input:BAOPhoneStoryCore.callPrefix('private-a','a')+'晚安'});
      return {mixed,other,direct:direct?.text};
    });
-   expect(recall).toEqual({mixed:null,other:null,direct:'玩家確認：晚安，角色已道別。'});
+   expect(recall).toEqual({mixed:null,other:null,direct:'玩家確認：明天共進晚餐。'});
    await d.getByRole('button',{name:'確認並帶回故事草稿'}).click();
-   await expect(page.locator('#user-input')).toHaveValue('【KakaoTalk 已結束即時通話紀錄｜對象：["private-a","a"]】玩家確認：晚安，角色已道別。');
+   await expect(page.locator('#user-input')).toHaveValue('【KakaoTalk 已結束即時通話紀錄｜對象：["private-a","a"]】玩家確認：明天共進晚餐。');
    expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before);
  }else{
    await expect(d.getByRole('button',{name:'確認並帶回故事草稿'})).toBeHidden();

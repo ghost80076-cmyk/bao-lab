@@ -6,9 +6,9 @@
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const btn=(text,fn)=>{const n=el('button',text);n.type='button';n.addEventListener('click',fn);return n;};
  const field=(text,tag='input')=>{const wrap=el('label',text),input=el(tag);input.setAttribute('aria-label',text);wrap.append(input);return {wrap,input};};
- function mount({host,legacy,target,context,canEnter,active,anchor,reviewAnchor,onDraft,onSave,onRecent,onEnter,onExit}){
+ function mount({host,legacy,target,context,canEnter,active,anchor,reviewAnchor,onDraft,onSave,onRecent,canSchedule,onEnter,onExit}){
    if(!target||target.group||typeof context!=='function')return null;
-   let selected=false,disposed=false,session=null,captured='',source='',rows=[],reviewSource='',fullSource='',ledger=Core.createRecapLedger(),saving=false,saved=false,accepted=false,recordId='',recordDate='',loadEpoch=0,recentText='',connectedOnce=false,recallAvailable=false;
+   let selected=false,disposed=false,session=null,captured='',source='',rows=[],reviewSource='',fullSource='',ledger=Core.createRecapLedger(),saving=false,saved=false,accepted=false,recordId='',recordDate='',loadEpoch=0,recentText='',connectedOnce=false,recallAvailable=false,scheduleActor=null;
    const panel=el('section');panel.className='yoru-call-realtime';panel.hidden=true;
    const status=el('p','尚未連線。');status.setAttribute('role','status');
    const key=field('一次性短效憑證 JSON');key.input.type='password';key.input.autocomplete='off';key.input.maxLength=16384;key.input.spellcheck=false;
@@ -19,6 +19,12 @@
    const review=field('確認通話紀錄（可修改）','textarea');review.input.rows=5;review.input.maxLength=1200;review.wrap.hidden=true;
    const reviewHint=el('p','僅預填近期有完整緩衝區證據的角色台詞及已提交的玩家轉錄；不保證實際聽見或辨識正確。請自行核對，不確定的內容刪除。最多 1200 字。');reviewHint.hidden=true;
    const recall=field('後續與此角色單獨互動時可帶入原故事模型（原模型可能計費）');recall.input.type='checkbox';recall.wrap.hidden=true;
+   const schedule=el('details');schedule.hidden=true;schedule.append(el('summary','選配：將通話約定加入既有 NPC 日程'));
+   const task=field('約定原文（從確認紀錄複製）');task.input.maxLength=300;
+   const delay=field('幾個故事分鐘後');delay.input.type='number';delay.input.min='1';delay.input.max='52560000';delay.input.step='1';delay.input.placeholder='例如 60';
+   const scheduleNote=el('p','填寫兩欄才建立待判定日程，留空則只保存紀錄。日程依故事時間到期，不表示約定已發生；事項文字將依既有日程的故事與狀態模型請求、權限及計費方式處理。');
+   schedule.append(scheduleNote,task.wrap,delay.wrap);
+   const planInput=()=>task.input.value.trim()||delay.input.value!==''?Core.recapSchedule({actor:scheduleActor,text:task.input.value,inMinutes:Number(delay.input.value)},review.input.value.trim()):undefined;
    const previous=el('details');previous.hidden=true;previous.append(el('summary','本機已確認通話紀錄'));
    const previousText=el('div');previousText.setAttribute('aria-label','本聊天室已保存的通話紀錄');
    const usePrevious=btn('加入上次通話紀錄至本次上下文',()=>{
@@ -57,12 +63,13 @@
      recall.wrap.hidden=!reviewing||!recallAvailable;recall.input.disabled=saving||accepted||saved;
      handoff.disabled=!reviewing||saving||!validText;
      saveLocal.hidden=!reviewing||typeof onSave!=='function';
-     saveLocal.disabled=!reviewing||saving||saved||!validText;
+     schedule.hidden=!reviewing||!scheduleActor;task.input.disabled=delay.input.disabled=saving||accepted||saved;
+     saveLocal.disabled=!reviewing||saving||saved||!validText||planInput()===null;
      saveLocal.textContent=saving?'正在保存…':saved?'已確認保存':accepted?'重試本機保存':'確認並保存通話紀錄';
      back.disabled=saving;
      usePrevious.disabled=state!=='idle'||!recentText;
    };
-   const clear=()=>{loadEpoch++;saving=saved=accepted=connectedOnce=recallAvailable=false;recall.input.checked=false;recordId=recordDate=recentText=fullSource='';previous.hidden=true;previousText.replaceChildren();usePrevious.disabled=false;key.input.value='';instructions.input.value='';consent.input.checked=false;rows=[];ledger=Core.createRecapLedger();review.input.value='';reviewSource='';log.replaceChildren();model.textContent='尚未確認模型。';};
+   const clear=()=>{loadEpoch++;saving=saved=accepted=connectedOnce=recallAvailable=false;recall.input.checked=false;scheduleActor=null;schedule.open=false;task.input.value=delay.input.value='';recordId=recordDate=recentText=fullSource='';previous.hidden=true;previousText.replaceChildren();usePrevious.disabled=false;key.input.value='';instructions.input.value='';consent.input.checked=false;rows=[];ledger=Core.createRecapLedger();review.input.value='';reviewSource='';log.replaceChildren();model.textContent='尚未確認模型。';};
    const leave=()=>{
      if(!selected)return;session?.close('mode-exit');session=null;selected=false;clear();panel.hidden=true;legacy.hidden=false;mode.hidden=false;onExit?.();mode.focus();
    };
@@ -76,6 +83,7 @@
      if(!initial||initial.length>10800){entryHint.textContent='通話上下文超出限制，請使用既有輪流通話。';entryHint.hidden=false;return;}
      selected=true;captured=anchor();source=JSON.stringify(light);fullSource=JSON.stringify(data);reviewSource=typeof reviewAnchor==='function'?reviewAnchor():'';
      instructions.input.value=initial;recallAvailable=!!data.actor?.identity;
+     scheduleActor=data.actor?.identity?.kind==='npc'&&canSchedule?.()===true?data.actor.identity:null;
      entryHint.hidden=true;onEnter?.();legacy.hidden=true;mode.hidden=true;panel.hidden=false;
      status.textContent=supported()?'請使用自行取得的短效憑證，確認上下文後連線。':'此瀏覽器不支援即時音訊；可返回輪流通話。';sync();key.input.focus();
      const ticket=++loadEpoch;
@@ -119,7 +127,7 @@
      if(saveLocal.disabled||session?.status!=='closed'||!reviewEligible()||!recordId||!recordDate)return;
      saving=true;sync();
      try{
-       const result=await onSave({id:recordId,createdAt:recordDate,text:review.input.value.trim(),storyRecall:recallAvailable&&recall.input.checked},reviewEligible);
+       const result=await onSave({id:recordId,createdAt:recordDate,text:review.input.value.trim(),storyRecall:recallAvailable&&recall.input.checked,...(planInput()?{callSchedule:planInput()}:{})},reviewEligible);
        if(disposed||!selected)return;
        accepted=accepted||result?.accepted===true;saved=result?.ok===true;
        status.textContent=result?.message||'未確認寫入，請保留本頁。';
@@ -128,8 +136,8 @@
    });
    const actions=el('div');actions.className='yoru-call-actions';actions.append(start,mute,interrupt,stop,back);
    const note=el('p','實驗性功能：需自備相容 OpenAI Realtime 短效憑證，不接受一般 API Key。最長 5 分鐘（非金額上限）。只送已審核的對象上下文（原作與當前角色欄位、已授權的公開世界書條目、有效個人認知與日程、故事時間、近期私訊），不傳完整角色卡、其他聊天室或全局秘密。上下文不完整時不推測角色設定。逐字稿不會自動存檔；結束連線後可確認本機保存（隨現有故事備份／已啟用同步），或帶回故事草稿自行送出。保存不另呼叫模型；預設僅本機保存，可選擇讓同一角色的後續單獨故事互動參考，不加入全局記憶。玩家轉錄依憑證設定提供，可能不完整。');
-   panel.append(note,previous,key.wrap,model,instructions.wrap,consent.wrap,status,actions,log,reviewHint,review.wrap,recall.wrap,saveLocal,handoff,audio);
-   review.input.addEventListener('input',sync);
+   panel.append(note,previous,key.wrap,model,instructions.wrap,consent.wrap,status,actions,log,reviewHint,review.wrap,recall.wrap,schedule,saveLocal,handoff,audio);
+   for(const input of [review.input,task.input,delay.input])input.addEventListener('input',sync);
    for(const input of [key.input,instructions.input])input.addEventListener('input',()=>{consent.input.checked=false;sync();});
    consent.input.addEventListener('change',sync);
    host.append(mode,entryHint,panel);sync();

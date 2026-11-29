@@ -61,6 +61,29 @@ function harness(separate = false) {
   assert.equal(core.snapshot('npc-1').schedules[0].resolution.evidence.id,'a2');
   ctx.Chat.messages.pop();assert.equal(core.snapshot('npc-1').schedules[0].status,'invalidated','rewound message invalidates resolution');
 
+  // A confirmed private call may create an ordinary decision schedule, but
+  // only its explicitly chosen excerpt is entered. No automatic resolution.
+  const call=harness(),cc=call.ctx,cs=call.state,ct=call.core;
+  cc.crypto=require('node:crypto').webcrypto;cc.TextEncoder=TextEncoder;call.load('story-voice-realtime');
+  cc.Chat.messages.push({id:'call-anchor',role:'assistant',content:'她在電話旁等待。'});
+  const R=cc.BAOStoryRealtimeVoice,after=await R.recapAnchor(cc.Chat.messages);
+  const plan={actor:{kind:'npc',id:'npc-1',name:'艾琳'},text:'明日共進晚餐',inMinutes:60};
+  const record=R.recapRecord({version:1,id:'recap-12345678-1234-1234-1234-123456789abc',threadId:'private-a',senderId:'a',text:'確認：明日共進晚餐。其餘私人談話',after,createdAt:'2026-11-29T00:00:00.000Z',callSchedule:plan});
+  assert.ok(record);assert.equal(R.recapRecord({...record,callSchedule:{...plan,text:'未確認事項'}}),null);
+  assert.equal(ct.scheduleFromRecap(record),null,'record must be present in this story');
+  cs.phoneCallRecaps=[record];
+  const task=ct.scheduleFromRecap(record);assert.ok(task);assert.equal(task.kind,'decision');assert.equal(task.status,'scheduled');assert.equal(task.due,60);
+  assert.equal(ct.scheduleFromRecap(record).id,task.id);assert.equal(cs.npcTimeline.schedules.length,1);
+  assert.equal(ct.reviewSources({npcId:'npc-1',scheduleId:task.id}).sources[0].content,plan.text);
+  assert.equal(ct.pendingContext().length,0);assert.equal(cs.worldClock.tickMinutes,0);
+  cs.npcs[0].presence='away';cc.GameState.applyUpdate({world_clock:{advance_minutes:60}});
+  assert.equal(cs.npcTimeline.schedules[0].status,'ready','even away, a call agreement is never automatically completed');
+  cs.npcs[0].presence='present';assert.match(ct.promptBlock(),/明日共進晚餐/);assert.doesNotMatch(ct.promptBlock(),/其餘私人談話/);
+  cs.npcs.push({npc_id:'npc-2',name:'守衛',presence:'present'});assert.equal(ct.pendingContext().length,0);cs.npcs.pop();
+  cc.Chat.messages[0].content='改寫早期來源';assert.equal(ct.snapshot('npc-1').schedules.length,0);assert.equal(ct.pendingContext().length,0);
+  cc.Chat.messages[0].content='我離開城市。';assert.equal(ct.pendingContext().length,1);
+  delete cs.phoneCallRecaps;assert.equal(ct.pendingContext().length,0);assert.equal(ct.reviewSources({npcId:'npc-1',scheduleId:task.id}),null);
+
   // Real merged-state wrapper: one story generation, followed by local extraction.
   const h=harness(), c=h.ctx;
   h.core.schedule({npcId:'npc-1',text:'是否赴約',inMinutes:1});

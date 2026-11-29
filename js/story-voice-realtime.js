@@ -152,6 +152,12 @@
     if(!value||!['npc','primary'].includes(value.kind)||!scopePart(value.id)||!scopePart(value.name))return null;
     return {kind:value.kind,id:value.id,name:value.name};
   }
+  function recapSchedule(value,text){
+    const actor=callActorIdentity(value?.actor),task=typeof value?.text==='string'?value.text.trim():'',delay=value?.inMinutes;
+    if(actor?.kind!=='npc'||!task||task.length>300||typeof text!=='string'||!text.includes(task)||
+      !Number.isSafeInteger(delay)||delay<1||delay>52560000)return null;
+    return {actor,text:task,inMinutes:delay};
+  }
   function recapRecord(value){
     if(!value||value.version!==1||typeof value.id!=='string'||!/^recap-[a-f0-9-]{36}$/i.test(value.id)||
       !scopePart(value.threadId,true)||!scopePart(value.senderId)||
@@ -159,9 +165,11 @@
       !Number.isSafeInteger(value.after?.index)||value.after.index<0||typeof value.after.id!=='string'||!value.after.id||
       value.after.id.length>300||typeof value.after.digest!=='string'||!/^[a-f0-9]{64}$/.test(value.after.digest)||
       typeof value.createdAt!=='string'||!Number.isFinite(Date.parse(value.createdAt)))return null;
+    const plan=value.callSchedule===undefined?null:recapSchedule(value.callSchedule,value.text.trim());
+    if(value.callSchedule!==undefined&&!plan)return null;
     return {version:1,id:value.id,threadId:value.threadId,senderId:value.senderId,text:value.text.trim(),
       after:{index:value.after.index,id:value.after.id,digest:value.after.digest},createdAt:value.createdAt,
-      ...(callActorIdentity(value.storyActor)?{storyActor:callActorIdentity(value.storyActor)}:{})};
+      ...(callActorIdentity(value.storyActor)?{storyActor:callActorIdentity(value.storyActor)}:{}),...(plan?{callSchedule:plan}:{})};
   }
   function recapRecords(value){
     if(value===undefined||value===null)return [];
@@ -170,11 +178,21 @@
     if(rows.some(r=>!r)||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('通話紀錄格式無效，請保留原備份。');
     return rows;
   }
-  async function recapAnchor(messages,index=messages?.length-1){
+  function recapPrefix(messages,index){
     if(!Array.isArray(messages)||!Number.isSafeInteger(index)||index<0||index>=messages.length||
-      messages[index]?.role!=='assistant'||!messages[index].id||!globalThis.crypto?.subtle)return null;
+      messages[index]?.role!=='assistant'||!messages[index].id)return null;
+    return JSON.stringify(messages.slice(0,index+1).map(m=>[m.id,m.role,m.content||'',m.context_content||'',m.activeVariant||0,m.phonePatch||null]));
+  }
+  // Same local evidence signature as the existing timeline, over the full
+  // prefix. The recap itself still uses SHA-256 when saving and recalling.
+  function recapTimelineProof(messages,index,signature){
+    const prefix=recapPrefix(messages,index);
+    return prefix===null||typeof signature!=='function'?null:prefix.length+':'+signature({role:'assistant',content:prefix});
+  }
+  async function recapAnchor(messages,index=messages?.length-1){
+    const snapshot=recapPrefix(messages,index);
+    if(snapshot===null||!globalThis.crypto?.subtle)return null;
     const id=messages[index].id;
-    const snapshot=JSON.stringify(messages.slice(0,index+1).map(m=>[m.id,m.role,m.content||'',m.context_content||'',m.activeVariant||0,m.phonePatch||null]));
     const bytes=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(snapshot));
     return {index,id,digest:Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')};
   }
@@ -443,5 +461,5 @@
       }catch(_){close();throw new Error('即時語音連線失敗或已取消。');}
     }});
   }
-  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret,createRecapLedger,recapRecord,recapRecords,recapAnchor,recentRecaps,appendRecap,actorContext,callInstructions,callActorIdentity,storyRecap,callWorldbook});
+  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret,createRecapLedger,recapRecord,recapRecords,recapAnchor,recentRecaps,appendRecap,actorContext,callInstructions,callActorIdentity,storyRecap,callWorldbook,recapSchedule,recapTimelineProof});
 });
