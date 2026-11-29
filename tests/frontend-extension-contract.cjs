@@ -14,7 +14,7 @@ assert(memoryWorkbenchSource.includes('data-summary-mode-notice'));
 assert(siteUI.includes('js/world-state-cost.js?v=14'));
 assert(siteUI.includes('js/provider-policy-guard.js?v=1'), 'policy circuit must load before hosted transport');
 assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=10'));
-assert(index.includes('src="js/site-ui.js?v=236"'), 'story lifecycle loader must use refreshed site UI');
+assert(index.includes('src="js/site-ui.js?v=237"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/chat-tool-navigation.js?v=18'), 'tool search must use refreshed navigation');
 assert(siteUI.includes('js/mobile-reading-layout.js?v=28'), 'mobile tools must use refreshed shortcuts');
 assert(siteUI.includes('js/story-control-center.js?v=16'), 'story overview must use refreshed common controls');
@@ -109,7 +109,7 @@ increasing(siteUI, [
 
 // Builder progressive disclosure must be active before readiness decorates the same surface.
 increasing(siteUI, [
-  'loadBAOScript("js/player-builder-v2.js?v=10")',
+  'loadBAOScript("js/player-builder-v2.js?v=11")',
   'loadBAOScript("js/quick-start-mode.js?v=3")',
   'loadBAOScript("js/story-start-readiness-core.js")',
   'loadBAOScript("js/story-start-readiness.js?v=4")'

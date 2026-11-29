@@ -45,6 +45,7 @@
       result.api = { ...result.api, type: 'lmstudio', route: 'local', local: true,
         protocol: 'openai', baseUrl: target.chatUrl, key: credential(byId('api-key')?.value),
         cacheMode: 'unknown', explicitCacheModel: '' };
+      result.api = window.BAOChatAPISettings?.applyPersonalLocal?.(result.api) || result.api;
     }
     for (const kind of ['memory', 'state']) {
       const selected = byId(`${kind}-preset-select`);
@@ -134,12 +135,19 @@
     };
   };
 
-  const getModels = async ({ url, token, select, modelField, status, button }) => {
+  const getModels = async ({ url, token, select, modelField, status, button, personalBuilder = false }) => {
     button.disabled = true;
     status.textContent = '正在讀取 LM Studio 模型…';
     try {
-      const models = await local.listModels({ baseUrl: url.value.trim(), key: credential(token?.value) });
+      let config = { baseUrl: url.value.trim(), key: credential(token?.value) };
+      const previousModel = modelField.value;
+      if (personalBuilder) {
+        config = { ...config, type: 'lmstudio', route: 'local', local: true, protocol: 'openai', model: previousModel };
+        config = window.BAOChatAPISettings?.applyPersonalLocal?.(config) || config;
+      }
+      const models = await local.listModels(config);
       fillModels(select, models, modelField);
+      if (personalBuilder && previousModel !== modelField.value) modelField.dispatchEvent(new Event('input', { bubbles: true }));
       status.textContent = models.length ? `讀取成功：${models.length} 個模型。請確認 Model ID。` : '已連線，但目前沒有可用模型。請先在 LM Studio 載入模型。';
     } catch (error) { status.textContent = error.message; }
     finally { button.disabled = false; }
@@ -184,7 +192,7 @@
       if (select) select.value = [...select.options].some(option => option.value === value) ? value : '';
     });
     byId('bao-lm-discover').onclick = () => getModels({ url: endpoint || advancedUrl, token: byId('api-key'), select,
-      modelField, status: byId('bao-lm-status'), button: byId('bao-lm-discover') });
+      modelField, status: byId('bao-lm-status'), button: byId('bao-lm-discover'), personalBuilder: true });
     byId('api-type')?.addEventListener('change', updateBuilder);
     updateBuilder();
   };
@@ -297,7 +305,7 @@
   const style = document.createElement('style');
   style.textContent = '#bao-lm-builder{margin:12px 0;padding:12px;border:1px solid #596676;border-radius:12px}#bao-lm-builder .bao-lm-heading{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}#bao-lm-builder a,#bao-lm-dialog a{color:#aad7ff}.bao-lm-endpoint-label{display:grid;gap:6px;margin:12px 0}.bao-lm-endpoint-label input{box-sizing:border-box;width:100%;min-width:0;padding:10px;border:1px solid #697086;border-radius:8px;background:#141720;color:#fff;font:inherit}.bao-lm-endpoint-label small{line-height:1.45}.bao-lm-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}.bao-lm-controls select{min-width:130px;flex:1 1 230px;max-width:100%;padding:8px}#bao-lm-chat-button{width:auto;min-height:38px}#bao-lm-dialog{position:fixed;inset:0;z-index:10030;display:flex;align-items:center;justify-content:center;overflow:auto;padding:16px;background:#000b}.bao-lm-modal{box-sizing:border-box;width:min(100%,560px);max-height:calc(100dvh - 30px);overflow:auto;padding:20px;background:#20232d;color:#f4f4fa;border:1px solid #62677a;border-radius:16px}.bao-lm-modal header,.bao-lm-modal footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.bao-lm-modal header h2{margin:0}.bao-lm-modal header button{font-size:27px;color:inherit;border:0;background:none}.bao-lm-modal p{line-height:1.6}.bao-lm-modal form,.bao-lm-modal label{display:grid;gap:8px}.bao-lm-modal input,.bao-lm-modal select{box-sizing:border-box;min-width:0;width:100%;padding:10px;background:#141720;color:#fff;border:1px solid #697086;border-radius:8px}.bao-lm-modal [data-message]{min-height:1.5em;color:#ffd7a0}.bao-lm-modal footer button{flex:1 1 170px}@media(max-width:700px){#bao-lm-chat-button{flex:1 1 auto}}';
   document.head.append(style);
-  window.BAOLMStudio = Object.freeze({ open: openLocal, core: local });
+  window.BAOLMStudio = Object.freeze({ open: openLocal, core: local, personalBuilderReady: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();

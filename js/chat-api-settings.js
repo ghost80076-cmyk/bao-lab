@@ -47,10 +47,16 @@
   const clearBuilderPersonal = () => { builderPersonal = null; };
   const personalPresetIndex = () => {
     const api = personalApi;
-    if (!api?.key || api.local || api.type === "lmstudio" || api.type === "bao-credits" ||
-        api.route === "bao-credits" || api.key === "__YORUBAY_ACCOUNT__" ||
-        api.key === "BAO_LOCAL_NO_AUTH" || /^yb_s_/.test(api.key)) return -1;
+    if (!api?.key || api.type === "bao-credits" || api.route === "bao-credits" ||
+        api.key === "__YORUBAY_ACCOUNT__" || /^yb_s_/.test(api.key)) return -1;
     const presets = App.modelPresets || [];
+    if (api.local || api.type === "lmstudio" || api.route === "local") {
+      if (!window.BAOLMStudio?.personalBuilderReady || api.type !== "lmstudio" ||
+          api.route !== "local" || api.protocol !== "openai" || !localEndpoint(api.baseUrl, api.protocol) ||
+          !builderField("bao-lm-endpoint") || !builderField("bao-lm-model-manual")) return -1;
+      return presets.findIndex(preset => preset.provider === "lmstudio" && preset.route === "local" && preset.protocol === "openai");
+    }
+    if (api.key === "BAO_LOCAL_NO_AUTH") return -1;
     return presets.findIndex(preset => api.type === "custom"
       ? preset.provider === "custom" && preset.route === "custom" && preset.protocol === api.protocol
       : preset.provider === api.type && preset.route === api.route && preset.protocol === api.protocol &&
@@ -65,7 +71,11 @@
     return preset === picked.preset && builderField("api-type")?.value === preset.provider &&
       builderField("bao-builder-discovery-protocol")?.value === api.protocol &&
       String(builderField("model-id")?.value || "").trim() === api.model &&
-      normalizeUrl(builderField("base-url")?.value) === normalizeUrl(api.baseUrl) &&
+      (api.local
+        ? Boolean(localEndpoint(builderField("bao-lm-endpoint")?.value, api.protocol)) &&
+          sameConnection(api, {baseUrl: builderField("bao-lm-endpoint")?.value, protocol: api.protocol}) &&
+          sameConnection(api, {baseUrl: builderField("base-url")?.value, protocol: api.protocol})
+        : normalizeUrl(builderField("base-url")?.value) === normalizeUrl(api.baseUrl)) &&
       !String(builderField("api-key")?.value || "").trim();
   };
   const usePersonalForBuilder = () => {
@@ -87,6 +97,19 @@
     model.value = api.model;
     endpoint.value = api.baseUrl;
     protocol.value = api.protocol;
+    if (api.local) {
+      const target = localEndpoint(api.baseUrl, api.protocol);
+      const localUrl = builderField("bao-lm-endpoint");
+      const manual = builderField("bao-lm-model-manual");
+      if (!target || !localUrl || !manual) return false;
+      localUrl.value = target.baseUrl;
+      endpoint.value = target.baseUrl;
+      manual.value = api.model;
+      const details = builderField("bao-lm-manual");
+      if (details) details.open = true;
+      const localModels = builderField("bao-lm-models");
+      if (localModels) localModels.value = Array.from(localModels.options).some(option => option.value === api.model) ? api.model : "";
+    }
     key.value = "";
     builderPersonal = { api, preset };
     if (!builderMatchesPersonal()) { clearBuilderPersonal(); return false; }
@@ -97,7 +120,7 @@
   // on a route edit, manual key entry, or a later story-opening journey.
   const builder = builderField("builder-view");
   const connectionFields = new Set(["api-type", "model-select", "model-id", "base-url",
-    "bao-builder-discovery-protocol", "api-key", "bao-lm-endpoint"]);
+    "bao-builder-discovery-protocol", "api-key", "bao-lm-endpoint", "bao-lm-model-manual", "bao-lm-models"]);
   const cancelBorrowOnEdit = event => {
     if (!builderPersonal || !connectionFields.has(event.target?.id)) return;
     // The synthetic input used for readiness refresh leaves the key empty.
@@ -105,10 +128,19 @@
     clearBuilderPersonal();
   };
   for (const name of ["input", "change"]) builder?.addEventListener(name, cancelBorrowOnEdit, true);
+  // The local transport owner supplies its validated loopback configuration.
+  const applyPersonalLocal = config => {
+    if (!builderMatchesPersonal() || !builderPersonal.api.local || !config ||
+        config.type !== "lmstudio" || config.route !== "local" || config.local !== true ||
+        config.protocol !== "openai" || config.model !== builderPersonal.api.model ||
+        !localEndpoint(config.baseUrl, config.protocol) ||
+        !sameConnection(config, builderPersonal.api) || config.key !== "BAO_LOCAL_NO_AUTH") return config;
+    return { ...config, key: builderPersonal.api.key };
+  };
   const collectBeforePersonal = App.collectConfig.bind(App);
   App.collectConfig = function(...args) {
     const config = collectBeforePersonal(...args);
-    if (builderMatchesPersonal() && config?.api && !config.api.key) {
+    if (builderMatchesPersonal() && !builderPersonal.api.local && config?.api && !config.api.key) {
       const api = builderPersonal.api;
       if (config.api.protocol === api.protocol && config.api.model === api.model &&
           normalizeUrl(config.api.baseUrl) === normalizeUrl(api.baseUrl) &&
@@ -259,6 +291,7 @@
       if (!localTarget && !/^https:\/\/[^\s]+$/i.test(rawBaseUrl)) {
         throw new Error("請使用有效的 HTTPS 連線網址；本機 OpenAI-compatible 服務可使用 http://127.0.0.1 或 http://localhost 的 /v1。");
       }
+      if (personal && (enteredKey === "__YORUBAY_ACCOUNT__" || /^yb_s_/.test(enteredKey))) throw new Error("請輸入自己的 API Key。");
       if (personal && !localTarget) {
         let url;
         try { url = new URL(rawBaseUrl); } catch {}
@@ -266,7 +299,7 @@
             url.hostname.toLowerCase() === "api.yorubay.com") {
           throw new Error("請使用不含帳密、查詢參數或片段的自備 HTTPS 網址；燈火使用原帳號入口。");
         }
-        if (enteredKey === noAuthMarker() || enteredKey === "__YORUBAY_ACCOUNT__" || /^yb_s_/.test(enteredKey)) throw new Error("請輸入自己的 API Key。");
+        if (enteredKey === noAuthMarker()) throw new Error("請輸入自己的 API Key。");
       }
       const baseUrl = localTarget?.chatUrl || rawBaseUrl;
       const connection = { baseUrl, protocol };
@@ -517,5 +550,5 @@
   }
   installEntries();
   window.BAOChatAPISettings = { open, restore, refresh: status, openPersonal, closePersonal, hasPersonal,
-    canUsePersonal, usePersonalForBuilder, hasBuilderPersonal: builderMatchesPersonal };
+    canUsePersonal, usePersonalForBuilder, hasBuilderPersonal: builderMatchesPersonal, applyPersonalLocal };
 })();

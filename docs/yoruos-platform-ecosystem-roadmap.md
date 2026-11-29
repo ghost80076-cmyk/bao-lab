@@ -113,3 +113,6 @@ P0 基準待量測。以相同作品從探索一路記到第一輪有效角色�
 
 ### P3c-2a｜遠端 BYOK 新故事明確選用
 玩家在模型連線步驟按「使用我的模型連線」，才填入對應 registry preset、Model ID、endpoint、protocol；Key 不填入 DOM 欄位，而由原 collectConfig 在本頁 builder 仍 active、相同 preset/endpoint/protocol/model 且無手填 Key 時引用。切換欄位、取消導航或開始故事後解除 builder 引用，已開故事保留原有獨立 config，清除平台設定不撤銷已開故事的有效連線。原生模型探索仍使用其原有明確輸入，未接入此引用。僅支援遠端 BYOK（含自訂三協議）；LM Studio 獨立收集/驗證與本地 Token 另列 P3c-2b，不改燈火或媒體服務。跨刷新仍不保存秘密。以 mock POST、路由/協議變更、存檔不含 Key 與首輪回覆驗收；正式供應商、實機與部署另驗。
+
+### P3c-2b｜本機 LM Studio 明確選用
+沿用「使用我的模型連線」及原 LM Studio registry、builder、loopback validator 與 transport；同步本機網址、模型手填欄位及已載入模型選擇器。本頁 Token 只由既有本機 collector 在完全符合端點／模型／協議、無手填 Token 時借用，明確讀取模型同樣走本機驗證；免驗證 marker 不傳入 HTTP header。改端點、模型、協議、服務商、Token 或離開 builder 即解除引用。不自動探索或呼叫模型、沒有雲端 fallback、未修改既有故事、存檔、備份或結算；跨刷新仍無持久化。本輪新增合成 Token／免驗證 mock 測試，正式本機 server 與實機另驗。
