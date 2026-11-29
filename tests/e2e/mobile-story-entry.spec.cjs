@@ -357,3 +357,82 @@ test.describe('YoruOS P1b-2 deferred BYOK story start', () => {
     });
   }
 });
+
+test.describe('YoruOS explicit personal BYOK selection', () => {
+  for (const width of [390, 1280]) {
+    test(`select a page-only connection, isolate route edits and start a story at ${width}px`, async ({page}) => {
+      await page.setViewportSize({width,height:844});
+      const origin = 'https://yoruos-personal.invalid';
+      const endpoint = origin + '/v1/chat/completions';
+      const synthetic = 'SYNTHETIC_PERSONAL_BUILDER_KEY';
+      let requests = 0;
+      let wrongCredential = false;
+      let blockedPosts = 0;
+      await page.route('**/*', async route => {
+        const request = route.request();
+        if (request.url().startsWith(origin) && request.method() === 'OPTIONS') return route.fulfill({status:204,headers:{
+          'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization, content-type'}});
+        if (request.method() === 'POST') {
+          if (request.url() !== endpoint) { blockedPosts++; return route.abort(); }
+          requests++;
+          if (request.headers().authorization !== 'Bearer ' + synthetic) wrongCredential = true;
+          return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},
+            body:JSON.stringify({choices:[{message:{content:'夜灣共用連線測試回覆。'},finish_reason:'stop'}],usage:{prompt_tokens:10,completion_tokens:5,total_tokens:15}})});
+        }
+        return route.continue();
+      });
+      await waitForApp(page);
+      await page.waitForFunction(() => window.BAOStoryStartReadiness && window.BAOPlayerBuilderV2 && window.BAOChatAPISettings?.usePersonalForBuilder && document.getElementById('bao-builder-discovery-protocol') && window.BAOExtensionLoadHealth?.snapshot().story === 'ready');
+      await page.evaluate(() => App.showView('me'));
+      await page.locator('#me-view [data-bao-player-action="services"]').click();
+      await page.locator('#bao-personal-services [data-bao-personal-api]').click();
+      const editor = page.locator('#bao-personal-api-form');
+      await editor.locator('[name="preset"]').selectOption('custom');
+      await editor.locator('details').evaluate(n => { n.open=true; });
+      await editor.locator('[name="protocol"]').selectOption('openai');
+      await editor.locator('[name="model"]').fill('yoruos-personal');
+      await editor.locator('[name="baseUrl"]').fill(endpoint);
+      await editor.locator('[name="key"]').fill(synthetic);
+      await editor.locator('button[type="submit"]').click();
+      await expect(editor).toHaveCount(0);
+      await page.evaluate(() => App.showView('home'));
+      await page.locator('#home-view [data-view="explore"]').click();
+      await page.locator('article').filter({hasText:'林沉風 - 見過黑暗的人'}).click();
+      await page.getByRole('button',{name:'查看作品',exact:true}).click();
+      await page.getByRole('button',{name:'開始故事',exact:true}).click();
+      await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','quick');
+      const use = page.locator('#bao-use-personal-connection');
+      await expect(use).toBeVisible();
+      expect(await page.evaluate(() => Boolean(App.collectConfig().api.key))).toBe(false);
+      await use.click();
+      await expect(use).toHaveAttribute('aria-pressed','true');
+      await expect(page.locator('#api-key')).toHaveValue('');
+      expect(await page.evaluate(({endpoint,synthetic}) => {
+        const a=App.collectConfig().api;
+        return a.key===synthetic && a.baseUrl===endpoint && a.model==='yoruos-personal' && a.protocol==='openai' && a.type==='custom';
+      },{endpoint,synthetic})).toBe(true);
+      await expect(page.locator('#bao-start-readiness')).toHaveAttribute('data-ready','true');
+      await page.locator('#base-url').fill('https://other.invalid/v1/chat/completions');
+      expect(await page.evaluate(() => Boolean(App.collectConfig().api.key))).toBe(false);
+      await expect(use).toHaveAttribute('aria-pressed','false');
+      await use.click();
+      await page.locator('#bao-builder-discovery-protocol').selectOption('anthropic');
+      expect(await page.evaluate(() => Boolean(App.collectConfig().api.key))).toBe(false);
+      await use.click();
+      expect(requests).toBe(0);
+      await page.locator('#start-story').click();
+      await expect(page.locator('#chat-view')).toHaveClass(/active/);
+      expect(await page.evaluate(({endpoint,synthetic}) => App.config.api.key===synthetic && App.config.api.baseUrl===endpoint, {endpoint,synthetic})).toBe(true);
+      expect(await page.evaluate(() => window.BAOChatAPISettings.hasBuilderPersonal())).toBe(false);
+      await page.locator('#user-input').fill('測試共用連線。');
+      await page.locator('#chat-view .composer button.primary').click();
+      await expect(page.locator('#chat-stream .message.assistant .bubble').last()).toContainText('夜灣共用連線測試回覆。',{timeout:30000});
+      expect(requests).toBeGreaterThan(0);
+      expect(wrongCredential).toBe(false);
+      expect(blockedPosts).toBe(0);
+      await page.evaluate(async () => { await Storage.flush(); await window.BAOStoryLibrary?.flush?.(); });
+      expect(await page.evaluate(synthetic => !JSON.stringify(Storage.loadStory()).includes(synthetic) &&
+        !JSON.stringify(localStorage).includes(synthetic) && !JSON.stringify(sessionStorage).includes(synthetic),synthetic)).toBe(true);
+    });
+  }
+});

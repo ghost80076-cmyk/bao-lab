@@ -37,11 +37,92 @@
       node.dataset.connected = connected ? "true" : "false";
     });
   };
-  // A personal draft is deliberately separate from the current story and
-  // never persisted. Only the editor owns its credential in this phase.
+  // The personal credential remains page-only. A new-story builder may
+  // explicitly borrow it for one exact connection without copying it into an input.
   let personalApi = null;
   let personalReturnFocus = null;
   const hasPersonal = () => Boolean(personalApi);
+  const builderField = id => document.getElementById(id);
+  let builderPersonal = null;
+  const clearBuilderPersonal = () => { builderPersonal = null; };
+  const personalPresetIndex = () => {
+    const api = personalApi;
+    if (!api?.key || api.local || api.type === "lmstudio" || api.type === "bao-credits" ||
+        api.route === "bao-credits" || api.key === "__YORUBAY_ACCOUNT__" ||
+        api.key === "BAO_LOCAL_NO_AUTH" || /^yb_s_/.test(api.key)) return -1;
+    const presets = App.modelPresets || [];
+    return presets.findIndex(preset => api.type === "custom"
+      ? preset.provider === "custom" && preset.route === "custom" && preset.protocol === api.protocol
+      : preset.provider === api.type && preset.route === api.route && preset.protocol === api.protocol &&
+        preset.model === api.model && normalizeUrl(preset.base_url) === normalizeUrl(api.baseUrl));
+  };
+  const canUsePersonal = () => personalPresetIndex() >= 0 && Boolean(builderField("bao-builder-discovery-protocol"));
+  const builderMatchesPersonal = () => {
+    const picked = builderPersonal;
+    if (!picked || picked.api !== personalApi || !builderField("builder-view")?.classList.contains("active")) return false;
+    const preset = App.getSelectedPreset?.();
+    const api = picked.api;
+    return preset === picked.preset && builderField("api-type")?.value === preset.provider &&
+      builderField("bao-builder-discovery-protocol")?.value === api.protocol &&
+      String(builderField("model-id")?.value || "").trim() === api.model &&
+      normalizeUrl(builderField("base-url")?.value) === normalizeUrl(api.baseUrl) &&
+      !String(builderField("api-key")?.value || "").trim();
+  };
+  const usePersonalForBuilder = () => {
+    if (!builderField("builder-view")?.classList.contains("active") || !canUsePersonal()) return false;
+    const index = personalPresetIndex();
+    const preset = App.modelPresets[index];
+    const api = personalApi;
+    const provider = builderField("api-type"), modelSelect = builderField("model-select");
+    const model = builderField("model-id"), endpoint = builderField("base-url"), key = builderField("api-key");
+    const protocol = builderField("bao-builder-discovery-protocol");
+    if (!provider || !modelSelect || !model || !endpoint || !key || !protocol ||
+        !Array.from(provider.options).some(option => option.value === preset.provider)) return false;
+    clearBuilderPersonal();
+    provider.value = preset.provider;
+    provider.dispatchEvent(new Event("change", { bubbles: true }));
+    if (!Array.from(modelSelect.options).some(option => option.value === String(index))) return false;
+    modelSelect.value = String(index);
+    modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    model.value = api.model;
+    endpoint.value = api.baseUrl;
+    protocol.value = api.protocol;
+    key.value = "";
+    builderPersonal = { api, preset };
+    if (!builderMatchesPersonal()) { clearBuilderPersonal(); return false; }
+    key.dispatchEvent(new Event("input", { bubbles: true }));
+    return builderMatchesPersonal();
+  };
+  // Scope the reference to the current builder. Do not retain a borrowed key
+  // on a route edit, manual key entry, or a later story-opening journey.
+  const builder = builderField("builder-view");
+  const connectionFields = new Set(["api-type", "model-select", "model-id", "base-url",
+    "bao-builder-discovery-protocol", "api-key", "bao-lm-endpoint"]);
+  const cancelBorrowOnEdit = event => {
+    if (!builderPersonal || !connectionFields.has(event.target?.id)) return;
+    // The synthetic input used for readiness refresh leaves the key empty.
+    if (event.target.id === "api-key" && !event.isTrusted && !event.target.value && builderMatchesPersonal()) return;
+    clearBuilderPersonal();
+  };
+  for (const name of ["input", "change"]) builder?.addEventListener(name, cancelBorrowOnEdit, true);
+  const collectBeforePersonal = App.collectConfig.bind(App);
+  App.collectConfig = function(...args) {
+    const config = collectBeforePersonal(...args);
+    if (builderMatchesPersonal() && config?.api && !config.api.key) {
+      const api = builderPersonal.api;
+      if (config.api.protocol === api.protocol && config.api.model === api.model &&
+          normalizeUrl(config.api.baseUrl) === normalizeUrl(api.baseUrl) &&
+          !["bao-credits","lmstudio"].includes(config.api.type)) config.api.key = api.key;
+    }
+    return config;
+  };
+  if (typeof App.wrapShowView === "function") App.wrapShowView("yoruos:personal-builder-reference", function(next, view, ...args) {
+    if (view !== "builder") clearBuilderPersonal();
+    return next(view, ...args);
+  });
+  if (builder) new MutationObserver(() => {
+    if (!builder.classList.contains("active")) clearBuilderPersonal();
+  }).observe(builder, { attributes: true, attributeFilter: ["class"] });
   const close = () => {
     const backdrop = document.getElementById("bao-chat-api-backdrop");
     if (!backdrop) return;
@@ -185,7 +266,7 @@
             url.hostname.toLowerCase() === "api.yorubay.com") {
           throw new Error("請使用不含帳密、查詢參數或片段的自備 HTTPS 網址；燈火使用原帳號入口。");
         }
-        if (enteredKey === noAuthMarker()) throw new Error("請輸入自己的 API Key。");
+        if (enteredKey === noAuthMarker() || enteredKey === "__YORUBAY_ACCOUNT__" || /^yb_s_/.test(enteredKey)) throw new Error("請輸入自己的 API Key。");
       }
       const baseUrl = localTarget?.chatUrl || rawBaseUrl;
       const connection = { baseUrl, protocol };
@@ -274,6 +355,7 @@
       backdrop.addEventListener("cancel", event => { event.preventDefault(); close(); });
       backdrop.querySelector("[data-personal-api-clear]").addEventListener("click", () => {
         personalApi = null;
+        clearBuilderPersonal();
         close();
       });
     }
@@ -282,6 +364,7 @@
       try {
         const next = currentInput();
         if (personal) {
+          clearBuilderPersonal();
           personalApi = { type: next.type, route: next.route, protocol: next.protocol, model: next.model,
             baseUrl: next.baseUrl, key: next.key, local: next.local, cacheMode: next.cacheMode,
             explicitCacheModel: next.explicitCacheModel };
@@ -433,5 +516,6 @@
     App.sendMessage = (...args) => sendGateWrapper(originalSend, ...args);
   }
   installEntries();
-  window.BAOChatAPISettings = { open, restore, refresh: status, openPersonal, closePersonal, hasPersonal };
+  window.BAOChatAPISettings = { open, restore, refresh: status, openPersonal, closePersonal, hasPersonal,
+    canUsePersonal, usePersonalForBuilder, hasBuilderPersonal: builderMatchesPersonal };
 })();
