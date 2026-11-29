@@ -1138,6 +1138,7 @@
      send.disabled=busy||!!speechTurn||!draft.input.value.trim();replay.disabled=!replyCurrent();
      draft.input.readOnly=busy||!!speechTurn;language.input.disabled=!!speechTurn||busy;
      autoSend.input.disabled=!!speechTurn||busy;autoPlay.input.disabled=!!speechTurn||busy;
+     realtime?.refresh();
    };
    const finish=()=>{
      if(closed)return;closed=true;realtime?.close();cancelMic();clearInterval(watch);stopSequence();window.removeEventListener('pagehide',finish);document.removeEventListener('visibilitychange',hide);
