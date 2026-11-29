@@ -168,9 +168,10 @@
   async function recapAnchor(messages,index=messages?.length-1){
     if(!Array.isArray(messages)||!Number.isSafeInteger(index)||index<0||index>=messages.length||
       messages[index]?.role!=='assistant'||!messages[index].id||!globalThis.crypto?.subtle)return null;
+    const id=messages[index].id;
     const snapshot=JSON.stringify(messages.slice(0,index+1).map(m=>[m.id,m.role,m.content||'',m.context_content||'',m.activeVariant||0,m.phonePatch||null]));
     const bytes=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(snapshot));
-    return {index,id:messages[index].id,digest:Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')};
+    return {index,id,digest:Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')};
   }
   async function recentRecaps(value,messages,target,max=3){
     if(!target||target.group||!scopePart(target.threadId,true)||!scopePart(target.senderId))return [];
