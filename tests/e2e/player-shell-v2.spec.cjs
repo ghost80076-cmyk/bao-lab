@@ -395,3 +395,61 @@ test.describe('YoruOS service directory', () => {
     });
   }
 });
+
+test.describe('YoruOS personal connection editor', () => {
+  for (const width of [320, 390, 1280]) {
+    test(`page-only BYOK editor never changes story or sends requests at ${width}px`, async ({page}) => {
+      await page.setViewportSize({width,height:844});
+      await page.goto('/');
+      await page.waitForFunction(() => window.BAOPlayerShellV2 && window.BAOChatAPISettings?.openPersonal && window.BAOExtensionLoadHealth?.snapshot().story === 'ready');
+      await page.evaluate(() => {App.showView('me'); WorldStateEngine.ensureTrackingPreference(App.config);});
+      const before = await page.evaluate(() => JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}));
+      const posts = [];
+      const listener = request => { if (request.method() === 'POST') posts.push(request.url()); };
+      page.on('request', listener);
+      const launcher = page.locator('#me-view [data-bao-player-action="services"]');
+      const center = page.locator('#bao-personal-services');
+      const dialog = page.locator('#bao-chat-api-backdrop[data-personal="1"]');
+      const field = name => dialog.locator(`[name="${name}"]`);
+      const open = async () => {
+        await launcher.click();
+        await center.locator('[data-bao-personal-api]').click();
+        await expect(dialog).toBeVisible();
+      };
+      const ensureAdvanced = async () => { await dialog.locator('details.bao-chat-api-advanced').evaluate(node => {node.open=true;}); };
+      await open();
+      await expect(field('preset')).toBeFocused();
+      await expect(dialog.locator('[data-api-test],#bao-chat-api-form,.bao-model-discovery')).toHaveCount(0);
+      await expect(field('connectionMode').locator('option[value="hosted"]')).toHaveCount(0);
+      await field('preset').selectOption('custom');
+      await ensureAdvanced();
+      await field('model').fill('yoruos-personal-test');
+      await field('baseUrl').fill('https://example.invalid/v1/chat/completions');
+      await field('key').fill('SYNTHETIC_PERSONAL_YORUOS_KEY');
+      await field('baseUrl').fill('https://other.invalid/v1/chat/completions');
+      await expect(field('key')).toHaveValue('');
+      await field('baseUrl').fill('https://example.invalid/v1/chat/completions');
+      await field('key').fill('SYNTHETIC_PERSONAL_YORUOS_KEY');
+      await dialog.locator('button[type="submit"]').click();
+      await expect(dialog).toHaveCount(0);
+      await expect(launcher).toBeFocused();
+      expect(await page.evaluate(() => window.BAOChatAPISettings.hasPersonal())).toBe(true);
+      await open();
+      await ensureAdvanced();
+      await expect(field('model')).toHaveValue('yoruos-personal-test');
+      await expect(field('baseUrl')).toHaveValue('https://example.invalid/v1/chat/completions');
+      await expect(field('key')).toHaveValue('');
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(launcher).toBeFocused();
+      expect(await page.evaluate(() => JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
+      expect(await page.evaluate(() => [JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerHTML].some(s=>s.includes('SYNTHETIC_PERSONAL_YORUOS_KEY')))).toBe(false);
+      await open();
+      await dialog.locator('[data-personal-api-clear]').click();
+      await expect(dialog).toHaveCount(0);
+      expect(await page.evaluate(() => window.BAOChatAPISettings.hasPersonal())).toBe(false);
+      expect(posts).toEqual([]);
+      page.off('request',listener);
+    });
+  }
+});
