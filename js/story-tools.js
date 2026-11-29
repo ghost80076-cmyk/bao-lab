@@ -7,7 +7,13 @@
   const clone = value => Storage.clone(value);
   const uid = () => "pack-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
   const lineList = value => String(value || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-  const close = () => document.querySelector(".story-tools-backdrop")?.remove();
+  const close = () => {
+    const backdrop = document.querySelector(".story-tools-backdrop");
+    const returnFocus = backdrop?.__baoLibraryReturnFocus;
+    backdrop?.remove();
+    if (returnFocus?.isConnected && returnFocus.getClientRects().length &&
+        returnFocus.closest("#me-view.active")) returnFocus.focus({preventScroll:true});
+  };
   const tell = message => alert(message);
   const openCharacterImport = () => {
     close();
@@ -1226,12 +1232,15 @@
     }
   };
 
-  const openLibrary = () => {
+  const openLibrary = options => {
     ensureStyles();
     close();
     const wrap = document.createElement("div");
     wrap.className = "story-tools-backdrop";
     wrap.innerHTML = '<section class="story-tools-modal" role="dialog" aria-modal="true"><div class="story-tools-main"></div></section>';
+    if (options?.returnFocus?.matches?.('#me-view [data-bao-player-action="stories"]')) {
+      wrap.__baoLibraryReturnFocus = options.returnFocus;
+    }
     document.body.appendChild(wrap);
     wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
     libraryScreen(wrap.querySelector(".story-tools-main"));

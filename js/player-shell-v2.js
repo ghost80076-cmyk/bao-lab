@@ -27,7 +27,7 @@
     if (document.querySelector('link[href^="css/player-shell-v2.css"]')) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/player-shell-v2.css?v=11";
+    link.href = "css/player-shell-v2.css?v=12";
     document.head.appendChild(link);
   };
 
@@ -40,9 +40,11 @@
     return null;
   };
 
-  const openStoryLibrary = async () => {
+  const openStoryLibrary = async event => {
+    const trigger = event?.currentTarget;
+    const returnFocus = trigger?.matches?.('#me-view [data-bao-player-action="stories"]') ? trigger : null;
     const open = await waitFor(() => window.BAOStoryTools?.openLibrary);
-    if (open) return open();
+    if (open) return open({ returnFocus });
     alert("故事書庫仍在載入，請稍後再試。");
   };
 
@@ -81,36 +83,48 @@
         <header class="bao-player-hub-head">
           <div>
             <h1>我的</h1>
-            <p>故事留在你的裝置；登入只用於你主動使用的線上服務。</p>
+            <p>你的夜灣桌面。故事、人物與服務，都從這裡出發。</p>
           </div>
           <img src="assets/bao-bun.svg" width="72" height="72" alt="包包">
         </header>
 
-        <section class="bao-player-account-card" aria-labelledby="bao-player-account-title">
-          <div>
-            <h2 id="bao-player-account-title">帳號與燈火</h2>
-            <p id="bao-player-account-state">正在確認帳號狀態…</p>
+        <section class="bao-player-panel bao-personal-recent" aria-labelledby="bao-personal-recent-title">
+          <h2 id="bao-personal-recent-title">最近的故事</h2>
+          <p id="bao-player-story-state">故事優先保存在目前裝置。</p>
+          <div class="bao-player-actions">
+            <button class="primary" type="button" data-bao-player-action="resume">繼續最近故事</button>
           </div>
-          <a class="primary" href="account.html">帳號與額度</a>
+        </section>
+
+        <section class="bao-personal-launcher" aria-labelledby="bao-personal-launcher-title">
+          <h2 id="bao-personal-launcher-title">我的 App</h2>
+          <div class="bao-personal-app-grid">
+            <button type="button" data-bao-player-action="stories" class="bao-personal-app" aria-label="打開故事書庫">
+              <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14"/></svg></span>
+              <b>故事書庫</b><small>存檔與續玩</small>
+            </button>
+            <button type="button" data-bao-player-action="people" class="bao-personal-app" aria-label="打開我的人物庫">
+              <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg></span>
+              <b>我的人物</b><small>RP 身分與 NPC</small>
+            </button>
+            <a class="bao-personal-app" href="account.html">
+              <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h14a2 2 0 0 1 2 2v10H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2l12-2v4M20 11h-6a2 2 0 0 0 0 4h6"/><path d="M14 13h.01"/></svg></span>
+              <b>帳號與燈火</b><small>帳號與額度</small>
+            </a>
+            <button type="button" data-bao-player-action="drive" class="bao-personal-app" aria-label="雲端故事">
+              <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18H6a4 4 0 0 1-1-8 6 6 0 0 1 11-2 5 5 0 0 1 2 10h-1M12 20v-9m-4 4 4-4 4 4"/></svg></span>
+              <b>雲端故事</b><small>選用 Google Drive</small>
+            </button>
+          </div>
+          <section class="bao-player-account-card" aria-labelledby="bao-player-account-title">
+            <div>
+              <h2 id="bao-player-account-title">帳號狀態</h2>
+              <p id="bao-player-account-state">正在確認帳號狀態…</p>
+            </div>
+          </section>
         </section>
 
         <div class="bao-player-grid bao-player-primary-grid">
-          <section class="bao-player-panel">
-            <h2>我的故事</h2>
-            <p id="bao-player-story-state">故事優先保存在目前裝置。</p>
-            <div class="bao-player-actions">
-              <button class="primary" type="button" data-bao-player-action="stories">打開故事書庫</button>
-              <button class="secondary" type="button" data-bao-player-action="resume">繼續最近故事</button>
-            </div>
-          </section>
-
-          <section class="bao-player-panel">
-            <h2>我的人物</h2>
-            <p>先捏好常用的玩家角色與 AI 人物／NPC；開始故事前或故事進行中都能直接帶入。</p>
-            <div class="bao-player-actions">
-              <button class="primary" type="button" data-bao-player-action="people">打開我的人物庫</button>
-            </div>
-          </section>
 
           <section class="bao-player-panel" data-bao-content-visibility>
             <h2>內容顯示</h2>
@@ -129,14 +143,8 @@
         </div>
 
         <details class="bao-player-more" data-bao-player-more>
-          <summary><span>更多設定與工具</span><small>跨裝置、角色卡創作室、探索與支援</small></summary>
+          <summary><span>更多設定與工具</span><small>角色卡創作室、探索與支援</small></summary>
           <div class="bao-player-grid bao-player-secondary-grid">
-          <section class="bao-player-panel">
-            <h2>跨裝置</h2>
-            <p>需要時再連結自己的 Google 雲端硬碟。API Key 不會跟著故事同步。</p>
-            <button class="secondary" type="button" data-bao-player-action="drive">雲端故事</button>
-          </section>
-
           <section class="bao-player-panel">
             <h2>角色卡創作室</h2>
             <p>匯入、修改、測試自己的角色卡；草稿仍留在這台裝置。</p>
@@ -158,7 +166,7 @@
 
         <aside class="bao-player-privacy-note">
           <b>故事預設留在這台裝置。</b>
-          <span>不登入也能使用自己的模型連線、本機角色與本機故事；帳號不是讀取私人故事的必要條件。</span>
+          <span>不登入也能使用自己的模型連線、本機角色與本機故事；選用 Google Drive 備份也不會同步 API Key。</span>
         </aside>
       </div>`;
     main.appendChild(section);
