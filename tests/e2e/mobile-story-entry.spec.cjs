@@ -277,3 +277,82 @@ test.describe('YoruOS P1b read-only opening before connection', () => {
     });
   }
 });
+
+test.describe('YoruOS P1b-2 deferred BYOK story start', () => {
+  test.use({ serviceWorkers: 'block' });
+  for (const width of [390, 1280]) {
+    test(`first send connects existing story at ${width}px`, async ({ page }) => {
+      test.setTimeout(90000);
+      await page.setViewportSize({ width, height: 844 });
+      const endpoint = 'https://yoruos-deferred.invalid/v1/chat/completions';
+      const reply = '夜灣延後連線：第一輪有效回覆。';
+      const posts = [];
+      const blocked = [];
+      await page.route('**/*', async route => {
+        const req = route.request();
+        if (req.url() === endpoint && req.method() === 'OPTIONS') {
+          return route.fulfill({status:204, headers:{'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization, content-type'}});
+        }
+        if (req.method() !== 'POST') return route.continue();
+        if (req.url() !== endpoint) { blocked.push(req.url()); return route.abort(); }
+        posts.push(req.url());
+        return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({choices:[{message:{content:reply},finish_reason:'stop'}],usage:{prompt_tokens:10,completion_tokens:5,total_tokens:15}})});
+      });
+      await waitForApp(page);
+      await page.waitForFunction(() => window.BAOQuickSetup && window.BAOStoryStartReadiness && window.BAOPlayerBuilderV2 && window.BAOContentPreferences);
+      await page.evaluate(() => {
+        App.activeCharacter = CharacterEngine.normalize({ id:'yoruos-deferred-test', name:'延後連線測試', rating:'general', category:'general', greeting:'雨停了。', greeting_context:'開場上下文', system_prompt:'使用繁體中文回答。' });
+        App.openBuilder();
+      });
+      await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','quick');
+      await page.locator('button[data-bao-connection="byok"]').click();
+      await expect(page.locator('#api-key')).toHaveValue('');
+      const defer = page.locator('[data-start-defer]');
+      await expect(defer).toBeVisible();
+      // Core eligibility fails closed for special author setup, hosted and demo.
+      expect(await page.evaluate(() => {
+        const c=App.activeCharacter, config=App.collectConfig();
+        try { App.activeCharacter={...c,story_startup:{version:1}}; return App.canDeferStoryConnection(config); }
+        finally { App.activeCharacter=c; }
+      })).toBe(false);
+      expect(await page.evaluate(() => App.canDeferStoryConnection({...App.collectConfig(),demoMode:true}))).toBe(false);
+      await defer.click();
+      await expect(page.locator('#chat-view')).toHaveClass(/active/);
+      await page.waitForFunction(() => window.BAOExtensionLoadHealth?.snapshot().story === 'ready');
+      await expect(page.locator('#chat-stream .message.assistant .bubble').first()).toContainText('雨停了。');
+      const dialog = page.getByRole('dialog',{name:'目前故事的模型連線'});
+      await expect(dialog).toHaveCount(0);
+      const original = await page.evaluate(() => ({id:App.activeCharacter.id,messages:Chat.messages.map(m=>[m.id,m.role,m.content]),refs:window.BAOStoryLibrary?.refs?.(),demo:!!App.config.demoMode,offline:!!App.config.offlineWorldPreview,key:!!App.config.api.key}));
+      expect(original.demo).toBe(false); expect(original.offline).toBe(false); expect(original.key).toBe(false);
+      expect(original.messages).toHaveLength(1);
+      expect(posts).toEqual([]); expect(blocked).toEqual([]);
+      await page.locator('#user-input').fill('這是一則尚未送出的草稿。');
+      const send=page.locator('#chat-view .composer button.primary');
+      await send.click();
+      await expect(dialog).toBeVisible();
+      await expect(page.locator('#user-input')).toHaveValue('這是一則尚未送出的草稿。');
+      expect(posts).toEqual([]); expect(blocked).toEqual([]);
+      await dialog.getByRole('button',{name:'關閉設定'}).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator('#user-input')).toHaveValue('這是一則尚未送出的草稿。');
+      await send.click();
+      await dialog.locator('[name="connectionMode"]').selectOption('byok');
+      await dialog.locator('[name="preset"]').selectOption('custom');
+      await dialog.locator('[name="protocol"]').selectOption('openai');
+      await dialog.locator('[name="model"]').fill('yoruos-deferred');
+      await dialog.locator('[name="baseUrl"]').fill(endpoint);
+      await dialog.locator('[name="key"]').fill('SYNTHETIC_DEFERRED_KEY');
+      await dialog.getByRole('button',{name:'套用到目前故事'}).click();
+      await expect(dialog).toHaveCount(0);
+      expect(await page.evaluate(() => ({id:App.activeCharacter.id,messages:Chat.messages.map(m=>[m.id,m.role,m.content]),refs:window.BAOStoryLibrary?.refs?.()}))).toEqual({id:original.id,messages:original.messages,refs:original.refs});
+      await expect(page.locator('#user-input')).toHaveValue('這是一則尚未送出的草稿。');
+      expect(posts).toEqual([]);
+      await send.click();
+      await expect(page.locator('#chat-stream .message.assistant .bubble').last()).toContainText(reply,{timeout:30000});
+      await page.evaluate(async()=>{await Storage.flush();await window.BAOStoryLibrary?.flush?.();});
+      expect(posts.length).toBeGreaterThan(0);
+      expect(blocked).toEqual([]);
+      expect(await page.evaluate(()=>JSON.stringify(Storage.buildStoryPayload('test')))).not.toContain('SYNTHETIC_DEFERRED_KEY');
+    });
+  }
+});
