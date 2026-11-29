@@ -219,3 +219,7 @@ U6c 的日程手機活動與 U7 語音 transport 各自獨立。此處補充既�
 ### U7b-1 — 選配即時通話控制（本 PR）
 
 #1041 對齊後 12/12 PR CI 通過，合併 main `1e0a3902191892d96a3052c3198dd734c5e717d2`。本階段在原一對一通話 dialog 加入選配實驗入口，不另設手機 App，不替換輪流通話。玩家手動提供自行取得的 OpenAI Realtime client-secret JSON（value、expires_at、session.type/model），明確檢查上下文與同意計費後連線；憑證僅記憶體，不接收長期 API key。模型由憑證決定，session.updated 必須回報同一模型。預設靜音，使用者點擊開麥後自然交談；支援打斷、掛斷、取消、頁面隱藏／離開、章節／收件／故事錨點變更與麥克風停止。沿用既有對話介面、只附當前一對一近六則文字的可檢查上下文，不傳完整卡、其他私訊或完整故事；可自行修改。角色與玩家逐字稿暫存在 dialog，未完整播放的內容不宣稱為已聽見，不新增故事訊息、事件、記憶、音檔或 API 請求。離開即清除。玩家轉錄依 issuer 設定提供（不額外開啟付費轉錄）。此為進階試用，不是低門檻憑證服務或正式雙向世界模擬完成；下一支處理安全紀錄提交與回溯、真實供應商/實機驗證。官方短效憑證參考 https://developers.openai.com/api/reference/resources/realtime/subresources/client_secrets/methods/create 。尚未跑 CI、真實 API 或真實裝置。
+
+
+### U7b-2a — 有證據的通話紀錄交接（本 PR）
+#1042 18/18 PR CI 通過，合併 main `2156cd6a415f1942052531f5d3fa88076a39709e`。新增 bounded session ledger：玩家轉錄需對應 input committed，角色轉錄需對應 response ID、成功結束與完整 server output buffer drain；取消、打斷、清除、模糊項目一律不預填。這只是提供玩家核對的候選內容，不證明耳朵實際聽見，也不保證 STT 正確。結束連線後於原 dialog 可編輯最近候選（1200 字上限）並明確帶回既有故事 composer；核對全故事訊息、章節、收件、聊天內容與空白草稿，未新增任何請求或自動寫入。玩家自行送出才走原故事回合、保存及記憶流程（原故事模型費用照舊）；過去通話記錄標明同一對象，禁止再次產生 Phone patch，不重播通話。不聲稱已完成免模型請求的本機通話檔案保存、所有角色記憶隔離或語音即時全上下文；後續需另做正式本機保存與回溯契約。官方事件 https://developers.openai.com/api/reference/resources/realtime/server-events 與 https://developers.openai.com/api/docs/guides/realtime-conversations 。不新增燈火、模型或後端。待 CI、真實服務與實機。
