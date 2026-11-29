@@ -237,7 +237,7 @@ for(const personal of [false,true])test('custom STT is opt-in, cancel-safe and o
  await openVoice(page,390);await expect(d.getByLabel('語音辨識來源')).toHaveValue('device');
 });
 
-test('custom TTS only sends confirmed line and keeps role voice choices temporary',async({page})=>{
+for(const personal of [false,true])test('custom TTS only sends confirmed line and keeps role voice choices temporary'+(personal?' (personal service)':''),async({page})=>{
  await setup(page,390);
  // One short valid PCM WAV fixture; no provider or actual paid call.
  const wav=Buffer.alloc(44+1600);wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(1600,40);
@@ -250,15 +250,38 @@ test('custom TTS only sends confirmed line and keeps role voice choices temporar
    if(failNext)return route.fulfill({status:503,headers,body:'PRIVATE-SERVICE-ERROR'});
    await route.fulfill({headers:{...headers,'content-type':'audio/wav'},body:wav});
  });
+ if(personal){
+   await page.waitForFunction(()=>window.BAOPlayerShellV2&&BAOStoryVoice.openPersonalTTS);
+   await page.evaluate(()=>App.showView('me'));
+   await page.locator('#me-view [data-bao-player-action="services"]').click();
+   await page.locator('[data-bao-personal-tts]').click();
+   const settings=page.locator('#bao-personal-tts');
+   await settings.getByLabel('TTS 接口網址').fill('https://tts.example.invalid/v1/audio/speech');
+   await settings.getByLabel('TTS 模型 ID').fill('player-tts');
+   await settings.getByLabel('TTS API Key（選填）').fill('TTS-PRIVATE');
+   await settings.getByRole('button',{name:'保存 TTS 接口設定'}).click();
+   await expect(settings).toHaveCount(0);expect(requests).toBe(0);
+   await page.evaluate(()=>{App.showView('chat');App.renderChatShell(false)});
+ }
  await openVoice(page,390);const d=page.getByRole('dialog',{name:'角色語音與語音輸入'});
  await expect(d.getByLabel('配音來源')).toHaveValue('device');
  await d.getByLabel('配音來源').selectOption('custom');
  await expect(d.getByLabel('自動朗讀角色台詞')).toBeDisabled();
  await d.getByLabel('配音角色').selectOption('a');
- await d.getByLabel('TTS 接口網址').fill('https://tts.example.invalid/v1/audio/speech');
- await d.getByLabel('TTS 模型 ID').fill('player-tts');
+ if(personal){
+   const use=d.getByRole('button',{name:'使用我的 TTS 連線'});
+   await use.click();await expect(use).toHaveAttribute('aria-pressed','true');
+   await expect(d.getByLabel('TTS API Key（選填）')).toHaveValue('');
+   await d.getByLabel('TTS 模型 ID').fill('other-model');await expect(use).toHaveAttribute('aria-pressed','false');
+   await use.click();await expect(use).toHaveAttribute('aria-pressed','true');
+   await expect(d.getByLabel('TTS 接口網址')).toHaveValue('https://tts.example.invalid/v1/audio/speech');
+   await expect(d.getByLabel('TTS 模型 ID')).toHaveValue('player-tts');
+ }else{
+   await d.getByLabel('TTS 接口網址').fill('https://tts.example.invalid/v1/audio/speech');
+   await d.getByLabel('TTS 模型 ID').fill('player-tts');
+   await d.getByLabel('TTS API Key（選填）').fill('TTS-PRIVATE');
+ }
  await d.getByLabel('TTS 聲線 ID').fill('voice-a');
- await d.getByLabel('TTS API Key（選填）').fill('TTS-PRIVATE');
  await d.getByLabel('配音角色').selectOption('b');
  await expect(d.getByLabel('TTS 聲線 ID')).toHaveValue('');
  await d.getByLabel('TTS 聲線 ID').fill('voice-b');
@@ -1175,12 +1198,26 @@ for(const cache of [false,true])test('shared BYOK voice is authorized once and u
    expect(route.request().headers().authorization).toBe('Bearer SHARED-PRIVATE');calls.push(route.request().postDataJSON());
    await route.fulfill({headers:{...headers,'content-type':'audio/wav'},body:voiceWav()});
  });
+ if(!cache){
+   await page.waitForFunction(()=>window.BAOPlayerShellV2&&BAOStoryVoice.openPersonalTTS);
+   await page.evaluate(()=>App.showView('me'));
+   await page.locator('#me-view [data-bao-player-action="services"]').click();
+   await page.locator('[data-bao-personal-tts]').click();
+   const settings=page.locator('#bao-personal-tts');
+   await settings.getByLabel('TTS 接口網址').fill('https://tts.example.invalid/v1/audio/speech');
+   await settings.getByLabel('TTS 模型 ID').fill('player-tts');
+   await settings.getByLabel('TTS API Key（選填）').fill('SHARED-PRIVATE');
+   await settings.getByRole('button',{name:'保存 TTS 接口設定'}).click();
+   await expect(settings).toHaveCount(0);expect(calls).toHaveLength(0);
+   await page.evaluate(()=>{App.showView('chat');App.renderChatShell(false)});
+ }
  await page.getByRole('button',{name:'角色語音設定',exact:true}).click();
  const d=page.getByRole('dialog',{name:'角色語音與語音輸入'});
  await d.getByText('使用已保存的自訂聲線（BYOK）',{exact:true}).click();
  const enable=d.getByRole('button',{name:'啟用共用自訂聲線'});
  await enable.click();expect(calls).toHaveLength(0);
- await d.getByLabel('TTS API Key（選填）').fill('SHARED-PRIVATE');
+ if(cache)await d.getByLabel('TTS API Key（選填）').fill('SHARED-PRIVATE');
+ else{await d.getByLabel('使用本頁 TTS 金鑰').check();await expect(d.getByLabel('TTS API Key（選填）')).toHaveValue('');}
  await d.getByLabel('我同意本章節故事及手機私訊／群聊的已選角色文字送至上述 TTS 接口，可能收費').check();
  if(cache)await d.getByLabel('本章節暫存已播放的自訂語音，重播不重新生成（最多 8 段／16 MiB，授權失效即清除）').check();
  await enable.click();await expect(d.locator('p[role="status"]')).toContainText('尚未送出請求');
