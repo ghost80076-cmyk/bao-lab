@@ -107,3 +107,23 @@ test('recap bounds text and excludes ambiguous output items',()=>{
   record({type:'response-end',id:'r',status:'completed'});record({type:'playback-stop',id:'r'});
   assert.equal(l.candidates().some(r=>r.speaker==='npc'),false);
 });
+
+test('local recap is bounded, idempotent, recipient-specific and tied to exact history',async()=>{
+  const messages=[{id:'u1',role:'user',content:'開始'},{id:'a1',role:'assistant',content:'晚安',activeVariant:0}];
+  if(!globalThis.crypto)globalThis.crypto=require('node:crypto').webcrypto;
+  const anchor=await Core.recapAnchor(messages);
+  assert.ok(anchor?.digest);
+  const record={version:1,id:'recap-12345678-1234-1234-1234-123456789abc',threadId:'a-thread',senderId:'a',text:'已確認的紀錄',after:anchor,createdAt:'2026-11-29T00:00:00.000Z'};
+  const rows=Core.appendRecap(undefined,record);
+  assert.deepEqual(Core.appendRecap(rows,record),rows);
+  assert.throws(()=>Core.appendRecap(rows,{...record,text:'不同文字'}));
+  assert.equal(Core.recapRecord({...record,text:'字'.repeat(1201)}),null);
+  assert.throws(()=>Core.recapRecords(Array(41).fill(record)));
+  const target={threadId:'a-thread',senderId:'a'};
+  assert.deepEqual(await Core.recentRecaps(rows,messages,target),rows);
+  assert.deepEqual(await Core.recentRecaps(rows,[...messages,{id:'u2',role:'user',content:'繼續'}],target),rows);
+  for(const changed of [messages.slice(0,1),[{...messages[0],content:'改寫'},messages[1]],[messages[0],{...messages[1],activeVariant:1}]])
+    assert.deepEqual(await Core.recentRecaps(rows,changed,target),[]);
+  for(const other of [{...target,senderId:'b'},{...target,threadId:'b-thread'},{...target,group:true}])
+    assert.deepEqual(await Core.recentRecaps(rows,messages,other),[]);
+});
