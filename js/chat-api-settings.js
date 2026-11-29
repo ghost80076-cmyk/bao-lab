@@ -37,35 +37,61 @@
       node.dataset.connected = connected ? "true" : "false";
     });
   };
-  const close = () => document.getElementById("bao-chat-api-backdrop")?.remove();
+  // A personal draft is deliberately separate from the current story and
+  // never persisted. Only the editor owns its credential in this phase.
+  let personalApi = null;
+  let personalReturnFocus = null;
+  const hasPersonal = () => Boolean(personalApi);
+  const close = () => {
+    const backdrop = document.getElementById("bao-chat-api-backdrop");
+    if (!backdrop) return;
+    const personal = backdrop.dataset.personal === "1";
+    if (personal && backdrop.open) backdrop.close();
+    backdrop.remove();
+    if (personal) {
+      const trigger = personalReturnFocus;
+      personalReturnFocus = null;
+      if (trigger?.isConnected && trigger.closest("#me-view.active")) trigger.focus({ preventScroll: true });
+    }
+  };
+  const closePersonal = () => {
+    if (document.getElementById("bao-chat-api-backdrop")?.dataset.personal === "1") close();
+  };
 
-  const open = () => {
-    if (!App.activeCharacter || !GameState.current) return false;
+  const openEditor = (personal = false, returnFocus = null) => {
+    if (personal ? !document.querySelector("#me-view.active") : (!App.activeCharacter || !GameState.current)) return false;
     close();
-    const api = App.config?.api || {};
-    const allPresets = App.modelPresets || [];
+    if (personal) personalReturnFocus = returnFocus;
+    const api = personal ? (personalApi || {}) : (App.config?.api || {});
+    const allPresets = (App.modelPresets || []).filter(p => !personal ||
+      (p.provider !== "bao-credits" && p.route !== "bao-credits"));
     const hostedProvider = window.BAOCreditsPilot?.provider || "bao-credits";
     const isHostedPreset = preset => preset?.provider === hostedProvider;
     let presets = allPresets;
-    const initialHosted = api.type === hostedProvider || api.route === hostedProvider ||
-      Boolean(window.BAOCreditsPilot?.isAccountConnection?.(api));
+    const initialHosted = !personal && (api.type === hostedProvider || api.route === hostedProvider ||
+      Boolean(window.BAOCreditsPilot?.isAccountConnection?.(api)));
+    const editorHasKey = () => personal ? Boolean(api.key) : hasKey();
     const localExisting = Boolean(localEndpoint(api.baseUrl, api.protocol || "openai"));
     const keyPlaceholder = localExisting
       ? "本機服務預設免填；有啟用 Token 再填"
-      : (hasKey() ? "留空會維持目前金鑰（相同連線）" : "貼上自己的連線金鑰");
+      : (editorHasKey() ? "留空會維持目前金鑰（相同連線）" : "貼上自己的連線金鑰");
     let exactIndex = presets.findIndex(p => p.protocol === api.protocol && p.model === api.model &&
       String(p.base_url || "").replace(/\/+$/, "") === String(api.baseUrl || "").replace(/\/+$/, ""));
     if (exactIndex < 0 && window.BAOCreditsPilot?.isAccountConnection?.(api)) {
       exactIndex = presets.findIndex(p => p.provider === window.BAOCreditsPilot.provider && p.model === api.model);
     }
-    const backdrop = document.createElement("div");
+    const backdrop = document.createElement(personal ? "dialog" : "div");
     backdrop.id = "bao-chat-api-backdrop";
-    backdrop.innerHTML = `<section class="bao-chat-api-dialog" role="dialog" aria-modal="true" aria-labelledby="bao-chat-api-title">
-      <header><h2 id="bao-chat-api-title">目前故事的模型連線</h2><div class="bao-chat-api-head-actions"><button type="button" data-api-help aria-label="模型連線說明" aria-expanded="false" aria-controls="bao-chat-api-intro">?</button><button type="button" data-api-close aria-label="關閉設定">×</button></div></header>
-      <p id="bao-chat-api-intro" class="bao-chat-api-intro">直接為目前故事連接或更換模型。故事、對話、記憶與世界狀態都不會重置。</p>
-      ${isRetiredMiMo(api.model) ? `<p class="bao-chat-api-retired" role="status">目前故事使用 MiMo V2.5 舊模型。小米官方已停止接受舊 Model ID；OpenRouter 舊路由可能仍有第三方供應。建議從下方選擇 MiMo V2.6 Flash，按「套用到目前故事」才會更換，對話與記憶不會重置。</p>` : ""}
-      <form id="bao-chat-api-form" autocomplete="off">
-        <label>連線方式<select name="connectionMode"><option value="hosted">夜灣燈火</option><option value="byok">自備 API／本機模型</option></select></label>
+    if (personal) {
+      backdrop.dataset.personal = "1";
+      backdrop.setAttribute("aria-labelledby", "bao-chat-api-title");
+    }
+    backdrop.innerHTML = `<section class="bao-chat-api-dialog"${personal ? "" : ' role="dialog" aria-modal="true" aria-labelledby="bao-chat-api-title"'}>
+      <header><h2 id="bao-chat-api-title">${personal ? "我的模型連線" : "目前故事的模型連線"}</h2><div class="bao-chat-api-head-actions"><button type="button" data-api-help aria-label="模型連線說明" aria-expanded="false" aria-controls="bao-chat-api-intro">?</button><button type="button" data-api-close aria-label="關閉設定">×</button></div></header>
+      <p id="bao-chat-api-intro" class="bao-chat-api-intro">${personal ? "設定本頁的自備 API 或本機連線，不會變更目前故事，也不會測試連線。重新整理後需重新設定。" : "直接為目前故事連接或更換模型。故事、對話、記憶與世界狀態都不會重置。"}</p>
+      ${!personal && isRetiredMiMo(api.model) ? `<p class="bao-chat-api-retired" role="status">目前故事使用 MiMo V2.5 舊模型。小米官方已停止接受舊 Model ID；OpenRouter 舊路由可能仍有第三方供應。建議從下方選擇 MiMo V2.6 Flash，按「套用到目前故事」才會更換，對話與記憶不會重置。</p>` : ""}
+      <form id="${personal ? "bao-personal-api-form" : "bao-chat-api-form"}" autocomplete="off">
+        <label${personal ? " hidden" : ""}>連線方式<select name="connectionMode">${personal ? "" : '<option value="hosted">夜灣燈火</option>'}<option value="byok">自備 API／本機模型</option></select></label>
         <label>模型<select name="preset"><option value="custom">自訂／保留現有連線</option>${presets.map((p, i) =>
           `<option value="${i}">${escape(p.provider_label || p.provider || "API")} · ${escape(p.label || p.model || "自訂模型")}</option>`).join("")}</select></label>
         <label>連線金鑰（API Key）<input name="key" type="password" autocomplete="off" spellcheck="false" placeholder="${keyPlaceholder}"></label>
@@ -79,7 +105,7 @@
         </details>
         <p class="bao-chat-api-hint">API Key 只保留在目前開啟的頁面記憶體，不寫入故事存檔或備份。</p>
         <p class="bao-chat-api-error" role="status" aria-live="polite"></p>
-        <footer><button type="button" class="secondary" data-api-test>測試連線（可能計費）</button><button type="submit" class="primary">套用到目前故事</button></footer>
+        <footer>${personal ? '<button type="button" class="secondary" data-personal-api-clear>清除本頁設定</button>' : '<button type="button" class="secondary" data-api-test>測試連線（可能計費）</button>'}<button type="submit" class="primary">${personal ? "保存本頁設定" : "套用到目前故事"}</button></footer>
       </form>
     </section>`;
     document.body.appendChild(backdrop);
@@ -100,6 +126,14 @@
     const setError = message => { error.textContent = message || ""; };
     const hint = backdrop.querySelector(".bao-chat-api-hint");
     const noAuthMarker = () => window.BAOLMStudioCore?.NO_AUTH || "BAO_LOCAL_NO_AUTH";
+    const personalType = (raw, protocol, model) => {
+      if (localEndpoint(raw, protocol)) return "lmstudio";
+      const selected = presets[Number(field("preset").value)];
+      return selected && selected.protocol === protocol && normalizeUrl(selected.base_url) === normalizeUrl(raw) && selected.model === model
+        ? (selected.provider || "custom") : "custom";
+    };
+    const personalMatches = (raw, protocol, model) => sameConnection(api, { baseUrl: raw, protocol }) &&
+      api.type === personalType(raw, protocol, model);
     const syncConnectionHint = () => {
       if (field("connectionMode").value === "hosted") {
         if (hint) hint.textContent = "使用帳號燈火計費；模型由夜灣連接，無須填寫 API Key。";
@@ -113,13 +147,14 @@
         if (hint) hint.textContent = "本機 OpenAI-compatible 連線可免 API Key；僅允許 localhost、127.0.0.1 或 ::1 的 HTTP /v1。";
         return;
       }
-      const canReuse = !initialHosted && sameConnection(api, { baseUrl: rawBaseUrl, protocol }) &&
+      const canReuse = !initialHosted && (personal ? personalMatches(rawBaseUrl, protocol, field("model").value.trim()) : sameConnection(api, { baseUrl: rawBaseUrl, protocol })) &&
         String(api.key || "").trim() && String(api.key || "").trim() !== noAuthMarker();
       field("key").placeholder = canReuse ? "留空會維持目前金鑰（相同連線）" : "貼上自己的連線金鑰";
       if (hint) hint.textContent = "API Key 只保留在目前開啟的頁面記憶體，不寫入故事存檔或備份。";
     };
     const currentInput = () => {
       if (field("connectionMode").value === "hosted") {
+        if (personal) throw new Error("夜灣燈火仍由帳號與故事管理。");
         const selected = presets[Number(field("preset").value)];
         if (!isHostedPreset(selected)) throw new Error("請選擇可用的夜灣燈火模型。");
         const candidate = {
@@ -143,9 +178,18 @@
       if (!localTarget && !/^https:\/\/[^\s]+$/i.test(rawBaseUrl)) {
         throw new Error("請使用有效的 HTTPS 連線網址；本機 OpenAI-compatible 服務可使用 http://127.0.0.1 或 http://localhost 的 /v1。");
       }
+      if (personal && !localTarget) {
+        let url;
+        try { url = new URL(rawBaseUrl); } catch {}
+        if (!url || url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
+            url.hostname.toLowerCase() === "api.yorubay.com") {
+          throw new Error("請使用不含帳密、查詢參數或片段的自備 HTTPS 網址；燈火使用原帳號入口。");
+        }
+        if (enteredKey === noAuthMarker()) throw new Error("請輸入自己的 API Key。");
+      }
       const baseUrl = localTarget?.chatUrl || rawBaseUrl;
       const connection = { baseUrl, protocol };
-      const previousKey = !initialHosted && sameConnection(api, connection) ? String(api.key || "").trim() : "";
+      const previousKey = !initialHosted && (personal ? personalMatches(rawBaseUrl, protocol, model) : sameConnection(api, connection)) ? String(api.key || "").trim() : "";
       const key = enteredKey || previousKey || (localTarget ? noAuthMarker() : "");
       const selected = presets[Number(field("preset").value)];
       const matchingPreset = selected && selected.protocol === protocol &&
@@ -161,7 +205,7 @@
         local: Boolean(localTarget),
         cacheMode: localTarget ? "unknown" : (explicitCache ? "explicit" : (matchingPreset?.cache || "unknown")),
         explicitCacheModel: explicitCache ? model : "",
-        cacheEnabled: App.config?.memory?.cache !== false
+        cacheEnabled: personal || App.config?.memory?.cache !== false
       };
       if (!localTarget && window.BAOCreditsPilot?.isAccountConnection?.(candidate)) {
         throw new Error("使用帳號燈火時，請將連線方式切換為「夜灣燈火」。");
@@ -199,9 +243,15 @@
     field("connectionMode").value = initialHosted ? "hosted" : "byok";
     field("connectionMode").addEventListener("change", syncMode);
     syncMode();
-    field("baseUrl").addEventListener("input", syncConnectionHint);
-    field("protocol").addEventListener("change", syncConnectionHint);
+    const changedConnection = () => {
+      if (personal) field("key").value = "";
+      syncConnectionHint();
+    };
+    field("baseUrl").addEventListener("input", changedConnection);
+    field("protocol").addEventListener("change", changedConnection);
+    if (personal) field("model").addEventListener("input", syncConnectionHint);
     field("preset").addEventListener("change", () => {
+      if (personal) field("key").value = "";
       const selected = presets[Number(field("preset").value)];
       if (field("preset").value !== "custom" && selected) {
         field("protocol").value = selected.protocol || "openai";
@@ -220,10 +270,24 @@
       event.currentTarget.setAttribute("aria-expanded", open ? "true" : "false");
     });
     backdrop.addEventListener("click", event => { if (event.target === backdrop) close(); });
+    if (personal) {
+      backdrop.addEventListener("cancel", event => { event.preventDefault(); close(); });
+      backdrop.querySelector("[data-personal-api-clear]").addEventListener("click", () => {
+        personalApi = null;
+        close();
+      });
+    }
     form.addEventListener("submit", event => {
       event.preventDefault();
       try {
         const next = currentInput();
+        if (personal) {
+          personalApi = { type: next.type, route: next.route, protocol: next.protocol, model: next.model,
+            baseUrl: next.baseUrl, key: next.key, local: next.local, cacheMode: next.cacheMode,
+            explicitCacheModel: next.explicitCacheModel };
+          close();
+          return;
+        }
         const wasOffline = Boolean(App.config?.offlineWorldPreview);
         App.config.api = next;
         App.config.demoMode = false;
@@ -244,7 +308,7 @@
         input?.focus();
       } catch (cause) { setError(cause.message || "模型連線設定無效。"); }
     });
-    backdrop.querySelector("[data-api-test]").onclick = async event => {
+    if (!personal) backdrop.querySelector("[data-api-test]").onclick = async event => {
       const button = event.currentTarget;
       try {
         const candidate = currentInput();
@@ -256,9 +320,12 @@
       } catch (cause) { setError(`連線測試失敗：${cause.message || cause}`); }
       finally { button.disabled = false; }
     };
-    field(initialHosted ? "preset" : (hasKey() ? "model" : "key")).focus();
+    if (personal) backdrop.showModal();
+    field(personal ? "preset" : (initialHosted ? "preset" : (hasKey() ? "model" : "key"))).focus();
     return true;
   };
+  const open = () => openEditor();
+  const openPersonal = returnFocus => openEditor(true, returnFocus);
 
   const restore = save => {
     if (!save) { alert("目前沒有存檔。"); return false; }
@@ -317,6 +384,10 @@
       #bao-chat-api-toolbar [data-bao-api-status]{font-size:13px;overflow-wrap:anywhere;color:#d6e7d7}
       #bao-chat-api-toolbar [data-connected="false"]{color:#ffd7a0}
       #bao-chat-api-toolbar button{width:auto;min-height:38px}
+      #bao-chat-api-backdrop[data-personal="1"]{box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0}
+      #bao-chat-api-backdrop[data-personal="1"] .bao-chat-api-dialog{box-sizing:border-box;background:var(--yoru-card,#20232d);color:var(--yoru-text,#f4f4fa)}
+      #bao-chat-api-backdrop[data-personal="1"] .bao-chat-api-intro{display:block}
+      #bao-chat-api-backdrop[data-personal="1"] footer button{min-height:44px}
       #bao-chat-api-backdrop{position:fixed;inset:0;z-index:10020;display:flex;align-items:center;justify-content:center;overflow-y:auto;padding:16px;background:rgba(0,0,0,.78)}
       .bao-chat-api-dialog{width:min(100%,540px);max-height:calc(100dvh - 32px);overflow-y:auto;padding:clamp(18px,4vw,28px);background:#20232d;color:#f4f4fa;border:1px solid #62677a;border-radius:18px;box-shadow:0 16px 52px #0008}
       .bao-chat-api-dialog header,.bao-chat-api-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -362,5 +433,5 @@
     App.sendMessage = (...args) => sendGateWrapper(originalSend, ...args);
   }
   installEntries();
-  window.BAOChatAPISettings = { open, restore, refresh: status };
+  window.BAOChatAPISettings = { open, restore, refresh: status, openPersonal, closePersonal, hasPersonal };
 })();

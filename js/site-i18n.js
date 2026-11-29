@@ -192,6 +192,24 @@
     "你的夜灣桌面。故事、人物與服務，都從這裡出發。": ["你的夜湾桌面。故事、人物与服务，都从这里出发。", "Your YoruBay desktop. Stories, characters and services start here."],
     "最近的故事": ["最近的故事", "Recent story"],
     "我的 App": ["我的 App", "My apps"],
+    "查看服務來源與設定位置；不會自動測試連線。": ["查看服务来源与设置位置；不会自动测试连接。","See service sources and settings. Connections are not tested automatically."],
+    "設定我的模型": ["设置我的模型","Set up my model"],
+    "本頁已有設定，尚未驗證；尚未接入新故事。": ["本页已有设置，尚未验证；尚未接入新故事。","Configured in this page, not verified or linked to new stories yet."],
+    "模型設定仍在載入，請稍後再試。": ["模型设置仍在加载，请稍后再试。","Model settings are still loading. Try again."],
+    "我的模型連線": ["我的模型连接","My model connection"],
+    "設定本頁的自備 API 或本機連線，不會變更目前故事，也不會測試連線。重新整理後需重新設定。": ["设置本页的自备 API 或本地连接，不会更改当前故事，也不会测试连接。刷新后需要重新设置。","Set up a BYOK or local connection for this page. This does not change the current story or test the connection. Reconfigure after reload."],
+    "清除本頁設定": ["清除本页设置","Clear page settings"],
+    "保存本頁設定": ["保存本页设置","Save page settings"],
+    "連線方式": ["连接方式","Connection type"],
+    "自備 API／本機模型": ["自备 API／本地模型","BYOK / local model"],
+    "自訂／保留現有連線": ["自定义／保留现有连接","Custom / keep current connection"],
+    "連線格式（Protocol）": ["连接格式（Protocol）","Protocol"],
+    "關閉設定": ["关闭设置","Close settings"],
+    "模型連線說明": ["模型连接说明","Model connection help"],
+    "留空會維持目前金鑰（相同連線）": ["留空会保留当前密钥（相同连接）","Leave blank to keep the key for this connection"],
+    "API Key 只保留在目前開啟的頁面記憶體，不寫入故事存檔或備份。": ["API Key 只保留在当前页面内存中，不写入故事存档或备份。","The API key stays in this page's memory, not saves or backups."],
+    "請使用不含帳密、查詢參數或片段的自備 HTTPS 網址；燈火使用原帳號入口。": ["请使用不含账号密码、查询参数或片段的自备 HTTPS 网址；灯火使用原账号入口。","Use your own HTTPS URL without credentials, query or fragment. Use the account entry for Lights."],
+    "請輸入自己的 API Key。": ["请输入自己的 API Key。","Enter your own API key."],
     "服務連線": ["服务连接","Service connections"],
     "模型、圖片與語音": ["模型、图片与语音","Models, images & voice"],
     "服務設定中心": ["服务设置中心","Service center"],
@@ -354,7 +372,7 @@
     "[contenteditable], [data-i18n-skip], " +
     "script, style, noscript, code, pre, textarea";
   const ROOTS = ".topbar, .author-topbar, #bao-mobile-nav, #home-view, #explore-view, #builder-view, #me-view, #chat-view, " +
-    ".app-shell > footer, .bao-player-modal, .yb-wrap, body.bao-brand-document > main, body > header";
+    ".app-shell > footer, .bao-player-modal, .yb-wrap, body.bao-brand-document > main, body > header, #bao-chat-api-backdrop[data-personal='1']";
   const originalNodes = new WeakMap();
   const originalAttributes = new WeakMap();
 
