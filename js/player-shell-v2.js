@@ -220,7 +220,9 @@
       personalLaunchEpoch++;
       if (!section.classList.contains("active") || serviceDialog.open) return;
       const note = serviceDialog.querySelector(".bao-personal-services-note");
-      note.textContent = window.BAOChatAPISettings?.hasPersonal?.() ? "本頁已有設定，尚未驗證；尚未接入新故事。" : "尚未在此驗證連線";
+      const api = window.BAOChatAPISettings;
+      note.textContent = api?.canUsePersonal?.() ? "本頁已有設定，可在新故事選用；尚未驗證連線。" :
+        api?.hasPersonal?.() ? "本頁已有設定，尚未驗證；此連線仍須在故事內設定。" : "尚未在此驗證連線";
       serviceDialog.showModal();
       serviceDialog.querySelector("[data-bao-services-close]").focus({ preventScroll: true });
     });

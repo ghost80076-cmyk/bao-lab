@@ -120,6 +120,19 @@
       help.textContent = "讓包包帶我完成連線 →";
     } else if (help) delete help.dataset.baoOpenGuide;
 
+    const personalButton = $("bao-use-personal-connection");
+    const personalNote = $("bao-personal-connection-note");
+    const personal = window.BAOChatAPISettings;
+    if (personalButton) {
+      const available = Boolean(personal?.canUsePersonal?.());
+      const selected = Boolean(personal?.hasBuilderPersonal?.());
+      personalButton.hidden = !available;
+      personalButton.setAttribute("aria-pressed", String(selected));
+      if (personalNote) {
+        personalNote.hidden = !available;
+        personalNote.textContent = selected ? "已選用本頁連線；修改模型或連線設定後需重新選用。" : "已在「我的」設定模型？可直接選用本頁連線。";
+      }
+    }
     const quickIntro = $("bao-quick-intro");
     const progressNote = $("bao-first-run-ai-note");
     if (quickIntro && view.dataset.baoSetup === "quick") {
@@ -279,7 +292,7 @@
       ? '<button type="button" class="primary" data-bao-guide="start-story">設定好了，進入故事</button>'
       : '<button type="button" class="primary" data-bao-guide="next-step">繼續記憶設定</button>';
     const currentRoute = route();
-    const hasKey = Boolean(String($("api-key")?.value || "").trim());
+    const hasKey = Boolean(String($("api-key")?.value || "").trim() || window.BAOChatAPISettings?.hasBuilderPersonal?.());
     const currentProvider = provider()?.value || "";
     const currentProviderLabel = provider()?.selectedOptions?.[0]?.textContent?.trim() || "目前服務";
 
@@ -520,6 +533,8 @@
           </button>
         </div>
         <div class="bao-connection-mode-foot">
+          <button type="button" class="secondary" id="bao-use-personal-connection" aria-pressed="false" hidden>使用我的模型連線</button>
+          <p id="bao-personal-connection-note" role="status" hidden></p>
           <p id="bao-connection-note" role="status"></p>
           <div class="bao-connection-help-links">
             <a id="bao-connection-account" href="account.html" hidden>登入／查看我的燈火 →</a>
@@ -530,6 +545,15 @@
       (intro || step.querySelector("h3"))?.insertAdjacentElement("afterend", box);
       box.querySelectorAll("[data-bao-connection]").forEach(button =>
         button.addEventListener("click", () => selectRoute(button.dataset.baoConnection)));
+      $("bao-use-personal-connection")?.addEventListener("click", () => {
+        if (window.BAOChatAPISettings?.usePersonalForBuilder?.()) {
+          guideSession.connectionChoice = "byok";
+          guideSession.providerChoice = provider()?.value || "";
+        }
+        sync();
+        window.BAOStoryStartReadiness?.sync?.();
+        renderGuide();
+      });
     }
 
     step.classList.add("bao-builder-ai-v2");
@@ -544,6 +568,14 @@
     ensureGuide();
     provider()?.addEventListener("change", sync);
     model()?.addEventListener("change", sync);
+    view.addEventListener("input", event => {
+      if (event.target?.matches?.("#api-key,#model-id,#base-url,#bao-builder-discovery-protocol")) sync();
+    });
+    view.addEventListener("change", event => {
+      if (event.target?.matches?.("#api-key,#model-id,#base-url,#bao-builder-discovery-protocol")) sync();
+    });
+    new MutationObserver(() => { if (view.classList.contains("active")) sync(); })
+      .observe(view, { attributes: true, attributeFilter: ["class"] });
     if (provider()) new MutationObserver(sync).observe(provider(), { childList: true });
     new MutationObserver(markConditionalSurfaces).observe(step, { childList: true, subtree: true });
     setTimeout(() => { markFields(); sync(); }, 250);
