@@ -1370,6 +1370,16 @@ for(const width of [320,1440])test('optional realtime call uses single consent a
    const review=d.getByLabel('確認通話紀錄（可修改）');
    await expect(review).toHaveValue('玩家：晚安\n角色：完整台詞');
    await review.fill('玩家確認：晚安，角色已道別。');
+   await d.getByRole('button',{name:'確認並保存通話紀錄'}).click();
+   await expect(d).toContainText('通話紀錄已確認保存到本機，未呼叫額外模型。',{timeout:20000});
+   expect(await page.evaluate(async()=>{
+     const refs=BAOStoryLibrary.refs(),stored=await BAOStoryLibrary.reconstruct(refs.storyId,refs.chapterId);
+     const rows=stored.state.phoneCallRecaps;
+     const target={threadId:'private-a',senderId:'a'};
+     return {text:rows[0].text,count:rows.length,match:(await BAOStoryRealtimeVoice.recentRecaps(rows,Chat.messages,target)).length,
+       other:(await BAOStoryRealtimeVoice.recentRecaps(rows,Chat.messages,{threadId:'private-b',senderId:'b'})).length,
+       secret:JSON.stringify(rows).includes('ek_fixture')};
+   })).toEqual({text:'玩家確認：晚安，角色已道別。',count:1,match:1,other:0,secret:false});
    await d.getByRole('button',{name:'確認並帶回故事草稿'}).click();
    await expect(page.locator('#user-input')).toHaveValue('【KakaoTalk 已結束即時通話紀錄｜對象：["private-a","a"]】玩家確認：晚安，角色已道別。');
    expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before);
