@@ -9,7 +9,21 @@
   const anchor = () => Chat.messages.length ? {
     id: Chat.messages.at(-1).id, signature: BAOEpisodicMemory.signature(Chat.messages.at(-1))
   } : null;
-  const valid = item => !item.anchor || Chat.messages.some(m => m.id === item.anchor.id && BAOEpisodicMemory.signature(m) === item.anchor.signature);
+  const anchorValid = item => !item.anchor || Chat.messages.some(m => m.id === item.anchor.id && BAOEpisodicMemory.signature(m) === item.anchor.signature);
+  const callSourceValid = (item,proofs=new Map()) => {
+    if(!item.callSource)return true;
+    const R=window.BAOStoryRealtimeVoice,source=item.callSource,state=GameState.current;
+    if(!R||!state||item.kind!=='decision')return false;
+    let rows;try{rows=R.recapRecords(state.phoneCallRecaps);}catch(_){return false;}
+    const row=rows.find(r=>r.id===source.id),plan=row?.callSchedule;
+    if(!plan||plan.actor.id!==item.npcId||plan.actor.name!==item.actor||plan.text!==item.text||
+      source.digest!==row.after.digest||item.anchor?.id!==row.after.id||Chat.messages[row.after.index]?.id!==row.after.id||
+      source.inMinutes!==plan.inMinutes||!Number.isSafeInteger(source.createdTick)||item.due!==source.createdTick+plan.inMinutes||
+      !state.npcs?.some(n=>n.npc_id===plan.actor.id&&n.name===plan.actor.name)||!sameActor(item.actor,plan.actor.name))return false;
+    if(!proofs.has(row.after.index))proofs.set(row.after.index,R.recapTimelineProof(Chat.messages,row.after.index,BAOEpisodicMemory.signature));
+    return typeof source.prefixProof==='string'&&proofs.get(row.after.index)===source.prefixProof;
+  };
+  const valid = (item,proofs) => anchorValid(item)&&callSourceValid(item,proofs);
   const resolutionValid = item => {
     const proof = item.resolution;
     return Boolean(proof?.evidence?.id && typeof proof.quote === 'string' && Chat.messages.some(m =>
@@ -25,7 +39,8 @@
   const localSchedules = () => {
     const actors = BAOEpisodicMemory.audience({state:GameState.current,config:App.config,primary:App.activeCharacter?.name || ''});
     if (!actors.length) return [];
-    return (GameState.current?.npcTimeline?.schedules || []).filter(s => valid(s) &&
+    const proofs=new Map();
+    return (GameState.current?.npcTimeline?.schedules || []).filter(s => valid(s,proofs) &&
       valid({anchor:s.completedAnchor}) && actors.every(a => sameActor(a,s.actor)) &&
       (s.status !== 'resolved' || resolutionValid(s)));
   };
@@ -96,11 +111,37 @@
       due:clock()+delay,status:'scheduled',anchor:anchor()});
     return true;
   };
+  // Explicitly confirmed excerpt only. This is an ordinary existing pending
+  // decision schedule, not an automatic conclusion drawn from a transcript.
+  const scheduleFromRecap = input => {
+    const R=window.BAOStoryRealtimeVoice,state=GameState.current;
+    if(!R||!state||!Number.isSafeInteger(state.worldClock?.tickMinutes)||state.worldClock.tickMinutes<0)return null;
+    const row=R.recapRecord(input),plan=row?.callSchedule;
+    if(!plan||row.after.index!==Chat.messages.length-1||row.after.id!==Chat.messages.at(-1)?.id)return null;
+    let rows;try{rows=R.recapRecords(state.phoneCallRecaps);}catch(_){return null;}
+    if(!rows.some(r=>JSON.stringify(r)===JSON.stringify(row)))return null;
+    const npc=state.npcs?.filter(n=>n.npc_id===plan.actor.id&&n.name===plan.actor.name);
+    if(npc?.length!==1||!sameActor(npc[0].name,plan.actor.name))return null;
+    const existing=(state.npcTimeline?.schedules||[]).filter(s=>s.callSource?.id===row.id);
+    if(existing.length)return existing.length===1&&valid(existing[0])?clone(existing[0]):null;
+    const tick=clock(),proof=R.recapTimelineProof(Chat.messages,row.after.index,BAOEpisodicMemory.signature);
+    if(!proof||!Number.isSafeInteger(tick+plan.inMinutes)||(state.npcTimeline?.schedules||[]).filter(s=>['scheduled','ready'].includes(s.status)).length>=50)return null;
+    const before=state.npcTimeline===undefined?undefined:clone(state.npcTimeline),beforeClock=clone(state.worldClock);
+    const restore=()=>{if(before===undefined)delete state.npcTimeline;else state.npcTimeline=before;state.worldClock=beforeClock;};
+    try{
+      if(!schedule({npcId:plan.actor.id,text:plan.text,inMinutes:plan.inMinutes,kind:'decision'})){restore();return null;}
+      const task=state.npcTimeline.schedules.at(-1);
+      task.callSource={id:row.id,digest:row.after.digest,prefixProof:proof,createdTick:tick,inMinutes:plan.inMinutes};
+      if(!valid(task)){restore();return null;}
+      return clone(task);
+    }catch(_){restore();return null;}
+  };
   const advance = () => {
     const data = GameState.current?.npcTimeline;
     if (data?.version !== 1 || !Array.isArray(data.schedules)) return;
+    const proofs=new Map();
     for (const item of data.schedules.slice(-120)) {
-      if (item.status !== 'scheduled' || !valid(item) || !Number.isSafeInteger(item.due) || item.due > clock()) continue;
+      if (item.status !== 'scheduled' || !valid(item,proofs) || !Number.isSafeInteger(item.due) || item.due > clock()) continue;
       const npc = GameState.current.npcs?.find(n => n.npc_id === item.npcId && sameActor(n.name,item.actor));
       if (!npc) continue;
       // Present/unknown characters need the active scene to decide what happens.
@@ -117,7 +158,8 @@
       .flatMap(event => event.knowledge.filter(k => BAOEpisodicMemory.resolveActor ? sameActor(k.actor,npc.name) : aliases.includes(k.actor)).map(k => ({
         id:event.id,time:event.time,text:k.claim,mode:k.mode,certainty:event.certainty,source:'message',actor:k.actor,evidence:Array.isArray(k.evidence)?k.evidence:[]
       })));
-    const schedules = (GameState.current.npcTimeline?.schedules || []).filter(s => s.npcId === npcId && valid(s))
+    const proofs=new Map();
+    const schedules = (GameState.current.npcTimeline?.schedules || []).filter(s => s.npcId === npcId && valid(s,proofs))
       .map(s => ({...clone(s),status:s.status === 'resolved' && (!resolutionValid(s) || !valid({anchor:s.completedAnchor})) || s.status === 'completed' && !valid({anchor:s.completedAnchor}) ? 'invalidated' : s.status}));
     return {npcId,name:npc.name,events,schedules};
   };
@@ -227,5 +269,5 @@
     });
     document.body.appendChild(root); document.addEventListener('keydown', onKey); render(); root.querySelector('button').focus();
   };
-  window.BAONPCTimeline = Object.freeze({schedule,advance,snapshot,promptBlock,open,pendingContext,resolutionContract,checkedResolutions,reopen,reviewSources});
+  window.BAONPCTimeline = Object.freeze({schedule,scheduleFromRecap,advance,snapshot,promptBlock,open,pendingContext,resolutionContract,checkedResolutions,reopen,reviewSources});
 })();
