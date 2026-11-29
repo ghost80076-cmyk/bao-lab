@@ -61,3 +61,154 @@ for (const width of [390, 375, 1280]) {
     }
   });
 }
+
+/* YoruOS P0: measure the existing quick path, not a new onboarding flow.
+ * Every model request is synthetic; no real account, key, billing or inference.
+ * Counts describe this scripted path, not the minimum possible human clicks. */
+test.describe('YoruOS P0 player journey baseline', () => {
+  test.use({ serviceWorkers: 'block' });
+  for (const width of [390, 1280]) {
+    test(`quick start and cold resume baseline at ${width}px`, async ({ page }, testInfo) => {
+      test.setTimeout(90000);
+      await page.setViewportSize({ width, height: 844 });
+      const origin = 'https://yoruos-baseline.invalid';
+      const endpoint = origin + '/v1/chat/completions';
+      const firstReply = '夜灣旅程測試：第一輪有效回覆。';
+      const resumedReply = '夜灣旅程測試：續玩有效回覆。';
+      const metrics = { viewport: width, browser: testInfo.project.name, scenario: 'custom BYOK mock, cold resume',
+        actions: [], mockRequests: [], blockedPosts: 0, missingKeyBlocks: 0, resumedKeyRefills: 0,
+        firstReplyVisible: false, resumedReplyVisible: false };
+      let phase = 'new';
+      const start = Date.now();
+      const elapsed = () => Date.now() - start;
+      const action = async (name, kind, operation) => {
+        const step = { phase, name, kind, startMs: elapsed(), completed: false };
+        metrics.actions.push(step);
+        await operation();
+        step.completed = true;
+        step.endMs = elapsed();
+      };
+      const click = (name, locator) => action(name, 'click', () => locator.click());
+      const fill = (name, locator, value) => action(name, 'fill', () => locator.fill(value));
+      const select = (name, locator, value) => action(name, 'select', () => locator.selectOption(value));
+      const noKeyInSave = () => page.evaluate(() => { const save = Storage.loadStory(); return Boolean(save?.config?.api) && !save.config.api.key; });
+      await page.route('**/*', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.origin === origin && request.method() === 'OPTIONS') {
+          return route.fulfill({ status: 204, headers: {
+            'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS',
+            'access-control-allow-headers': 'authorization, content-type'
+          } });
+        }
+        if (request.method() === 'POST') {
+          if (url.origin !== origin || url.pathname !== '/v1/chat/completions') {
+            metrics.blockedPosts++;
+            return route.abort();
+          }
+          const record = { phase, receivedMs: elapsed(), fulfilledMs: null };
+          metrics.mockRequests.push(record);
+          await route.fulfill({ status: 200, contentType: 'application/json',
+            headers: { 'access-control-allow-origin': '*' },
+            body: JSON.stringify({ choices: [{ message: { content: phase === 'new' ? firstReply : resumedReply }, finish_reason: 'stop' }],
+              usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }) });
+          record.fulfilledMs = elapsed();
+          return;
+        }
+        return route.continue();
+      });
+      // A mock endpoint never leaves the browser. Do not log field values or request bodies.
+      try {
+        await waitForApp(page);
+        await page.waitForFunction(() => window.BAOQuickSetup && window.BAOStoryStartReadiness && window.BAOPlayerBuilderV2);
+        metrics.homeReadyMs = elapsed();
+        await click('explore', page.locator('#home-view [data-view="explore"]'));
+        const card = page.locator('article').filter({ hasText: '林沉風 - 見過黑暗的人' });
+        await click('select-work', card);
+        await click('view-work', page.getByRole('button', { name: '查看作品', exact: true }));
+        await click('start-work', page.getByRole('button', { name: '開始故事' }));
+        await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup', 'quick');
+        const byok = page.locator('button[data-bao-connection="byok"]');
+        if (await byok.isVisible()) await click('choose-byok', byok);
+        await select('choose-custom-provider', page.locator('#api-type'), 'custom');
+        await fill('model-id', page.locator('#model-id'), 'yoruos-baseline');
+        await fill('endpoint', page.locator('#base-url'), endpoint);
+        await expect(page.locator('#api-key')).toHaveValue('');
+        let alertSeen = false;
+        const onDialog = async dialog => { alertSeen = true; await dialog.accept(); };
+        page.on('dialog', onDialog);
+        try {
+          await click('start-without-key', page.locator('#start-story'));
+        } finally { page.off('dialog', onDialog); }
+        await expect(page.locator('#builder-view')).toHaveClass(/active/);
+        await expect(page.locator('#chat-view')).not.toHaveClass(/active/);
+        metrics.missingKeyBlocks++;
+        metrics.missingKeyAlert = alertSeen;
+        expect(metrics.mockRequests).toHaveLength(0);
+        await fill('initial-key', page.locator('#api-key'), 'SYNTHETIC_YORUOS_KEY');
+        await click('start-connected-story', page.locator('#start-story'));
+        await expect(page.locator('#chat-view')).toHaveClass(/active/);
+        await expect(page.locator('#user-input')).toBeVisible();
+        await page.waitForFunction(() => window.BAOExtensionLoadHealth?.snapshot().story === 'ready');
+        metrics.storyReadyMs = elapsed();
+        await fill('first-message', page.locator('#user-input'), '測試第一輪旅程。');
+        metrics.firstSendMs = elapsed();
+        await click('send-first-message', page.locator('#chat-view .composer button.primary'));
+        await expect(page.locator('#chat-stream .message.assistant .bubble').last()).toContainText(firstReply, { timeout: 30000 });
+        metrics.firstReplyMs = elapsed();
+        metrics.firstReplyVisible = true;
+        await page.evaluate(async () => { await Storage.flush(); await window.BAOStoryLibrary?.flush?.(); });
+        expect(await noKeyInSave()).toBe(true);
+        const original = await page.evaluate(() => ({ character: App.activeCharacter.id, messages: Chat.messages.map(m => [m.id, m.role, m.content]) }));
+        expect(original.messages.some(m => m[2].includes('夜灣旅程測試：第一輪有效回覆。'))).toBe(true);
+        phase = 'resume';
+        metrics.reloadMs = elapsed();
+        await page.reload();
+        await expect(page.locator('#home-continue')).toBeVisible();
+        metrics.resumeReadyMs = elapsed();
+        await click('resume-from-home', page.locator('#home-continue'));
+        await expect(page.locator('#chat-view')).toHaveClass(/active/);
+        const dialog = page.getByRole('dialog', { name: '目前故事的模型連線' });
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator('[name="model"]')).toHaveValue('yoruos-baseline');
+        await expect(dialog.locator('[name="key"]')).toHaveValue('');
+        await click('dismiss-reconnect', dialog.getByRole('button', { name: '關閉設定' }));
+        await expect(dialog).toHaveCount(0);
+        await expect(page.locator('#chat-stream .message.assistant .bubble').last()).toContainText(firstReply);
+        await page.waitForFunction(() => window.BAOExtensionLoadHealth?.snapshot().story === 'ready');
+        await fill('resume-draft', page.locator('#user-input'), '測試續玩草稿。');
+        const requestCount = metrics.mockRequests.length;
+        await click('send-without-key', page.locator('#chat-view .composer button.primary'));
+        await expect(dialog).toBeVisible();
+        await expect(page.locator('#user-input')).toHaveValue('測試續玩草稿。');
+        expect(metrics.mockRequests).toHaveLength(requestCount);
+        metrics.missingKeyBlocks++;
+        await fill('resume-key', dialog.locator('[name="key"]'), 'SYNTHETIC_YORUOS_KEY');
+        metrics.resumedKeyRefills++;
+        await click('apply-connection', dialog.getByRole('button', { name: '套用到目前故事' }));
+        await expect(dialog).toHaveCount(0);
+        await expect(page.locator('#user-input')).toHaveValue('測試續玩草稿。');
+        expect(await page.evaluate(() => ({ character: App.activeCharacter.id, messages: Chat.messages.map(m => [m.id, m.role, m.content]) }))).toEqual(original);
+        metrics.resumeSendMs = elapsed();
+        await click('send-resume-message', page.locator('#chat-view .composer button.primary'));
+        await expect(page.locator('#chat-stream .message.assistant .bubble').last()).toContainText(resumedReply, { timeout: 30000 });
+        metrics.resumeReplyMs = elapsed();
+        metrics.resumedReplyVisible = true;
+        await page.evaluate(async () => { await Storage.flush(); await window.BAOStoryLibrary?.flush?.(); });
+        expect(await noKeyInSave()).toBe(true);
+        expect(metrics.mockRequests.filter(r => r.phase === 'new').length).toBeGreaterThan(0);
+        expect(metrics.mockRequests.filter(r => r.phase === 'resume').length).toBeGreaterThan(0);
+      } finally {
+        // Preserve partial evidence if a step fails. Never invent missing values.
+        metrics.finishedMs = elapsed();
+        metrics.actionCounts = {};
+        for (const step of metrics.actions.filter(a => a.completed)) {
+          const key = step.phase + ':' + step.kind;
+          metrics.actionCounts[key] = (metrics.actionCounts[key] || 0) + 1;
+        }
+        console.log('YORUOS_P0_BASELINE', JSON.stringify(metrics));
+        await testInfo.attach('yoruos-p0-baseline.json', { body: JSON.stringify(metrics, null, 2), contentType: 'application/json' });
+      }
+    });
+  }
+});
