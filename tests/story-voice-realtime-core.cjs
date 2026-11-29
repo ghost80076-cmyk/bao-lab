@@ -164,3 +164,26 @@ test('story recall requires explicit consent, matching stable actor, intact pref
   assert.equal((await Core.storyRecap({...args,explicit:true,audience:[],input:'【電話】晚安'})).text,'約定晚餐');
   assert.equal(await Core.storyRecap({...args,target:{...target,senderId:'b'},explicit:true}),null);
 });
+
+test('realtime reuses original NPC personality and only authorized public worldbook snapshots',()=>{
+  const worldbookCore=require('../js/worldbook-library-core.js');
+  const target={threadId:'ta',senderId:'a'};
+  const display={apps:['kakao'],contacts:[{id:'a',name:'A'}],threads:[{id:'ta',participants:['a'],messages:[]}]};
+  const entry=(id,extra={})=>({id,title:id,mode:'foundation',content:id.toUpperCase(),knowledge_scope:'actors',known_by:['A'],...extra});
+  const pack=(id,entries,extra={})=>({schema:'yorubay-worldbook-pack',version:1,meta:{id,name:id,visibility:'public',world:'general',...extra},entries});
+  const publicPack=pack('public-pack',[entry('a-lore'),entry('locked',{requires:['key']}),entry('wrong',{known_by:['B']}),entry('shared',{knowledge_scope:'shared'}),entry('disabled',{enabled:false}),entry('review',{review_required:true}),entry('keyword',{mode:'keyword',keywords:['A']})]);
+  const privatePack=pack('private-pack',[entry('private')],{visibility:'private'});
+  const state={npcs:[{name:'A',npc_id:'npc-1',personality:'現時人格',location:'現時位置'}],worldbookLibrary:{version:1,installed:[publicPack,privatePack],enabled:['public-pack','private-pack']}};
+  const card={name:'World',system_prompt:'NEVER_COPY',initial_state:{npcs:[{name:'A',personality:'作者原始人格',location:'舊位置',speech_style:'原始口吻',notes:'PRIVATE_NOTE'},{name:'B',personality:'OTHER_NPC'}]}};
+  const args={target,display,state,card,resolveActor:n=>n,worldbookCore,canReadActors:(e,actors)=>actors.every(a=>e.known_by.includes(a))};
+  const data=Core.actorContext(args),prompt=Core.callInstructions(data);
+  for(const value of ['作者原始人格','現時人格','現時位置','原始口吻','A-LORE'])assert.ok(prompt.includes(value),value);
+  for(const value of ['NEVER_COPY','舊位置','PRIVATE_NOTE','OTHER_NPC','LOCKED','WRONG','SHARED','DISABLED','REVIEW','KEYWORD','PRIVATE'])assert.ok(!prompt.includes(value),value);
+  assert.equal(Core.actorContext({...args,details:false}).actorLore,undefined);
+  assert.equal(Core.actorContext({...args,state:{...state,worldbookLibrary:{...state.worldbookLibrary,enabled:['public-pack','missing']}}}).actorLore,undefined);
+  assert.equal(Core.actorContext({...args,card:{...card,prompt_options:{include_npcs:false}}}).actor.fields.authoredPersonality,undefined);
+  assert.equal(Core.actorContext({...args,card:{...card,initial_state:{npcs:[...card.initial_state.npcs,{name:'A',personality:'duplicate'}]}}}).actor.fields.authoredPersonality,undefined);
+  const primary=Core.actorContext({...args,target:{threadId:'',senderId:'A'},display:{apps:['kakao'],contactName:'A',chat:[]},state:{npcs:[{name:'B'}]},card:{id:'card-a',name:'A',profile:{'說話方式':'簡短','性格':'冷靜'},system_prompt:'PRIVATE'},config:{narrativeMode:'immersive'}});
+  assert.equal(primary.actor.fields['說話方式'],'簡短');
+  assert.equal(primary.actor.identity.id,'card-a');
+});
