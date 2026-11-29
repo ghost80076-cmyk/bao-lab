@@ -127,7 +127,7 @@
      finally{saving=false;if(!disposed&&selected)sync();}
    });
    const actions=el('div');actions.className='yoru-call-actions';actions.append(start,mute,interrupt,stop,back);
-   const note=el('p','實驗性功能：需自備相容 OpenAI Realtime 短效憑證，不接受一般 API Key。最長 5 分鐘（非金額上限）。只送已審核的對象上下文（角色欄位、有效個人認知與日程、故事時間、近期私訊），不傳完整角色卡、其他聊天室或全局秘密。上下文不完整時不推測角色設定。逐字稿不會自動存檔；結束連線後可確認本機保存（隨現有故事備份／已啟用同步），或帶回故事草稿自行送出。保存不另呼叫模型；預設僅本機保存，可選擇讓同一角色的後續單獨故事互動參考，不加入全局記憶。玩家轉錄依憑證設定提供，可能不完整。');
+   const note=el('p','實驗性功能：需自備相容 OpenAI Realtime 短效憑證，不接受一般 API Key。最長 5 分鐘（非金額上限）。只送已審核的對象上下文（原作與當前角色欄位、已授權的公開世界書條目、有效個人認知與日程、故事時間、近期私訊），不傳完整角色卡、其他聊天室或全局秘密。上下文不完整時不推測角色設定。逐字稿不會自動存檔；結束連線後可確認本機保存（隨現有故事備份／已啟用同步），或帶回故事草稿自行送出。保存不另呼叫模型；預設僅本機保存，可選擇讓同一角色的後續單獨故事互動參考，不加入全局記憶。玩家轉錄依憑證設定提供，可能不完整。');
    panel.append(note,previous,key.wrap,model,instructions.wrap,consent.wrap,status,actions,log,reviewHint,review.wrap,recall.wrap,saveLocal,handoff,audio);
    review.input.addEventListener('input',sync);
    for(const input of [key.input,instructions.input])input.addEventListener('input',()=>{consent.input.checked=false;sync();});
