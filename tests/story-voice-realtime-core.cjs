@@ -67,3 +67,14 @@ test('reject standard key and stop microphone even when permission resolves afte
   const closed=Core.createSession({adapter:late,active:()=>true,consent:true});const pending=closed.start();closed.close();gate.resolve(g.stream);
   assert.equal(await pending,false);assert.equal(g.track.stopped,1);assert.equal(g.requests.length,0);
 });
+
+test('issuer response must be short-lived and declare a realtime model',()=>{
+  const good={value:'ek_fixture123456789',expires_at:61,session:{type:'realtime',model:'fixture-realtime'}};
+  assert.deepEqual(Core.parseClientSecret(JSON.stringify(good),1000),{value:good.value,expires_at:61,model:'fixture-realtime'});
+  for(const bad of [{...good,value:'sk-secret'},{...good,expires_at:1},{...good,expires_at:1000},{...good,session:{type:'transcription',model:'fixture'}},{...good,session:{type:'realtime'}}])
+    assert.throws(()=>Core.parseClientSecret(JSON.stringify(bad),1000));
+});
+test('model mismatch fails closed before microphone can be enabled',async()=>{
+  const f=fixture(),s=Core.createSession({adapter:f.make({expectedModel:'reviewed-model'}),active:()=>true,consent:true});
+  assert.equal(await s.start(),false);assert.equal(f.track.stopped,1);assert.equal(f.pc.closed,1);
+});
