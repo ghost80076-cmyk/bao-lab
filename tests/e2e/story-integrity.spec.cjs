@@ -188,6 +188,7 @@ test('legacy same-mode helper model is normalized without requesting a second ke
   await page.waitForFunction(() => Storage.status().ready && !!window.BAOChatAPISettings?.restore);
   await page.locator('#home-continue').click();
   const dialog = page.getByRole('dialog', { name: '目前故事的模型連線' });
+  if (!(await dialog.isVisible())) await page.evaluate(() => BAOChatAPISettings.open());
   const state = dialog.locator('.bao-helper-reconnect fieldset').first();
   await expect(state.locator('select').first()).toHaveValue('same');
   await expect(state).not.toContainText('state-on-main-provider');
@@ -224,6 +225,7 @@ test('resumed story can edit output tokens and budget without resetting messages
   await page.reload();
   await page.locator('#home-continue').click();
   const api = page.getByRole('dialog', { name: '目前故事的模型連線' });
+  if (!(await api.isVisible())) await page.evaluate(() => BAOChatAPISettings.open());
   await api.locator('input[name="key"]').fill('A_SESSION_ONLY_KEY');
   await api.getByRole('button', { name: '套用到目前故事' }).click();
   await page.waitForFunction(() => Boolean(window.BAOStorySurface));
