@@ -64,15 +64,17 @@
    const leave=()=>{
      if(!selected)return;session?.close('mode-exit');session=null;selected=false;clear();panel.hidden=true;legacy.hidden=false;mode.hidden=false;onExit?.();mode.focus();
    };
+   const entryHint=el('p','');entryHint.hidden=true;entryHint.setAttribute('role','status');
+   const readContext=details=>{try{return context(details);}catch(_){return null;}};
    const mode=btn('試用即時通話（選配）',()=>{
      if(disposed||selected||!canEnter())return;
-     const data=context(true),light=context(false);
-     if(!data||!light){mode.title='此聊天室缺少明確收件者，或屬受保護內容；請使用既有輪流通話。';return;}
+     const data=readContext(true),light=readContext(false);
+     if(!data||!light){entryHint.textContent='無法安全確認即時通話的上下文；請使用既有輪流通話。';entryHint.hidden=false;return;}
      const initial=Core.callInstructions(data);
-     if(!initial||initial.length>10800){mode.title='通話上下文超出限制，請使用既有輪流通話。';return;}
+     if(!initial||initial.length>10800){entryHint.textContent='通話上下文超出限制，請使用既有輪流通話。';entryHint.hidden=false;return;}
      selected=true;captured=anchor();source=JSON.stringify(light);fullSource=JSON.stringify(data);reviewSource=typeof reviewAnchor==='function'?reviewAnchor():'';
      instructions.input.value=initial;
-     onEnter?.();legacy.hidden=true;mode.hidden=true;panel.hidden=false;
+     entryHint.hidden=true;onEnter?.();legacy.hidden=true;mode.hidden=true;panel.hidden=false;
      status.textContent=supported()?'請使用自行取得的短效憑證，確認上下文後連線。':'此瀏覽器不支援即時音訊；可返回輪流通話。';sync();key.input.focus();
      const ticket=++loadEpoch;
      if(typeof onRecent==='function')Promise.resolve().then(()=>onRecent()).then(items=>{
@@ -82,7 +84,7 @@
      }).catch(()=>{});
    });
    const start=btn('開始即時通話',async()=>{
-     if(start.disabled||!reviewEligible()||session||JSON.stringify(context(true))!==fullSource){status.textContent='故事內容已變更，請重新進入通話。';return;}
+     if(start.disabled||!reviewEligible()||session||JSON.stringify(readContext(true))!==fullSource){status.textContent='故事內容已變更，請重新進入通話。';return;}
      const info=parsed();if(!info){status.textContent='憑證已過期或格式不符，請重新取得。';sync();return;}
      let secret=info;
      recordId='recap-'+crypto.randomUUID();recordDate=new Date().toISOString();
@@ -128,7 +130,7 @@
    review.input.addEventListener('input',sync);
    for(const input of [key.input,instructions.input])input.addEventListener('input',()=>{consent.input.checked=false;sync();});
    consent.input.addEventListener('change',sync);
-   host.append(mode,panel);sync();
+   host.append(mode,entryHint,panel);sync();
    return Object.freeze({get selected(){return selected;},refresh:sync,close(){if(disposed)return;disposed=true;session?.close();session=null;clear();}});
  }
  window.BAOStoryRealtimeCallUI=Object.freeze({mount});
