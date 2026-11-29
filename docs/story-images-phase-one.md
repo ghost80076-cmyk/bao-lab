@@ -2,6 +2,8 @@
 
 基準 main：63b91470f3789ad3774c6a6d0739c7aae25def23（#973 已合併）。
 
+> 全站對齊（2026-11-29）：後續 Vision、圖片傳輸、儲存及代管請求開工前必讀 [全站服務架構與商業化開發總綱](yorubay-service-commercial-roadmap.md)，沿用統一服務設定、能力、授權及成本契約。第一階段 BYOK／資料限制及不開放燈火圖片請求的既有界線維持有效，未批准不得新增代付或後端路由。
+
 ## 復用與邊界
 
 - 復用 Chat 訊息 ID、Storage 原子保存／失敗重播／拒寫保護、Story Library messagePayload、完整故事 JSON 備份及分支／回溯。選擇新增可選 `message.storyImage`，不改 DB version 或既有純文字 content。
