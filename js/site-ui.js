@@ -301,7 +301,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOScript("js/bao-mascot.js?v=6"))
     .then(() => loadBAOScript("js/quick-start-mode.js?v=3"))
     .then(() => loadBAOScript("js/story-start-readiness-core.js"))
-    .then(() => loadBAOScript("js/story-start-readiness.js?v=2"))
+    .then(() => loadBAOScript("js/story-start-readiness.js?v=3"))
     .catch(err => console.warn("BAO/LAB brand, mascot, Player 2.0 UI or story-start readiness failed to load:", err));
   setTimeout(async () => {
     await Storage.ready();

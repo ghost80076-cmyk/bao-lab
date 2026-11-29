@@ -37,7 +37,9 @@ for (const width of [390, 1440]) {
     const dialogs = [];
     page.on('dialog', async dialog => { dialogs.push(dialog.message()); await dialog.accept(); });
     await page.locator('#start-story').click();
-    expect(dialogs.some(message => message.includes('模型連線設定'))).toBe(true);
+    expect(dialogs).toEqual([]);
+    await expect(page.locator('#api-key')).toBeFocused();
+    await expect(page.locator('#bao-start-readiness [data-start-ready-message]')).toContainText('還缺連線金鑰');
     await expect(page.locator('#builder-view')).toHaveClass(/active/);
     await expect(page.locator('[data-step-panel="4"]')).toBeVisible();
     await page.locator('#api-key').fill('quick-start-e2e-secret');
@@ -143,6 +145,14 @@ test('hosted quick start points to login instead of asking for an API key', asyn
   await expect(readiness.locator('[data-start-ready-message]')).toContainText('還缺夜灣帳號登入');
   const link = readiness.locator('[data-start-ready-link]');
   await expect(link).toBeVisible();
+  const before = page.url();
+  const dialogs = [];
+  page.on('dialog', async dialog => { dialogs.push(dialog.message()); await dialog.accept(); });
+  await page.locator('#start-story').click();
+  await expect(link).toBeFocused();
+  expect(page.url()).toBe(before);
+  expect(dialogs).toEqual([]);
+  await expect(page.locator('#builder-view')).toHaveClass(/active/);
   await expect(link).toHaveAttribute('href', 'account.html');
   await expect(link).toContainText('登入／查看帳號');
   await expect(readiness.locator('[data-start-ready-action]')).toBeHidden();

@@ -144,6 +144,8 @@ test.describe('YoruOS P0 player journey baseline', () => {
         await expect(page.locator('#chat-view')).not.toHaveClass(/active/);
         metrics.missingKeyBlocks++;
         metrics.missingKeyAlert = alertSeen;
+        expect(alertSeen).toBe(false);
+        await expect(page.locator('#api-key')).toBeFocused();
         expect(metrics.mockRequests).toHaveLength(0);
         await fill('initial-key', page.locator('#api-key'), 'SYNTHETIC_YORUOS_KEY');
         await click('start-connected-story', page.locator('#start-story'));
