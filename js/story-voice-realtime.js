@@ -86,11 +86,20 @@
       default:return null;
     }
   }
+  function parseClientSecret(raw,now=Date.now()){
+    if(typeof raw!=='string'||raw.length>16384)throw new Error('短效憑證格式不符。');
+    let value;try{value=JSON.parse(raw);}catch(_){throw new Error('短效憑證格式不符。');}
+    const model=value?.session?.model,expiry=Number(value?.expires_at)*1000;
+    if(typeof value?.value!=='string'||!/^ek_[A-Za-z0-9_-]{12,512}$/.test(value.value)||
+      value.session?.type!=='realtime'||typeof model!=='string'||!/^[-a-zA-Z0-9_.:]{1,128}$/.test(model)||
+      !Number.isFinite(expiry)||expiry<=now||expiry-now>600000)throw new Error('需要有效的短效憑證與即時模型。');
+    return {value:value.value,expires_at:expiry/1000,model};
+  }
   // Concrete official WebRTC adapter: a caller-provided, short-lived client
   // secret, never a standard API key. No arbitrary destination or retry.
   // getClientSecret is the player's approved credential issuer, not a platform
   // backend. This module does not implement or call an issuer by itself.
-  function openAIWebRTC({getClientSecret,instructions,audio,env={}}={}){
+  function openAIWebRTC({getClientSecret,instructions,audio,expectedModel='',env={}}={}){
     const request=env.fetch||((...args)=>fetch(...args));
     const peer=env.peer||(()=>new RTCPeerConnection());
     const media=env.media||(()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false}));
@@ -112,6 +121,7 @@
         if(closed)return;closed=true;ready=false;
         signal.removeEventListener('abort',close);
         rejectReady(new Error('通話已結束。'));
+        for(const t of local?.getTracks?.()||[])t.removeEventListener?.('ended',failed);
         stopStream(local);stopStream(remote);
         local=null;remote=null;
         safeCall(()=>audio.pause());audio.muted=true;audio.srcObject=null;
@@ -132,7 +142,7 @@
         audio.autoplay=false;audio.muted=true;
         const tracks=local?.getAudioTracks?.()||[];
         if(tracks.length!==1)throw new Error('麥克風不可用。');
-        for(const t of local.getTracks())t.enabled=false;
+        for(const t of local.getTracks()){t.enabled=false;t.addEventListener?.('ended',failed,{once:true});}
         const auth=await getClientSecret({signal});guard();
         // Official ephemeral secrets use ek_; require a short initiation window.
         let secret=auth?.value;
@@ -166,7 +176,7 @@
           if(event?.type==='session.updated'&&!ready){
             const session=event.session;
             const vad=session?.audio?.input?.turn_detection;
-            if(session?.instructions!==instructions||session?.tools?.length!==0||
+            if((expectedModel&&session?.model!==expectedModel)||session?.instructions!==instructions||session?.tools?.length!==0||
               !Array.isArray(session.output_modalities)||session.output_modalities.length!==1||session.output_modalities[0]!=='audio'||
               vad?.type!=='server_vad'||vad.interrupt_response!==true||vad.create_response!==true){failed();return;}
             ready=true;audio.muted=false;
@@ -202,5 +212,5 @@
       }catch(_){close();throw new Error('即時語音連線失敗或已取消。');}
     }});
   }
-  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent});
+  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret});
 });
