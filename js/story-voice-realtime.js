@@ -143,6 +143,59 @@
     };
     return Object.freeze({record,interrupt:invalidatePending,candidates,draft});
   }
+  // Local-only reviewed call records live in the existing story snapshot.
+  // The digest binds a record to the exact completed history prefix, not a
+  // provider transcript, message count alone, or mutable display name.
+  const RECAP_LIMIT=40,RECAP_TEXT_LIMIT=1200;
+  const scopePart=(s,empty=false)=>typeof s==='string'&&s.length<=80&&(empty||!!s.trim())&&!/[\x00-\x1f\x7f】]/.test(s);
+  function recapRecord(value){
+    if(!value||value.version!==1||typeof value.id!=='string'||!/^recap-[a-f0-9-]{36}$/i.test(value.id)||
+      !scopePart(value.threadId,true)||!scopePart(value.senderId)||
+      typeof value.text!=='string'||!value.text.trim()||value.text.length>RECAP_TEXT_LIMIT||
+      !Number.isSafeInteger(value.after?.index)||value.after.index<0||typeof value.after.id!=='string'||!value.after.id||
+      value.after.id.length>300||typeof value.after.digest!=='string'||!/^[a-f0-9]{64}$/.test(value.after.digest)||
+      typeof value.createdAt!=='string'||!Number.isFinite(Date.parse(value.createdAt)))return null;
+    return {version:1,id:value.id,threadId:value.threadId,senderId:value.senderId,text:value.text.trim(),
+      after:{index:value.after.index,id:value.after.id,digest:value.after.digest},createdAt:value.createdAt};
+  }
+  function recapRecords(value){
+    if(value===undefined||value===null)return [];
+    if(!Array.isArray(value)||value.length>RECAP_LIMIT)throw Error('通話紀錄格式或容量超出限制。');
+    const rows=value.map(recapRecord);
+    if(rows.some(r=>!r)||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('通話紀錄格式無效，請保留原備份。');
+    return rows;
+  }
+  async function recapAnchor(messages,index=messages?.length-1){
+    if(!Array.isArray(messages)||!Number.isSafeInteger(index)||index<0||index>=messages.length||
+      messages[index]?.role!=='assistant'||!messages[index].id||!globalThis.crypto?.subtle)return null;
+    const snapshot=JSON.stringify(messages.slice(0,index+1).map(m=>[m.id,m.role,m.content||'',m.context_content||'',m.activeVariant||0,m.phonePatch||null]));
+    const bytes=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(snapshot));
+    return {index,id:messages[index].id,digest:Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')};
+  }
+  async function recentRecaps(value,messages,target,max=3){
+    if(!target||target.group||!scopePart(target.threadId,true)||!scopePart(target.senderId))return [];
+    let rows;try{rows=recapRecords(value);}catch(_){return [];}
+    const result=[],cache=new Map();
+    for(const row of rows.slice().reverse()){
+      if(row.threadId!==target.threadId||row.senderId!==target.senderId||messages?.[row.after.index]?.id!==row.after.id)continue;
+      if(!cache.has(row.after.index))cache.set(row.after.index,await recapAnchor(messages,row.after.index));
+      const current=cache.get(row.after.index);
+      if(current?.id===row.after.id&&current.digest===row.after.digest)result.push(row);
+      if(result.length>=Math.max(1,Math.min(3,max)))break;
+    }
+    return result.reverse();
+  }
+  function appendRecap(value,record){
+    const rows=recapRecords(value),next=recapRecord(record);
+    if(!next)throw Error('通話紀錄格式無效。');
+    const prior=rows.find(r=>r.id===next.id);
+    if(prior){
+      if(JSON.stringify(prior)!==JSON.stringify(next))throw Error('已提交的通話紀錄不能重複修改。');
+      return rows;
+    }
+    if(rows.length>=RECAP_LIMIT)throw Error('本故事線通話紀錄已達上限（40 則）；請先備份並使用新章節。');
+    return [...rows,next];
+  }
   function parseClientSecret(raw,now=Date.now()){
     if(typeof raw!=='string'||raw.length>16384)throw new Error('短效憑證格式不符。');
     let value;try{value=JSON.parse(raw);}catch(_){throw new Error('短效憑證格式不符。');}
@@ -269,5 +322,5 @@
       }catch(_){close();throw new Error('即時語音連線失敗或已取消。');}
     }});
   }
-  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret,createRecapLedger});
+  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret,createRecapLedger,recapRecord,recapRecords,recapAnchor,recentRecaps,appendRecap});
 });
