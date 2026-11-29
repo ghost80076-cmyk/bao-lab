@@ -269,7 +269,9 @@ test.describe('YoruOS P1b read-only opening before connection', () => {
       await expect(preview).toHaveCount(0);
       await show({ opening: { type: 'basic', posts: [{ content: '作者專用開場' }] } });
       await expect(preview).toHaveCount(0);
-      await show({ greeting: '<img src=x onerror=alert(1)>', });
+      await show({ greeting: '<img src=x onerror=alert(1)>' });
+      await expect(preview).toHaveCount(0);
+      await show({ rating: 'adult' });
       await expect(preview).toHaveCount(0);
       expect(posts).toEqual([]);
     });
