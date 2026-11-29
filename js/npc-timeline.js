@@ -36,11 +36,29 @@
     const identity = resolve(GameState.current,a);
     return identity !== null && identity === resolve(GameState.current,b);
   };
+  // A scene's present NPCs are not proof of the recipient of a Phone
+  // action. For call-derived agreements, require both the existing scene
+  // audience and the exact saved private recipient when a Phone action exists.
+  const callAudienceAllowed = (task,input,nativeScope) => {
+    if(!task.callSource)return true;
+    if(nativeScope)return false;
+    if(!/^\s*【/.test(input))return true;
+    try{
+      const row=window.BAOStoryRealtimeVoice?.recapRecords(GameState.current?.phoneCallRecaps).find(r=>r.id===task.callSource.id);
+      return !!row&&window.BAOPhoneUI?.callScheduleTarget?.(row,input)===true;
+    }catch(_){return false;}
+  };
+  const timingValid = task => !task.callSource||task.status==='scheduled'||
+    !['ready','resolved','completed'].includes(task.status)||
+    (Number.isSafeInteger(task.due)&&Number.isSafeInteger(GameState.current?.worldClock?.tickMinutes)&&
+      task.due<=clock()&&!!task.completedAnchor&&anchorValid({anchor:task.completedAnchor})&&task.status!=='completed');
   const localSchedules = () => {
     const actors = BAOEpisodicMemory.audience({state:GameState.current,config:App.config,primary:App.activeCharacter?.name || ''});
     if (!actors.length) return [];
     const proofs=new Map();
-    return (GameState.current?.npcTimeline?.schedules || []).filter(s => valid(s,proofs) &&
+    const input=String([...Chat.messages].reverse().find(m=>m.role==='user')?.content||'');
+    const nativeScope=window.BAOStoryNativeTurn?.phoneReplyScope?.();
+    return (GameState.current?.npcTimeline?.schedules || []).filter(s => valid(s,proofs) && timingValid(s) && callAudienceAllowed(s,input,nativeScope) &&
       valid({anchor:s.completedAnchor}) && actors.every(a => sameActor(a,s.actor)) &&
       (s.status !== 'resolved' || resolutionValid(s)));
   };
@@ -83,7 +101,7 @@
     }
   };
   const reopen = id => {
-    const task = GameState.current?.npcTimeline?.schedules?.find(s => s.id === id && s.status === 'resolved' && valid(s));
+    const task = GameState.current?.npcTimeline?.schedules?.find(s => s.id === id && s.status === 'resolved' && valid(s) && timingValid(s));
     if (!task) return false;
     task.status = 'ready'; task.completedAnchor = anchor(); delete task.resolution; delete task.resolvedAt;
     return true;
@@ -160,7 +178,7 @@
       })));
     const proofs=new Map();
     const schedules = (GameState.current.npcTimeline?.schedules || []).filter(s => s.npcId === npcId && valid(s,proofs))
-      .map(s => ({...clone(s),status:s.status === 'resolved' && (!resolutionValid(s) || !valid({anchor:s.completedAnchor})) || s.status === 'completed' && !valid({anchor:s.completedAnchor}) ? 'invalidated' : s.status}));
+      .map(s => ({...clone(s),status:!timingValid(s) || s.status === 'resolved' && (!resolutionValid(s) || !valid({anchor:s.completedAnchor})) || s.status === 'completed' && !valid({anchor:s.completedAnchor}) ? 'invalidated' : s.status}));
     return {npcId,name:npc.name,events,schedules};
   };
   // Resolve only current-state evidence, on demand. Never display rewritten text
