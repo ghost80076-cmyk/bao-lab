@@ -253,3 +253,6 @@ U6c 的日程手機活動與 U7 語音 transport 各自獨立。此處補充既�
 
 ### U7b-5：通話整體驗收（第一支）
 #1050 22/22 PR CI 通過，合併 `d632e7bb858c2092edc866586a77af35f8283bfe`。沿用 [全站服務總綱](yorubay-service-commercial-roadmap.md) 及既有本機／BYOK；無新增服務或模型請求。修正舊歷史回覆版本／內容修改後的通話保存與交接介面（原本提交前已拒絕，但按鈕仍可能出現）；以完整 reviewAnchor 含 activeVariant 重新驗證，失效時不顯示保存及交接操作。mock E2E 增加 834px 舊回覆版本變更案例；利用原 Story Library checkpoint、分支與 Story Backup 匯出／匯入，新增通話前後分支、日程精確回讀、備份副本刪除不影響原故事的驗收。現有 Story images acceptance 三瀏覽器流程已涵蓋語音 spec；正式站 live smoke 增加 Realtime mock、分支備份測試與 JS 資產版本比對。不宣稱實測真實 OpenAI 或實體裝置；實際供應商音訊、用量、手機權限／中斷及網路情況仍需另外實測；純文字 system_prompt 安全投影限制及 U7c/U8 決策門不變。停止擴充新功能，優先完成驗收。
+
+### U7c／YoruOS P3d-2a：STT 個人設定入口
+沿用既有 STT 非秘密設定與辨識流程；本頁選填金鑰需在故事內明確選用，仍須錄音傳送同意。不把語音輸入變成自動故事回合，不新增後端、模型下載、代付、資料遷移。TTS 作品／角色聲線另一步整合，Realtime 短效憑證不得進入共用池。CI 與正式裝置另驗。

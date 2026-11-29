@@ -480,3 +480,32 @@ test('personal image settings without a story: save, cancel, clear, navigation a
   expect(await page.evaluate(()=>![JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerHTML].some(s=>s.includes('SYNTHETIC_IMAGE_PERSONAL')))).toBe(true);
   expect(posts).toEqual([]);
 });
+
+test('personal STT settings without a story preserve existing voice profiles and never record',async({page})=>{
+  await page.setViewportSize({width:320,height:844});await page.goto('/');
+  await page.waitForFunction(()=>window.BAOPlayerShellV2&&BAOStoryVoice?.openPersonalSTT&&window.BAOExtensionLoadHealth?.snapshot().story==='ready');
+  await page.evaluate(()=>{App.showView('me');WorldStateEngine.ensureTrackingPreference(App.config)});
+  const before=await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}));
+  const posts=[];page.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
+  const launcher=page.locator('#me-view [data-bao-player-action="services"]'),d=page.locator('#bao-personal-stt');
+  const open=async()=>{await launcher.click();await page.locator('[data-bao-personal-stt]').click();await expect(d).toBeVisible();};
+  await open();await expect(d.getByLabel('STT 接口網址')).toBeFocused();
+  const bounds=await d.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(321);
+  await d.getByLabel('STT 接口網址').fill('https://stt.example.invalid/v1/audio/transcriptions');
+  await d.getByLabel('STT 模型 ID').fill('fixture-stt');await d.getByLabel('輸入語言').selectOption('ja-JP');
+  await d.getByLabel('STT API Key（選填）').fill('SYNTHETIC_STT_KEY');
+  await d.getByRole('button',{name:'保存 STT 接口設定'}).click();await expect(d).toHaveCount(0);await expect(launcher).toBeFocused();
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay-custom-voice-v1')).stt)).toEqual({endpoint:'https://stt.example.invalid/v1/audio/transcriptions',model:'fixture-stt',language:'ja-JP'});
+  await open();await expect(d.getByLabel('STT API Key（選填）')).toHaveValue('');
+  await d.getByLabel('STT 模型 ID').fill('unsaved');await page.keyboard.press('Escape');await expect(d).toHaveCount(0);
+  await open();await expect(d.getByLabel('STT 模型 ID')).toHaveValue('fixture-stt');
+  await page.evaluate(()=>App.showView('home'));await expect(d).toHaveCount(0);
+  await page.evaluate(()=>App.showView('me'));await open();
+  await d.getByRole('button',{name:'清除本頁 STT 金鑰'}).click();
+  await expect(d.getByLabel('STT API Key（選填）')).toHaveAttribute('placeholder','免驗證服務可留空');
+  await d.getByRole('button',{name:'清除已保存 STT 設定'}).click();await expect(d).toHaveCount(0);
+  expect(await page.evaluate(()=>BAOStoryVoice.hasPersonalSTT())).toBe(false);
+  expect(await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
+  expect(await page.evaluate(()=>![JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerHTML].some(s=>s.includes('SYNTHETIC_STT_KEY')))).toBe(true);
+  expect(posts).toEqual([]);
+});

@@ -25,6 +25,63 @@
  const options=(select,rows)=>select.replaceChildren(...rows.map(([v,t])=>{const n=el('option',t);n.value=v;return n;}));
  const makeRecognition=(Recognition,language)=>{const rec=new Recognition();rec.lang=language;rec.continuous=false;rec.interimResults=false;rec.maxAlternatives=1;return rec;};
  const languageOptions=[['zh-TW','繁體中文／華語'],['ja-JP','日本語'],['ko-KR','한국어'],['en-US','English']];
+ // Existing CUSTOM_STORE owns nonsecret STT settings. No new storage key.
+ // Optional personal credential is page-only and never exposed by a getter.
+ let personalSTTKey=null,personalSTTDialog=null;
+ const sttIdentity=raw=>{
+   try{const cfg=Core.savedSTT(raw);return JSON.stringify([cfg.endpoint,cfg.model]);}catch(_){return null;}
+ };
+ const validPersonalSTTKey=key=>key!=='__YORUBAY_ACCOUNT__'&&key!=='BAO_LOCAL_NO_AUTH'&&!/^yb_s_/.test(key);
+ const personalSTTMatches=raw=>Boolean(personalSTTKey&&personalSTTKey.identity===sttIdentity(raw)&&personalSTTKey.identity===sttIdentity(readCustom().stt));
+ const hasPersonalSTT=()=>Boolean(readCustom().stt);
+ function closePersonalSTT(){
+   if(!personalSTTDialog)return;
+   const {modal,trigger,key}=personalSTTDialog;personalSTTDialog=null;
+   key.value='';if(modal.open)modal.close();modal.remove();
+   if(trigger?.isConnected&&trigger.closest('#me-view.active'))trigger.focus({preventScroll:true});
+ }
+ function openPersonalSTT(trigger){
+   if(active||!document.querySelector('#me-view.active'))return false;
+   closePersonalSTT();
+   const modal=el('dialog');modal.id='bao-personal-stt';modal.className='yoru-voice-dialog';
+   modal.setAttribute('aria-labelledby','bao-personal-stt-title');
+   const title=el('h2','我的語音輸入服務');title.id='bao-personal-stt-title';
+   const form=el('form');form.autocomplete='off';
+   const section=el('section');
+   const endpoint=field('STT 接口網址','input');endpoint.input.type='url';
+   endpoint.input.placeholder='https://服務網址/v1/audio/transcriptions';
+   const model=field('STT 模型 ID','input');model.input.maxLength=200;
+   const lang=field('輸入語言');options(lang.input,languageOptions);
+   const key=field('STT API Key（選填）','input');key.input.type='password';key.input.autocomplete='off';key.input.maxLength=4096;
+   const status=el('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+   const saved=readCustom().stt;
+   if(saved){endpoint.input.value=saved.endpoint;model.input.value=saved.model;lang.input.value=saved.language;}
+   const raw=()=>({endpoint:endpoint.input.value,model:model.input.value,language:lang.input.value,key:key.input.value});
+   let allowReuse=true;
+   const hint=()=>{key.input.placeholder=allowReuse&&personalSTTMatches(raw())?'留空沿用本頁 STT 金鑰':'免驗證服務可留空';};
+   for(const input of [endpoint.input,model.input])input.addEventListener('input',()=>{allowReuse=false;key.input.value='';hint();});
+   hint();
+   const saveButton=el('button','保存 STT 接口設定');saveButton.type='submit';
+   form.addEventListener('submit',event=>{
+     event.preventDefault();
+     try{
+       const draft=raw(),candidate=Core.sttConfig(draft),savedConfig=Core.savedSTT(draft);
+       if(!validPersonalSTTKey(candidate.key))throw Error('請使用自己的 STT 金鑰。');
+       const inherited=allowReuse&&personalSTTMatches(draft)?personalSTTKey.key:'';
+       const value=candidate.key||inherited;
+       writeCustom('stt',savedConfig);
+       personalSTTKey=value?{identity:sttIdentity(savedConfig),key:value}:null;
+       quickInputConsent=null;closePersonalSTT();
+     }catch(e){status.textContent=e.message||'無法保存設定。';}
+   });
+   const clearKey=btn('清除本頁 STT 金鑰',()=>{personalSTTKey=null;allowReuse=false;key.input.value='';hint();status.textContent='已清除本頁金鑰；網址、模型與語言未變更。';});
+   const clear=btn('清除已保存 STT 設定',()=>{try{writeCustom('stt',null);personalSTTKey=null;quickInputConsent=null;closePersonalSTT();}catch(_){status.textContent='無法清除設定。';}});
+   section.append(endpoint.wrap,model.wrap,lang.wrap,key.wrap,saveButton,clearKey,clear,status,btn('取消',closePersonalSTT));
+   form.append(section);
+   modal.append(title,el('p','裝置語音辨識仍為預設，可能連網。自訂 STT 只在故事內明確選用並同意錄音傳送時使用。網址、模型、語言保存於本機；選填金鑰只留本頁。此處不錄音、不測試連線。'),form);
+   modal.addEventListener('cancel',e=>{e.preventDefault();closePersonalSTT();});
+   personalSTTDialog={modal,trigger,key:key.input};document.body.append(modal);modal.showModal();endpoint.input.focus();return true;
+ }
  const refs=()=>window.BAOStoryLibrary?.refs?.()||{};
  const scope=()=>({owner:GameState.current,card:App.activeCharacter,...refs()});
  const same=s=>{const n=scope();return !!s.owner&&s.owner===n.owner&&s.card===n.card&&s.storyId===n.storyId&&s.chapterId===n.chapterId;};
@@ -247,6 +304,16 @@
    const model=field('STT 模型 ID','input');model.input.maxLength=200;
    const apiKey=field('STT API Key（選填）','input');apiKey.input.type='password';apiKey.input.autocomplete='off';apiKey.input.maxLength=4096;
    const customConsent=field('我同意將本次錄音傳至上述接口，可能由該服務收費','input');customConsent.input.type='checkbox';
+   const usePersonalSTT=field('使用本頁 STT 金鑰','input');usePersonalSTT.input.type='checkbox';
+   const sttRaw=()=>({endpoint:endpoint.input.value,model:model.input.value,key:apiKey.input.value,language:inputLang.input.value});
+   let borrowedSTT=null;
+   const resetBorrow=()=>{borrowedSTT=null;usePersonalSTT.input.checked=false;};
+   const syncBorrow=()=>{usePersonalSTT.wrap.hidden=!personalSTTMatches(sttRaw());if(usePersonalSTT.wrap.hidden)resetBorrow();};
+   usePersonalSTT.input.addEventListener('change',()=>{
+     customConsent.input.checked=false;
+     if(usePersonalSTT.input.checked&&personalSTTMatches(sttRaw())){borrowedSTT=personalSTTKey;apiKey.input.value='';}
+     else resetBorrow();
+   });
    const supported=()=>Boolean(navigator.mediaDevices?.getUserMedia&&typeof window.MediaRecorder==='function');
    const selected=()=>provider.input.value==='custom';
    function cancelExternal(){
@@ -257,18 +324,22 @@
    }
    function syncControls(){
      const busy=Boolean(externalJob);start.disabled=selected()?!supported()||busy:!Recognition||Boolean(recognition);
-     provider.input.disabled=busy||Boolean(recognition);for(const n of [endpoint.input,model.input,apiKey.input,inputLang.input,customConsent.input])n.disabled=busy;
+     provider.input.disabled=busy||Boolean(recognition);for(const n of [endpoint.input,model.input,apiKey.input,inputLang.input,customConsent.input,usePersonalSTT.input])n.disabled=busy;
      stop.disabled=selected()?externalJob?.phase!=='recording':!recognition;
      abortButton.hidden=!busy&&!recognition;
    }
    async function startExternal(){
      if(!supported()){setStatus('裝置不支援錄音，可使用鍵盤輸入。');return;}
      if(!customConsent.input.checked){setStatus('請先確認錄音傳送及可能費用。');return;}
-     const raw={endpoint:endpoint.input.value,model:model.input.value,key:apiKey.input.value,language:inputLang.input.value};
-     try{Core.sttConfig(raw);}catch(e){setStatus(e.message);return;}
+     const raw=sttRaw();
+     if(usePersonalSTT.input.checked){
+       if(borrowedSTT!==personalSTTKey||!personalSTTMatches(raw)||raw.key){resetBorrow();syncBorrow();customConsent.input.checked=false;setStatus('本頁 STT 金鑰已變更，請重新確認。');return;}
+       raw.key=borrowedSTT.key;
+     }
+     try{Core.sttConfig(raw);if(!validPersonalSTTKey(raw.key.trim()))throw Error('請使用自己的 STT 金鑰。');}catch(e){setStatus(e.message);return;}
      pauseForInput();cancelSpeech();cancelRecognition();clearLocal();
      const capturedDraft=sourceInput.value;customConsent.input.checked=false;
-     const job={controller:new AbortController(),chunks:[],bytes:0,phase:'permission',stream:null,rec:null,timer:null};externalJob=job;syncControls();
+     const job={controller:new AbortController(),chunks:[],bytes:0,phase:'permission',stream:null,rec:null,timer:null,borrowed:usePersonalSTT.input.checked?borrowedSTT:null};externalJob=job;syncControls();
      const live=()=>externalJob===job&&valid()&&inStory()&&!App.__requestPending;
      const fail=msg=>{if(externalJob===job){cancelExternal();syncControls();if(valid())setStatus(msg);}};
      job.timer=setTimeout(()=>fail('錄音已逾時，未自動傳送。'),60000);
@@ -288,6 +359,7 @@
          const blob=new Blob(job.chunks,{type:rec.mimeType||job.chunks[0]?.type});job.chunks.length=0;
          job.timer=setTimeout(()=>fail('STT 連線逾時，請手動重試或打字。'),60000);
          setStatus('正在使用指定 STT 接口辨識…');
+         if(job.borrowed&&(job.borrowed!==personalSTTKey||!personalSTTMatches(raw))){fail('本頁 STT 金鑰已變更，未傳送錄音。');return;}
          try{const result=await Core.transcribe(raw,blob,{signal:job.controller.signal});if(live()){startingText=capturedDraft;draft.input.value=result;cancelExternal();syncControls();setStatus('辨識完成，請確認文字後填入。');}else if(externalJob===job){fail('故事狀態已變更，已捨棄辨識結果。');}}
          catch(_){fail('STT 辨識失敗，請檢查服務網址、CORS、音訊格式或額度；可繼續打字。');}
        };
@@ -296,16 +368,18 @@
    }
    const savedInput=readCustom().stt;
    if(savedInput){endpoint.input.value=savedInput.endpoint;model.input.value=savedInput.model;inputLang.input.value=savedInput.language;}
+   syncBorrow();
    const saveSTT=btn('保存 STT 接口設定',()=>{
      if(!valid()||externalJob||recognition)return;
-     try{writeCustom('stt',Core.savedSTT({endpoint:endpoint.input.value,model:model.input.value,language:inputLang.input.value}));setStatus('已保存 STT 網址、模型與語言；不保存金鑰或授權。');}catch(e){setStatus(e.message||'無法保存設定。');}
+     try{const next=Core.savedSTT(sttRaw());writeCustom('stt',next);if(personalSTTKey&&!personalSTTMatches(next))personalSTTKey=null;resetBorrow();syncBorrow();customConsent.input.checked=false;setStatus('已保存 STT 網址、模型與語言；不保存金鑰或授權。');}catch(e){setStatus(e.message||'無法保存設定。');}
    });
    const forgetSTT=btn('清除已保存 STT 設定',()=>{
      if(!valid()||externalJob||recognition)return;
-     try{writeCustom('stt',null);endpoint.input.value=model.input.value=apiKey.input.value='';customConsent.input.checked=false;setStatus('已清除 STT 設定。');}catch(_){setStatus('無法清除設定。');}
+     try{writeCustom('stt',null);personalSTTKey=null;endpoint.input.value=model.input.value=apiKey.input.value='';resetBorrow();syncBorrow();customConsent.input.checked=false;setStatus('已清除 STT 設定。');}catch(_){setStatus('無法清除設定。');}
    });
-   endpoint.input.addEventListener('input',()=>{apiKey.input.value='';customConsent.input.checked=false;});
-   advanced.append(el('p','只支援相容 /audio/transcriptions 的服務。玩家自行申請或架設、確認格式與費用；需 HTTPS（本機可用 loopback HTTP）、CORS 與瀏覽器權限。可保存網址與模型；金鑰和傳送授權不保存。'),endpoint.wrap,model.wrap,apiKey.wrap,saveSTT,forgetSTT,customConsent.wrap);
+   for(const input of [endpoint.input,model.input])input.addEventListener('input',()=>{apiKey.input.value='';resetBorrow();syncBorrow();customConsent.input.checked=false;});
+   apiKey.input.addEventListener('input',resetBorrow);
+   advanced.append(el('p','只支援相容 /audio/transcriptions 的服務。玩家自行申請或架設、確認格式與費用；需 HTTPS（本機可用 loopback HTTP）、CORS 與瀏覽器權限。可保存網址與模型；金鑰和傳送授權不保存。'),endpoint.wrap,model.wrap,apiKey.wrap,usePersonalSTT.wrap,saveSTT,forgetSTT,customConsent.wrap);
    const start=btn('開始語音辨識',()=>{
      if(!valid()||App.__requestPending||externalJob||recognition||localJob)return;
      if(selected()){void startExternal();return;}
@@ -330,7 +404,7 @@
      if(recognition)try{recognition.stop();}catch(_){cancelRecognition();syncControls();}
    });
    const abortButton=btn('取消本次錄音／辨識',()=>{cancelRecognition();syncControls();setStatus('已取消。');});
-   provider.input.addEventListener('change',()=>{cancelRecognition();consent.input.checked=false;customConsent.input.checked=false;advanced.hidden=!selected();disclosure.hidden=consent.wrap.hidden=selected();syncControls();});
+   provider.input.addEventListener('change',()=>{cancelRecognition();resetBorrow();syncBorrow();consent.input.checked=false;customConsent.input.checked=false;advanced.hidden=!selected();disclosure.hidden=consent.wrap.hidden=selected();syncControls();});
    for(const n of [endpoint.input,model.input,apiKey.input,inputLang.input])n.addEventListener('input',()=>{customConsent.input.checked=false;});
    syncControls();
    const apply=btn('將文字填入故事輸入框',()=>{
@@ -1313,5 +1387,5 @@
  }
  document.getElementById('chat-view')?.addEventListener('bao:phone-stage-visibility',()=>{cancelQuickInput();stopSequence();});
  window.addEventListener('storage',event=>{if(event.key===CUSTOM_STORE&&automatic?.shared&&!sharedConfigCurrent(automatic))disableAutomatic();});
- window.BAOStoryVoice=Object.freeze({open,openInput,openCall,mount,playPhoneMessage,playbackSource,openSettings:settingsContext=>{if(inStory()&&!App.__requestPending&&(!settingsContext||settingsContext.active()))open({quickVoice:'settings',settingsContext});},stopPlayback:()=>{stopSequence();tell('已停止播放。');}});
+ window.BAOStoryVoice=Object.freeze({open,openInput,openCall,mount,playPhoneMessage,playbackSource,openPersonalSTT,closePersonalSTT,hasPersonalSTT,openSettings:settingsContext=>{if(inStory()&&!App.__requestPending&&(!settingsContext||settingsContext.active()))open({quickVoice:'settings',settingsContext});},stopPlayback:()=>{stopSequence();tell('已停止播放。');}});
 })();

@@ -141,7 +141,7 @@ test('automatic dialogue respects named voices and rejects a stale reply queue',
  expect(await page.evaluate(()=>window.__voiceCalls)).toHaveLength(2);
 });
 
-test('custom STT is opt-in, cancel-safe and only fills editable draft',async({page,browserName})=>{
+for(const personal of [false,true])test('custom STT is opt-in, cancel-safe and only fills editable draft'+(personal?' (personal key)':''),async({page,browserName})=>{
  await page.addInitScript(()=>{
    window.__sttMic=0;window.__sttStopped=0;window.__sttPayloads=[];
    const nativeFetch=window.fetch.bind(window);
@@ -174,14 +174,38 @@ test('custom STT is opt-in, cancel-safe and only fills editable draft',async({pa
    await route.fulfill({json:{text:'繁體中文測試'},headers:{'access-control-allow-origin':'*'}});
  });
  await setup(page,390);
+ if(personal){
+   await page.waitForFunction(()=>window.BAOPlayerShellV2&&BAOStoryVoice.openPersonalSTT);
+   await page.evaluate(()=>App.showView('me'));
+   await page.locator('#me-view [data-bao-player-action="services"]').click();
+   await page.locator('[data-bao-personal-stt]').click();
+   const settings=page.locator('#bao-personal-stt');
+   await settings.getByLabel('STT 接口網址').fill('https://stt.example.invalid/v1/audio/transcriptions');
+   await settings.getByLabel('STT 模型 ID').fill('player-model');
+   await settings.getByLabel('STT API Key（選填）').fill('STT-PRIVATE');
+   await settings.getByRole('button',{name:'保存 STT 接口設定'}).click();
+   await expect(settings).toHaveCount(0);
+   expect(requests).toBe(0);expect(await page.evaluate(()=>window.__sttMic)).toBe(0);
+   await page.evaluate(()=>{App.showView('chat');App.renderChatShell(false)});
+ }
  await page.locator('#user-input').fill('原稿');
  await openVoice(page,390);
  const d=page.getByRole('dialog',{name:'角色語音與語音輸入'});
  await expect(d.getByLabel('語音辨識來源')).toHaveValue('device');
  await d.getByLabel('語音辨識來源').selectOption('custom');
- await d.getByLabel('STT 接口網址').fill('https://stt.example.invalid/v1/audio/transcriptions');
- await d.getByLabel('STT 模型 ID').fill('player-model');
- await d.getByLabel('STT API Key（選填）').fill('STT-PRIVATE');
+ if(personal){
+   await expect(d.getByLabel('STT 接口網址')).toHaveValue('https://stt.example.invalid/v1/audio/transcriptions');
+   await expect(d.getByLabel('STT 模型 ID')).toHaveValue('player-model');
+   const borrow=d.getByLabel('使用本頁 STT 金鑰');
+   await borrow.check();await expect(d.getByLabel('STT API Key（選填）')).toHaveValue('');
+   await d.getByLabel('STT 模型 ID').fill('other-model');
+   await expect(borrow).not.toBeChecked();await expect(borrow).toBeHidden();
+   await d.getByLabel('STT 模型 ID').fill('player-model');await borrow.check();
+ }else{
+   await d.getByLabel('STT 接口網址').fill('https://stt.example.invalid/v1/audio/transcriptions');
+   await d.getByLabel('STT 模型 ID').fill('player-model');
+   await d.getByLabel('STT API Key（選填）').fill('STT-PRIVATE');
+ }
  await d.getByRole('button',{name:'開始語音辨識'}).click();
  expect(await page.evaluate(()=>window.__sttMic)).toBe(0);expect(requests).toBe(0);
  const consent=d.getByLabel('我同意將本次錄音傳至上述接口，可能由該服務收費');
