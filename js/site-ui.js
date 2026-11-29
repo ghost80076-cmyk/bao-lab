@@ -252,7 +252,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOScript("js/story-actor-pack-core.js?v=3"))
     .then(() => loadBAOScript("js/story-actors-general-pack.js?v=1"))
     .then(() => loadBAOScript("js/three-realms-story-actor-pack.js?v=1"))
-    .then(() => loadBAOScript("js/story-persona-manager.js?v=15"))
+    .then(() => loadBAOScript("js/story-persona-manager.js?v=16"))
     .then(() => loadBAOOptionalGroup("avatar-chat", ["js/avatar-chat.js?v=3"]))
     .then(() => loadBAOScript("js/context-efficiency-core.js?v=2"))
     .then(() => loadBAOOptionalGroup("context-diagnostics", ["js/context-inspector.js?v=9", "js/context-health-core.js?v=4", "js/context-health.js?v=12"]))
@@ -293,7 +293,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]))
     .then(() => loadBAOScript("js/reader-context.js?v=7"))
     .then(() => loadBAOScript("js/bao-visual-ui.js?v=22"))
-    .then(() => loadBAOScript("js/player-shell-v2.js?v=18"))
+    .then(() => loadBAOScript("js/player-shell-v2.js?v=19"))
     .then(() => loadBAOScript("js/player-builder-v2.js?v=9"));
   playerPresentationReady
     .then(() => new Promise(resolve => setTimeout(resolve, 100)))
