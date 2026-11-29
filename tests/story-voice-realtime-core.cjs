@@ -110,6 +110,7 @@ test('recap bounds text and excludes ambiguous output items',()=>{
 
 test('local recap is bounded, idempotent, recipient-specific and tied to exact history',async()=>{
   const messages=[{id:'u1',role:'user',content:'開始'},{id:'a1',role:'assistant',content:'晚安',activeVariant:0}];
+  if(!globalThis.crypto)globalThis.crypto=require('node:crypto').webcrypto;
   const anchor=await Core.recapAnchor(messages);
   assert.ok(anchor?.digest);
   const record={version:1,id:'recap-12345678-1234-1234-1234-123456789abc',threadId:'a-thread',senderId:'a',text:'已確認的紀錄',after:anchor,createdAt:'2026-11-29T00:00:00.000Z'};
