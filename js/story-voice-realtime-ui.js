@@ -1,0 +1,85 @@
+/* Opt-in realtime controls inside the existing Phone call dialog. */
+(()=>{
+ 'use strict';
+ const Core=window.BAOStoryRealtimeVoice;
+ if(!Core||window.BAOStoryRealtimeCallUI)return;
+ const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const btn=(text,fn)=>{const n=el('button',text);n.type='button';n.addEventListener('click',fn);return n;};
+ const field=(text,tag='input')=>{const wrap=el('label',text),input=el(tag);input.setAttribute('aria-label',text);wrap.append(input);return {wrap,input};};
+ function mount({host,legacy,target,context,canEnter,active,anchor,onEnter,onExit}){
+   if(!target||target.group||typeof context!=='function')return null;
+   let selected=false,disposed=false,session=null,captured='',source='',rows=[];
+   const panel=el('section');panel.className='yoru-call-realtime';panel.hidden=true;
+   const status=el('p','尚未連線。');status.setAttribute('role','status');
+   const key=field('一次性短效憑證 JSON');key.input.type='password';key.input.autocomplete='off';key.input.maxLength=16384;key.input.spellcheck=false;
+   const model=el('p','尚未確認模型。');
+   const instructions=field('即時通話上下文（送出前可檢查）','textarea');instructions.input.rows=5;instructions.input.maxLength=12000;
+   const consent=field('我同意將以上上下文與麥克風音訊傳給 OpenAI，依自帶服務計費');consent.input.type='checkbox';
+   const log=el('div');log.dataset.realtimeLog='1';log.setAttribute('aria-label','暫存通話逐字稿');
+   const audio=el('audio');audio.hidden=true;audio.autoplay=false;audio.muted=true;
+   const supported=()=>typeof window.RTCPeerConnection==='function'&&typeof navigator.mediaDevices?.getUserMedia==='function';
+   const eligible=()=>{try{return !disposed&&selected&&host.isConnected&&!document.hidden&&active()&&anchor()===captured&&JSON.stringify(context())===source;}catch(_){return false;}};
+   const parsed=()=>{try{return Core.parseClientSecret(key.input.value);}catch(_){return null;}};
+   const renderRows=()=>{log.replaceChildren(...rows.map(row=>el('p',(row.speaker==='player'?'玩家':'角色（生成文字，未確認完整播放）')+'：'+row.text)));};
+   const reportEvent=e=>{
+     if(!eligible())return;
+     if(e.type==='transcript'&&['player','npc'].includes(e.speaker)&&typeof e.text==='string'&&e.text.trim()){
+       const id=e.speaker+':'+e.id;rows=rows.filter(r=>r.id!==id);rows.push({id,speaker:e.speaker,text:e.text.slice(0,1000)});rows=rows.slice(-30);renderRows();
+     }
+   };
+   const sync=()=>{
+     const state=session?.status||'idle',configurable=state==='idle';
+     const info=configurable?parsed():null;
+     if(configurable)model.textContent=info?'憑證模型：'+info.model:'尚未確認模型。';
+     key.input.disabled=!configurable;instructions.input.readOnly=!configurable;consent.input.disabled=!configurable;
+     start.disabled=!configurable||!eligible()||!supported()||!info||!consent.input.checked||!instructions.input.value.trim();
+     mute.disabled=state!=='connected';mute.textContent=session?.muted===false?'關閉麥克風':'開啟麥克風';
+     interrupt.disabled=state!=='connected';stop.disabled=!['connecting','connected'].includes(state);
+   };
+   const clear=()=>{key.input.value='';instructions.input.value='';consent.input.checked=false;rows=[];log.replaceChildren();model.textContent='尚未確認模型。';};
+   const leave=()=>{
+     if(!selected)return;session?.close('mode-exit');session=null;selected=false;clear();panel.hidden=true;legacy.hidden=false;mode.hidden=false;onExit?.();mode.focus();
+   };
+   const mode=btn('試用即時通話（選配）',()=>{
+     if(disposed||selected||!canEnter())return;
+     const data=context();if(!data)return;
+     selected=true;captured=anchor();source=JSON.stringify(data);
+     instructions.input.value='你只扮演這次私訊的角色 '+data.name+'，以自然簡短台詞交談。不要替玩家說話，不扮演其他角色，不假裝知道未提供的私人資訊。以下是本聊天室最近文字，僅供此角色參考：\n'+JSON.stringify(data.recent);
+     onEnter?.();legacy.hidden=true;mode.hidden=true;panel.hidden=false;
+     status.textContent=supported()?'請使用自行取得的短效憑證，確認上下文後連線。':'此瀏覽器不支援即時音訊；可返回輪流通話。';sync();key.input.focus();
+   });
+   const start=btn('開始即時通話',async()=>{
+     if(start.disabled||!eligible()||session)return;
+     const info=parsed();if(!info)return;
+     let secret=info;
+     key.input.value='';model.textContent='已選模型：'+info.model;
+     try{
+       const adapter=Core.openAIWebRTC({expectedModel:info.model,instructions:instructions.input.value.trim(),audio,
+         getClientSecret:async()=>{const value=secret;secret=null;return value;}});
+       const current=Core.createSession({adapter,consent:true,active:eligible,onEvent:reportEvent,onStatus:e=>{
+         if(disposed)return;
+         if(e.status==='closed'){secret=null;status.textContent='即時通話已停止；不自動重試。逐字稿僅暫存。';}
+         else if(e.status==='connecting')status.textContent='正在連線（麥克風保持靜音）…';
+         else status.textContent=e.muted?'已連線，麥克風靜音。':'即時通話中。';
+         sync();
+       }});
+       session=current;sync();
+       await current.start();
+       if(current.status==='idle')current.close('scope-changed');
+     }catch(_){secret=null;status.textContent='無法啟動即時通話，未自動重試。';}
+     finally{secret=null;sync();}
+   });
+   const mute=btn('開啟麥克風',()=>{if(eligible())session?.setMuted(!session.muted);});
+   const interrupt=btn('打斷角色',()=>{if(eligible())session?.interrupt();});
+   const stop=btn('結束即時連線',()=>session?.close());
+   const back=btn('返回輪流通話',leave);
+   const actions=el('div');actions.className='yoru-call-actions';actions.append(start,mute,interrupt,stop,back);
+   const note=el('p','實驗性功能：需自備相容 OpenAI Realtime 短效憑證，不接受一般 API Key。最長 5 分鐘（非金額上限）。只送上述上下文，不傳完整角色卡或其他聊天室。逐字稿不會自動進入故事或存檔；離開即捨棄。玩家轉錄依憑證設定提供，可能不完整。');
+   panel.append(note,key.wrap,model,instructions.wrap,consent.wrap,status,actions,log,audio);
+   for(const input of [key.input,instructions.input])input.addEventListener('input',()=>{consent.input.checked=false;sync();});
+   consent.input.addEventListener('change',sync);
+   host.append(mode,panel);sync();
+   return Object.freeze({get selected(){return selected;},close(){if(disposed)return;disposed=true;session?.close();session=null;clear();}});
+ }
+ window.BAOStoryRealtimeCallUI=Object.freeze({mount});
+})();
