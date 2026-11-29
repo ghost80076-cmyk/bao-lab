@@ -9,6 +9,12 @@ These instructions apply to Codex working in this repository. They coordinate th
 - Preserve existing story and author-content behavior, schema and save compatibility, local-first storage, API-key isolation, rendering sandbox, model-request boundaries, and the separation between author HTML and first-party UI.
 - For gameplay UI changes, first read `docs/stage-capability-contract.md`, `docs/player-ui-v2.md`, `js/stage-capability-core.js`, and the tests for the affected surface. For visual changes, respect `docs/yorubay-visual-direction-audit.md`, `docs/ui-style-ownership-2026-10-18.md`, and the existing `--yoru-*` CSS tokens.
 
+## Shared service architecture and commercialization (mandatory preflight)
+
+- Before implementing or extending models, Vision/image generation, audio/voice/realtime, Phone services, accounts, API credentials, prompt assembly, membership, credits, cloud or external resources, read [`docs/yorubay-service-commercial-roadmap.md`](docs/yorubay-service-commercial-roadmap.md) and the current domain contracts. Include its service-alignment checklist in the PR description before implementation.
+- Preserve local-first, free/BYOK and existing approved Lantern routes. Proposed managed services are not authorization to change billing, mint platform-paid credentials, add infrastructure, route player secrets through the backend or alter privacy. Membership, platform fees, prices and launch dates remain undecided.
+- Reuse the existing shared service and billing architecture where applicable. If cost, authorization, data routing or business-model boundaries are unresolved, document the difference and obtain the maintainer's decision before implementing that change. Existing local/BYOK feature completion may proceed within its approved scope.
+
 ## Choose the smallest useful Skill set
 
 | Work requested | Primary Skill | When to combine |
