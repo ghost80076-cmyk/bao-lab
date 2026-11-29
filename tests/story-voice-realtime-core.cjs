@@ -78,3 +78,32 @@ test('model mismatch fails closed before microphone can be enabled',async()=>{
   const f=fixture(),s=Core.createSession({adapter:f.make({expectedModel:'reviewed-model'}),active:()=>true,consent:true});
   assert.equal(await s.start(),false);assert.equal(f.track.stopped,1);assert.equal(f.pc.closed,1);
 });
+
+test('recap requires committed input and complete matching playback evidence',()=>{
+  const l=Core.createRecapLedger(),emit=e=>l.record(Core.normalizeEvent(e));
+  emit({type:'input_audio_buffer.committed',item_id:'u1'});
+  emit({type:'conversation.item.input_audio_transcription.completed',item_id:'u1',transcript:'玩家說話'});
+  emit({type:'conversation.item.input_audio_transcription.completed',item_id:'fake',transcript:'未提交'});
+  const start=id=>{emit({type:'response.created',response:{id}});emit({type:'output_audio_buffer.started',response_id:id});};
+  const line=(id,text)=>emit({type:'response.output_audio_transcript.done',response_id:id,item_id:'i-'+id,transcript:text});
+  const end=(id,status='completed')=>emit({type:'response.done',response:{id,status}});
+  const stop=id=>emit({type:'output_audio_buffer.stopped',response_id:id});
+  start('r1');line('r1','完整角色台詞');end('r1');stop('r1');
+  start('r2');line('r2','被打斷');l.interrupt();end('r2');stop('r2');
+  start('r3');line('r3','已取消');end('r3','cancelled');stop('r3');
+  start('r4');line('r4','未播放完');end('r4');
+  start('r5');line('r5','錯誤順序');stop('r5');end('r5');
+  start('r6');line('r6','已清除');end('r6');emit({type:'output_audio_buffer.cleared',response_id:'r6'});stop('r6');
+  assert.deepEqual(l.candidates(),[{speaker:'player',text:'玩家說話'},{speaker:'npc',text:'完整角色台詞'}]);
+  assert.equal(l.draft(),'玩家：玩家說話\n角色：完整角色台詞');
+});
+test('recap bounds text and excludes ambiguous output items',()=>{
+  const l=Core.createRecapLedger(),record=e=>l.record(e);
+  for(let i=0;i<3;i++){record({type:'input-committed',id:'u'+i});record({type:'transcript',speaker:'player',id:'u'+i,text:'甲'.repeat(700)});}
+  assert.ok(l.draft().length<=1200);assert.equal(l.draft(),'玩家：'+'甲'.repeat(700));
+  record({type:'response-start',id:'r'});record({type:'playback-start',id:'r'});
+  record({type:'transcript',speaker:'npc',id:'i1',responseId:'r',text:'第一項'});
+  record({type:'transcript',speaker:'npc',id:'i2',responseId:'r',text:'第二項'});
+  record({type:'response-end',id:'r',status:'completed'});record({type:'playback-stop',id:'r'});
+  assert.equal(l.candidates().some(r=>r.speaker==='npc'),false);
+});
