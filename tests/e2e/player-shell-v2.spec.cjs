@@ -845,8 +845,12 @@ test('P5a public notices are plain text, on-demand and device-local',async({page
     return route.fulfill({json:{version:1,items:[{id:'fixture-notice',title:'測試公告',body:'<img src=x onerror=alert(1)> 測試文字',publishedAt:'2020-01-01T00:00:00Z'}]}});
   });
   page.on('request',r=>{if(r.method()==='POST')posts.push(r.url());});
-  await page.goto('/');await page.waitForFunction(()=>window.BAOPlayerShellV2&&Storage.status().ready);
-  await page.evaluate(()=>App.showView('me'));
+  await page.goto('/');
+  await page.waitForFunction(()=>window.BAOPlayerShellV2&&Storage.status().ready&&window.BAOExtensionLoadHealth?.snapshot().story==='ready'&&typeof WorldStateEngine.ensureTrackingPreference==='function');
+  // Complete the existing world-state default initialization before comparing
+  // full config snapshots, as the P3 service-directory tests already do.
+  await page.evaluate(()=>{App.showView('me');WorldStateEngine.ensureTrackingPreference(App.config);});
+  expect(await page.evaluate(()=>typeof App.config.stateTracking)).toBe('boolean');
   const before=await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}));
   expect(reads).toBe(0);
   const launcher=page.locator('#me-view [data-bao-player-action="notices"]');
@@ -862,6 +866,7 @@ test('P5a public notices are plain text, on-demand and device-local',async({page
   fail=true;await modal.locator('[data-notice-reload]').click();
   await expect(modal.locator('[data-notice-status]')).toContainText('公告暫時無法載入');
   await expect(modal.locator('dt')).toHaveCount(0);
+  expect(await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
   await page.evaluate(()=>App.showView('home'));await expect(modal).toBeHidden();
   expect(await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
   expect(posts).toEqual([]);expect(reads).toBe(3);
