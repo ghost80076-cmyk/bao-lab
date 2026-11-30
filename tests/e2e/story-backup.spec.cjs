@@ -28,6 +28,7 @@ const openDemoStory = async page => {
 };
 
 test("full story bundle survives a device-style export and import with branches intact", async ({ page, baseURL }) => {
+  test.setTimeout(90000); // Full backup plus P3/P4 settings journeys; normal action timeouts unchanged.
   // P3e: exercise the existing full backup journey with separate personal owners.
   // All external traffic is blocked; neither backup nor service settings may send model requests.
   const unexpectedWrites = [];
@@ -72,7 +73,22 @@ test("full story bundle survives a device-style export and import with branches 
   await page.evaluate(() => { App.showView('chat'); App.renderChatShell(false); });
 
 
-  const seeded = await page.evaluate(async () => {
+  // P4d: the existing story must own a snapshot, not a live library reference.
+  await page.evaluate(()=>{
+    BAOStoryActors.importPeople({schema:'yorubay-person-library',version:1,players:[
+      {id:'p4d-source',label:'P4D-SOURCE-LIBRARY-LABEL',persona:{name:'主線旅人',identity:'城門嚮導'}},
+      {id:'p4d-other',label:'P4D-OTHER-LIBRARY-LABEL',persona:{name:'P4D-UNRELATED-PERSONA'}}
+    ],actors:[]},{copy:false});
+    BAOStoryActors.setPreferredPersona('p4d-source');
+    BAOStoryActors.open('player');
+  });
+  const personEditor = page.getByRole('dialog',{name:'本故事的人物設定'});
+  await personEditor.locator('[data-story-load-preferred]').click();
+  await personEditor.locator('[data-apply]').click();
+  await expect(personEditor).toBeHidden();
+  expect(await page.evaluate(()=>App.config.persona.name)).toBe('主線旅人');
+
+  const seededRefs = await page.evaluate(async () => {
     App.config.api.key = "E2E-SECRET-MUST-NOT-LEAK";
     Chat.messages = Chat.ensureMessageIds([
       { role: "user", content: "第一輪玩家" },
@@ -117,9 +133,50 @@ test("full story bundle survives a device-style export and import with branches 
     await BAOStoryLibrary.flush();
     const branchRefs = BAOStoryLibrary.refs();
 
-    const bundle = await BAOStoryBackup.buildBundle();
-    return { bundle, oldStoryId: rootRefs.storyId, rootChapterId: rootRefs.chapterId, branchChapterId: branchRefs.chapterId };
+    return { oldStoryId: rootRefs.storyId, rootChapterId: rootRefs.chapterId, branchChapterId: branchRefs.chapterId };
   });
+  expect(await page.evaluate(()=>App.config.persona.name)).toBe('主線旅人');
+  await page.evaluate(()=>BAOStoryActors.open('player'));
+  await personEditor.locator('[name="name"]').fill('碼頭旅人');
+  await personEditor.locator('[name="identity"]').fill('碼頭船客');
+  await personEditor.locator('[data-apply]').click();
+  await expect(personEditor).toBeHidden();
+  const personas = () => page.evaluate(async refs=>{
+    const root = await BAOStoryLibrary.reconstruct(refs.oldStoryId,refs.rootChapterId);
+    const branch = await BAOStoryLibrary.reconstruct(refs.oldStoryId,refs.branchChapterId);
+    const pick = p=>({name:p.config.persona.name,identity:p.config.persona.identity});
+    return {root:pick(root),branch:pick(branch)};
+  },seededRefs);
+  const expectedPersonas = {root:{name:'主線旅人',identity:'城門嚮導'},branch:{name:'碼頭旅人',identity:'碼頭船客'}};
+  await expect.poll(personas).toEqual(expectedPersonas);
+
+  // Edit and then delete the original template through the actual My library.
+  await page.evaluate(()=>App.showView('me'));
+  await page.locator('#me-view [data-bao-player-action="people"]').click();
+  const people = page.getByRole('dialog',{name:'我的人物庫'});
+  await people.locator('[data-library-edit="p4d-source"]').click();
+  await people.locator('[name="name"]').fill('P4D-EDITED-LIBRARY-PERSONA');
+  await people.locator('button[type="submit"]').click();
+  expect(await page.evaluate(()=>BAOStoryActors.preferredPersona()?.persona.name)).toBe('P4D-EDITED-LIBRARY-PERSONA');
+  expect(await personas()).toEqual(expectedPersonas);
+  const sourceCard=people.locator('.bao-library-card').filter({hasText:'P4D-SOURCE-LIBRARY-LABEL'});
+  await sourceCard.locator('summary').click();
+  page.once('dialog',d=>d.accept());
+  await sourceCard.locator('[data-library-delete="p4d-source"]').click();
+  await expect(sourceCard).toHaveCount(0);
+  expect(await page.evaluate(()=>BAOStoryActors.preferredPersona())).toBeNull();
+  await people.locator('[data-preferred-persona]').selectOption('p4d-other');
+  await people.getByRole('button',{name:'關閉',exact:true}).click();
+  const localPeople = await page.evaluate(()=>JSON.stringify(BAOStoryActors.exportPeople()));
+  await page.evaluate(()=>{App.showView('chat');App.renderChatShell(false);});
+  expect(await personas()).toEqual(expectedPersonas);
+  expect(await page.evaluate(()=>App.config.persona.name)).toBe('碼頭旅人');
+  const seeded = {...seededRefs,bundle:await page.evaluate(()=>BAOStoryBackup.buildBundle())};
+  for(const marker of ['p4d-source','p4d-other','P4D-SOURCE-LIBRARY-LABEL','P4D-OTHER-LIBRARY-LABEL','P4D-EDITED-LIBRARY-PERSONA','P4D-UNRELATED-PERSONA']) {
+    expect(JSON.stringify(seeded.bundle)).not.toContain(marker);
+  }
+  expect(seeded.bundle.chapters.find(c=>c.chapterId===seeded.rootChapterId).payload.config.persona.name).toBe('主線旅人');
+  expect(seeded.bundle.chapters.find(c=>c.chapterId===seeded.branchChapterId).payload.config.persona.name).toBe('碼頭旅人');
 
   expect(seeded.bundle.schema).toBe("bao-lab-story-bundle");
   expect(seeded.bundle.chapters).toHaveLength(2);
@@ -164,6 +221,7 @@ test("full story bundle survives a device-style export and import with branches 
       activeChapterId: story.activeChapterId,
       root: { id: root.chapterId, location: rootPayload.state.location, summary: rootPayload.chat.summary, pack: rootPayload.contextPack?.summary, trust: rootPayload.state.characterStatuses?.hero?.trust, items: rootPayload.state.modules?.inventory?.map(item => item.name) || [] },
       branch: { id: branch.chapterId, parent: branch.parentChapterId, location: branchPayload.state.location, summary: branchPayload.chat.summary, pack: branchPayload.contextPack?.summary, trust: branchPayload.state.characterStatuses?.hero?.trust, items: branchPayload.state.modules?.inventory?.map(item => item.name) || [] },
+      personas: {root:{name:rootPayload.config.persona.name,identity:rootPayload.config.persona.identity},branch:{name:branchPayload.config.persona.name,identity:branchPayload.config.persona.identity}},
       checkpointCount: checkpoints.length,
       slotKey: Storage.listSlots()[0]?.config?.api?.key || ""
     };
@@ -184,6 +242,7 @@ test("full story bundle survives a device-style export and import with branches 
   expect(restored.activeChapterId).toBe(restored.branch.id);
   expect(restored.checkpointCount).toBeGreaterThanOrEqual(2);
   expect(restored.slotKey).toBe("");
+  expect(restored.personas).toEqual(expectedPersonas);
 
   await openStoryTools(page);
   await page.getByRole("dialog",{name:"故事功能選單"}).getByRole("button",{name:"手動備份清單",exact:true}).click();
@@ -192,6 +251,9 @@ test("full story bundle survives a device-style export and import with branches 
   await expect.poll(() => page.evaluate(() => Chat.summary)).toBe("碼頭線摘要");
   await expect.poll(() => page.evaluate(() => BAOStoryLibrary.refs().chapterId)).toBe(restored.branch.id);
 
+  expect(await page.evaluate(()=>App.config.persona.name)).toBe('碼頭旅人');
+  expect(await page.evaluate(()=>JSON.stringify(BAOStoryActors.exportPeople()))).toBe(localPeople);
+  expect(await page.evaluate(()=>BAOStoryActors.preferredPersona()?.id)).toBe('p4d-other');
   // Same-page import must not overwrite the personal settings or lend them to the restored story.
   expect(await owners()).toEqual({text:true,image:true});
   const restoredConfig = await page.evaluate(() => JSON.stringify(App.config));
