@@ -360,7 +360,8 @@ test.describe('YoruOS P1b-2 deferred BYOK story start', () => {
 
 test.describe('YoruOS explicit personal BYOK selection', () => {
   for (const width of [390, 1280]) {
-    test(`select a page-only connection, isolate route edits and start a story at ${width}px`, async ({page}) => {
+    test(`select a page-only connection, isolate route edits and start a story at ${width}px`, async ({page}, testInfo) => {
+      test.setTimeout(90000); // Two complete story journeys, not a longer per-action wait.
       await page.setViewportSize({width,height:844});
       const origin = 'https://yoruos-personal.invalid';
       const endpoint = origin + '/v1/chat/completions';
@@ -433,6 +434,67 @@ test.describe('YoruOS explicit personal BYOK selection', () => {
       await page.evaluate(async () => { await Storage.flush(); await window.BAOStoryLibrary?.flush?.(); });
       expect(await page.evaluate(synthetic => !JSON.stringify(Storage.loadStory()).includes(synthetic) &&
         !JSON.stringify(localStorage).includes(synthetic) && !JSON.stringify(sessionStorage).includes(synthetic),synthetic)).toBe(true);
+
+      // P3e: measure the repeat-start journey with an already configured owner.
+      // Scripted navigation is not included in the connection-only metric.
+      const first = await page.evaluate(async () => {
+        App.saveStory(false);
+        await Storage.flush();
+        const refs = BAOStoryLibrary.refs();
+        if (!await BAOStoryLibrary.flush(refs.storyId)) throw Error('first story not durable');
+        const saved = await BAOStoryLibrary.reconstruct(refs.storyId, refs.chapterId);
+        return {refs, messages:saved.chat.messages.map(m=>[m.id,m.role,m.content])};
+      });
+      const beforeSecondRequests = requests;
+      await page.evaluate(() => App.showView('home'));
+      await page.locator('#home-view [data-view="explore"]').click();
+      await page.locator('article').filter({hasText:'林沉風 - 見過黑暗的人'}).click();
+      await page.getByRole('button',{name:'查看作品',exact:true}).click();
+      await page.getByRole('button',{name:'開始故事',exact:true}).click();
+      await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','quick');
+      expect(await page.evaluate(() => BAOChatAPISettings.hasPersonal())).toBe(true);
+      expect(await page.evaluate(() => Boolean(App.collectConfig().api.key))).toBe(false);
+      await expect(use).toBeVisible();
+      const actions = [];
+      await use.click(); actions.push({kind:'click',name:'use-personal-connection'});
+      await expect(use).toHaveAttribute('aria-pressed','true');
+      await expect(page.locator('#api-key')).toHaveValue('');
+      await expect(page.locator('#bao-start-readiness')).toHaveAttribute('data-ready','true');
+      expect(await page.evaluate(({endpoint,synthetic}) => {
+        const api = App.collectConfig().api;
+        return api.key === synthetic && api.baseUrl === endpoint && api.model === 'yoruos-personal' && api.protocol === 'openai';
+      },{endpoint,synthetic})).toBe(true);
+      expect(requests).toBe(beforeSecondRequests);
+      await page.locator('#start-story').click();
+      await expect(page.locator('#chat-view')).toHaveClass(/active/);
+      const secondRefs = await page.evaluate(() => BAOStoryLibrary.refs());
+      expect(secondRefs.storyId).toBeTruthy();
+      expect(secondRefs.storyId).not.toBe(first.refs.storyId);
+      await page.locator('#user-input').fill('第二個故事共用連線。');
+      await page.locator('#chat-view .composer button.primary').click();
+      await expect(page.locator('#chat-stream .message.assistant .bubble').last()).toContainText('夜灣共用連線測試回覆。',{timeout:30000});
+      expect(requests).toBeGreaterThan(beforeSecondRequests);
+      expect(wrongCredential).toBe(false);
+      expect(blockedPosts).toBe(0);
+      const persisted = await page.evaluate(async ({first,secondRefs,synthetic}) => {
+        App.saveStory(false);
+        await Storage.flush();
+        if (!await BAOStoryLibrary.flush(secondRefs.storyId)) throw Error('second story not durable');
+        const a = await BAOStoryLibrary.reconstruct(first.refs.storyId,first.refs.chapterId);
+        const b = await BAOStoryLibrary.reconstruct(secondRefs.storyId,secondRefs.chapterId);
+        return {firstMessages:a.chat.messages.map(m=>[m.id,m.role,m.content]),
+          secondMessages:b.chat.messages.map(m=>m.content),
+          clean:![a,b,Storage.loadStory(),localStorage,sessionStorage].some(v=>JSON.stringify(v).includes(synthetic))};
+      },{first,secondRefs,synthetic});
+      expect(persisted.firstMessages).toEqual(first.messages);
+      expect(persisted.secondMessages).toContain('第二個故事共用連線。');
+      expect(persisted.clean).toBe(true);
+      const metrics = {viewport:width,browser:testInfo.project.name,scenario:'same-page second story; existing personal BYOK',
+        connectionActions:actions,connectionFieldFills:actions.filter(a=>a.kind==='fill').length,
+        keyRefills:0,firstReplyVisible:true,secondReplyVisible:true,sourceStoryUnchanged:true,blockedPosts};
+      expect(metrics.connectionActions).toHaveLength(1);
+      await testInfo.attach('yoruos-p3e-repeat-start.json',{body:JSON.stringify(metrics,null,2),contentType:'application/json'});
+      console.log('YoruOS P3e repeat-start:',JSON.stringify(metrics));
     });
   }
 });
