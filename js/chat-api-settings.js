@@ -42,6 +42,24 @@
   let personalApi = null;
   let personalReturnFocus = null;
   const hasPersonal = () => Boolean(personalApi);
+  // Only coarse local rule results leave the private personal connection owner.
+  // Never inspect a previous story here, disclose a credential/model/URL, or probe a provider.
+  const personalMediaCapabilities = () => {
+    if (!personalApi) return { vision: "unset", audio: "unset" };
+    let vision = "unavailable", audio = "unavailable";
+    try {
+      const state = window.BAOStoryImagesCore?.capability(personalApi);
+      if (["supported","confirmed","unknown","unsupported","protocol","hosted"].includes(state)) vision = state;
+    } catch (_) {}
+    try {
+      if (window.BAOStoryVoiceCore?.nativeAudioRoute) {
+        audio = "ineligible";
+        window.BAOStoryVoiceCore.nativeAudioRoute(personalApi);
+        audio = "eligible";
+      }
+    } catch (_) {}
+    return { vision, audio };
+  };
   const builderField = id => document.getElementById(id);
   let builderPersonal = null;
   const clearBuilderPersonal = () => { builderPersonal = null; };
@@ -550,5 +568,5 @@
   }
   installEntries();
   window.BAOChatAPISettings = { open, restore, refresh: status, openPersonal, closePersonal, hasPersonal,
-    canUsePersonal, usePersonalForBuilder, hasBuilderPersonal: builderMatchesPersonal, applyPersonalLocal };
+    canUsePersonal, personalMediaCapabilities, usePersonalForBuilder, hasBuilderPersonal: builderMatchesPersonal, applyPersonalLocal };
 })();

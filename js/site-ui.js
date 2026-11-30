@@ -174,7 +174,7 @@ window.addEventListener("DOMContentLoaded", () => {
   loadBAOScript("js/experience-preferences-core.js?v=2")
     .then(() => loadBAOScript("js/experience-preferences.js?v=5"))
     .catch(err => console.warn("YoruBay experience preferences unavailable:", err));
-  loadBAOScript("js/chat-api-settings.js?v=8")
+  loadBAOScript("js/chat-api-settings.js?v=9")
     .then(() => loadBAOScript("js/model-discovery.js?v=4"))
     .catch(err => console.warn("BAO/LAB chat API settings or model discovery failed to load:", err));
   loadBAOScript("js/autonomous-world-workbench.js?v=1")
@@ -222,7 +222,7 @@ window.addEventListener("DOMContentLoaded", () => {
     ]))
     .then(() => loadBAOScript("js/memory-workbench-simplify.js?v=8"))
     .then(() => loadBAOScript("js/chat-markup.js?v=10"))
-    .then(() => loadBAOScript("js/story-tools.js?v=19"))
+    .then(() => loadBAOScript("js/story-tools.js?v=20"))
     .then(() => window.BAOEnsureStoryLibrary())
     .then(() => loadBAOScript("js/context-pack-resume.js?v=5"))
     .then(() => loadBAOScript("js/story-backup.js?v=5"))
@@ -293,7 +293,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]))
     .then(() => loadBAOScript("js/reader-context.js?v=7"))
     .then(() => loadBAOScript("js/bao-visual-ui.js?v=22"))
-    .then(() => loadBAOScript("js/player-shell-v2.js?v=25"))
+    .then(() => loadBAOScript("js/player-shell-v2.js?v=27"))
     .then(() => loadBAOScript("js/player-builder-v2.js?v=11"));
   playerPresentationReady
     .then(() => new Promise(resolve => setTimeout(resolve, 100)))

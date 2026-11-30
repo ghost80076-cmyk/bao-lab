@@ -1260,12 +1260,17 @@
     const wrap = document.createElement("div");
     wrap.className = "story-tools-backdrop";
     wrap.innerHTML = '<section class="story-tools-modal" role="dialog" aria-modal="true"><div class="story-tools-main"></div></section>';
-    if (options?.returnFocus?.matches?.('#me-view [data-bao-player-action="stories"]')) {
+    if (options?.returnFocus?.matches?.('#me-view :is([data-bao-player-action="stories"], [data-bao-player-action="services"])')) {
       wrap.__baoLibraryReturnFocus = options.returnFocus;
     }
     document.body.appendChild(wrap);
     wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
     libraryScreen(wrap.querySelector(".story-tools-main"));
+    if (wrap.__baoLibraryReturnFocus) {
+      const dialog = wrap.querySelector('[role="dialog"]');
+      dialog.tabIndex = -1;
+      dialog.focus({ preventScroll: true });
+    }
   };
 
   const home = host => {

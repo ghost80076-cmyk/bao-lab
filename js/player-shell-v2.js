@@ -142,10 +142,10 @@
             <p>查看服務來源與設定位置；不會自動測試連線。</p>
             <p class="bao-personal-services-note">尚未在此驗證連線</p>
             <dl>
-              <div><dt>故事與圖片理解</dt><dd>自備 API 或相容故事模型；在開始故事或故事設定中選擇。</dd><button type="button" class="secondary" data-bao-personal-api>設定我的模型</button></div>
+              <div><dt>故事與圖片理解</dt><dd>自備 API 或相容故事模型；在開始故事或故事設定中選擇。</dd><button type="button" class="secondary" data-bao-personal-api>設定我的模型</button><details data-bao-media-vision><summary>圖片理解（Vision）</summary><p data-bao-vision-status></p><p>使用故事所選模型理解玩家送出的圖片，不是生圖。自訂接口須依供應商規格確認；圖片可能增加 Token 費用。</p></details></div>
               <div><dt>記憶與狀態</dt><dd>可沿用主模型或在故事內設定獨立模型。</dd></div>
               <div><dt>圖片生成</dt><dd>自備相容生圖服務；與故事及手機共用本頁設定。</dd><p data-bao-image-status></p><button type="button" class="secondary" data-bao-personal-image>設定我的生圖服務</button></div>
-              <div><dt>語音與通話</dt><dd>裝置語音或自備語音服務；角色聲線與通話授權仍在故事內設定。</dd><p data-bao-stt-status></p><button type="button" class="secondary" data-bao-personal-stt>設定我的語音輸入</button><p data-bao-tts-status></p><button type="button" class="secondary" data-bao-personal-tts>設定我的角色配音</button></div>
+              <div><dt>語音與通話</dt><dd>裝置語音或自備語音服務；角色聲線與通話授權仍在故事內設定。</dd><p data-bao-stt-status></p><button type="button" class="secondary" data-bao-personal-stt>設定我的語音輸入</button><p data-bao-tts-status></p><button type="button" class="secondary" data-bao-personal-tts>設定我的角色配音</button><details data-bao-media-audio><summary>原生音訊理解與通話</summary><p data-bao-audio-status></p><p>原生音訊理解使用相容故事 BYOK 模型；需在故事內確認音檔、接收範圍及可能費用。本機錄音不等於角色已聽見。</p><p data-bao-ptt-status></p><p>輪流通話使用裝置語音辨識或可編輯逐字稿，沿用原故事模型與已授權聲線；瀏覽器辨識可能連網。</p><p data-bao-realtime-status></p><p>即時通話為單人私訊的選配實驗功能，需要自行取得的 OpenAI Realtime 一次性短效憑證 JSON；不使用一般 API Key。開始前審核上下文與麥克風授權，單次介面最長 5 分鐘，不是金額上限。</p><p>使用方式：開啟故事 → Phone 單人私訊 → 語音通話。沒有有效故事與對象時，不能直接通話。</p><button type="button" class="secondary" data-bao-media-library>前往故事書庫</button></details></div>
               <div><dt>本地模型</dt><dd>使用自己的本地服務；在開始故事或故事設定中連線。</dd></div>
               <div><dt>燈火與備份</dt><dd>回到我的桌面管理帳號、燈火與選用的 Google Drive 備份；不共用 API Key。</dd></div>
             </dl>
@@ -229,6 +229,15 @@
         ? "已有 STT 接口設定，尚未驗證連線。" : "預設使用裝置語音輸入";
       serviceDialog.querySelector("[data-bao-tts-status]").textContent = window.BAOStoryVoice?.hasPersonalTTS?.()
         ? "已有 TTS 接口設定，尚未驗證連線。" : "預設使用裝置聲線";
+      const media = api?.personalMediaCapabilities?.() || {vision:"unavailable",audio:"unavailable"};
+      const visionLabels = {unset:"尚未設定個人故事模型。",supported:"個人模型符合既有 Vision 規則；尚未驗證服務。",confirmed:"個人模型符合已確認的 Vision 路徑；尚未驗證服務。",unknown:"個人模型的 Vision 能力須在故事內確認。",unsupported:"個人模型不符合既有 Vision 支援規則。",protocol:"個人模型的協議尚未支援 Vision。",hosted:"此代管路徑目前不支援 Vision。",unavailable:"尚無法判斷個人模型的 Vision 能力。"};
+      const audioLabels = {unset:"尚未設定個人故事模型。",eligible:"個人模型符合原生音訊路徑規則；仍須在故事內確認實際能力。",ineligible:"個人模型不符合既有原生音訊路徑規則。",unavailable:"尚無法判斷個人模型的原生音訊能力。"};
+      serviceDialog.querySelector("[data-bao-vision-status]").textContent=visionLabels[media.vision]||visionLabels.unavailable;
+      serviceDialog.querySelector("[data-bao-audio-status]").textContent=audioLabels[media.audio]||audioLabels.unavailable;
+      serviceDialog.querySelector("[data-bao-ptt-status]").textContent=typeof (window.SpeechRecognition||window.webkitSpeechRecognition)==="function"
+        ? "此瀏覽器提供語音辨識接口；尚未測試麥克風或服務。" : "此瀏覽器沒有語音辨識接口；可使用逐字稿。";
+      serviceDialog.querySelector("[data-bao-realtime-status]").textContent=typeof window.RTCPeerConnection==="function"&&typeof navigator.mediaDevices?.getUserMedia==="function"
+        ? "此瀏覽器提供即時通話所需接口；尚未驗證權限或服務。" : "此瀏覽器缺少即時通話所需接口；可使用輪流通話。";
       serviceDialog.showModal();
       serviceDialog.querySelector("[data-bao-services-close]").focus({ preventScroll: true });
     });
@@ -263,9 +272,16 @@
       }
       serviceDialog.close();editor.openPersonalTTS(serviceLauncher);
     });
+    serviceDialog.querySelector("[data-bao-media-library]").addEventListener("click", () => {
+      if(!section.classList.contains("active")||!serviceDialog.open)return;
+      serviceDialog.close();
+      openStoryLibrary({currentTarget:serviceLauncher});
+    });
     serviceDialog.querySelector("[data-bao-services-close]").addEventListener("click", () => serviceDialog.close());
     serviceDialog.addEventListener("close", () => {
-      if (!serviceDialog.open) focusPersonal(serviceLauncher);
+      if (!serviceDialog.open && !document.activeElement?.closest(".story-tools-backdrop")) {
+        focusPersonal(serviceLauncher);
+      }
     });
     section.querySelector('[data-bao-player-action="experience"]')?.addEventListener("click", () => {
       if (typeof window.YoruExperience?.open === 'function') window.YoruExperience.open();
