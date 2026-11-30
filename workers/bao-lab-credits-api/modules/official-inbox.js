@@ -11,7 +11,7 @@ const officialMissing = error => /no such table: (?:main\.)?official_cases\b/i.t
 const officialNow = () => new Date().toISOString();
 const officialExpiry = () => new Date(Date.now()+OFFICIAL_LIMITS.retentionDays*86400000).toISOString();
 const officialLive = "(expires_at IS NULL OR expires_at > ?)";
-const officialColumns = "id,kind,subject,revision,player_seen,admin_seen,created_at,updated_at,closed_at,expires_at";
+const officialColumns = "c.id,c.kind,c.subject,c.revision,c.player_seen,c.admin_seen,c.created_at,c.updated_at,c.closed_at,c.expires_at";
 async function ensureOfficialCases(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS official_cases (id TEXT PRIMARY KEY, player_id TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('notice','support')), subject TEXT NOT NULL, messages_json TEXT NOT NULL, revision INTEGER NOT NULL, player_seen INTEGER NOT NULL, admin_seen INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT, expires_at TEXT)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS official_cases_owner ON official_cases(player_id,updated_at,id)").run();
