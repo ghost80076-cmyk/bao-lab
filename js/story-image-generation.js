@@ -34,6 +34,10 @@
     const sameRoute=()=>provider.input.value===settings.provider&&(provider.input.value!=='custom'||
       (endpoint.input.value.trim()===settings.endpoint&&customModel.input.value.trim()===settings.model));
     const reusable=()=>allowSaved&&revision===settingsRevision&&sameRoute()&&validKey(settings.key);
+    // A saved custom route was validated by Core.capability/request before
+    // commit. Reuse only that page-lifetime route confirmation; actual
+    // generation, data transfer and price confirmation are still per request.
+    customConsent.input.checked=provider.input.value==='custom'&&reusable();
     const hint=()=>{key.input.placeholder=reusable()?'留空沿用本頁圖片金鑰':'貼上自己的圖片 API Key';};
     const config=()=>({provider:provider.input.value,model:provider.input.value==='custom'?customModel.input.value.trim():model.input.value,
       endpoint:provider.input.value==='custom'?endpoint.input.value.trim():'',key:key.input.value.trim()||(reusable()?settings.key:''),catalog,

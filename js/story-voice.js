@@ -365,7 +365,7 @@
    const customConsent=field('我同意將本次錄音傳至上述接口，可能由該服務收費','input');customConsent.input.type='checkbox';
    const usePersonalSTT=field('使用本頁 STT 金鑰','input');usePersonalSTT.input.type='checkbox';
    const sttRaw=()=>({endpoint:endpoint.input.value,model:model.input.value,key:apiKey.input.value,language:inputLang.input.value});
-   let borrowedSTT=null;
+   let borrowedSTT=null,initialSTTChoice=true;
    const resetBorrow=()=>{borrowedSTT=null;usePersonalSTT.input.checked=false;};
    const syncBorrow=()=>{usePersonalSTT.wrap.hidden=!personalSTTMatches(sttRaw());if(usePersonalSTT.wrap.hidden)resetBorrow();};
    usePersonalSTT.input.addEventListener('change',()=>{
@@ -463,7 +463,18 @@
      if(recognition)try{recognition.stop();}catch(_){cancelRecognition();syncControls();}
    });
    const abortButton=btn('取消本次錄音／辨識',()=>{cancelRecognition();syncControls();setStatus('已取消。');});
-   provider.input.addEventListener('change',()=>{cancelRecognition();resetBorrow();syncBorrow();consent.input.checked=false;customConsent.input.checked=false;advanced.hidden=!selected();disclosure.hidden=consent.wrap.hidden=selected();syncControls();});
+   provider.input.addEventListener('change',()=>{
+     cancelRecognition();resetBorrow();syncBorrow();
+     // Selecting the existing custom source is enough to reuse its exact page key.
+     // The recording/data-transfer consent is still required for every attempt.
+     if(selected()&&initialSTTChoice){
+       initialSTTChoice=false;
+       if(!apiKey.input.value.trim()&&personalSTTMatches(sttRaw())){
+         borrowedSTT=personalSTTKey;usePersonalSTT.input.checked=true;
+       }
+     }
+     consent.input.checked=false;customConsent.input.checked=false;advanced.hidden=!selected();disclosure.hidden=consent.wrap.hidden=selected();syncControls();
+   });
    for(const n of [endpoint.input,model.input,apiKey.input,inputLang.input])n.addEventListener('input',()=>{customConsent.input.checked=false;});
    syncControls();
    const apply=btn('將文字填入故事輸入框',()=>{
@@ -610,7 +621,7 @@
    let lastSpeaker=speaker.input.value,customSpeed=storedTTS?.speed??1;
    let restoredIdentity=storedTTS?JSON.stringify([storedTTS.endpoint,storedTTS.model]):null;
    if(storedTTS){ttsEndpoint.input.value=storedTTS.endpoint;ttsModel.input.value=storedTTS.model;}
-   let borrowedTTS=null;
+   let borrowedTTS=null,initialTTSChoice=true;
    const personalRoute=()=>({endpoint:ttsEndpoint.input.value,model:ttsModel.input.value});
    const resetTTSBorrow=()=>{borrowedTTS=null;usePersonalTTS.setAttribute('aria-pressed','false');};
    const applyTTSRoute=()=>{
@@ -629,6 +640,23 @@
    };
    const usePersonalTTS=btn('使用我的 TTS 連線',applyTTSRoute);
    usePersonalTTS.hidden=!hasPersonalTTS();usePersonalTTS.setAttribute('aria-pressed','false');
+   const defaultTTSRoute=()=>{
+     if(!initialTTSChoice||!customTTS()||referenceMode())return;
+     initialTTSChoice=false;
+     const saved=readCustom().ttsService;
+     if(!saved||ttsKey.input.value.trim())return;
+     // A story-specific route wins over the personal default. Never change a
+     // stored role mapping or silently fall back after a manual route edit.
+     if(storedTTS&&ttsIdentity(storedTTS)!==ttsIdentity(saved))return;
+     if(ttsEndpoint.input.value||ttsModel.input.value){
+       if(ttsIdentity(personalRoute())!==ttsIdentity(saved))return;
+     }else{
+       ttsEndpoint.input.value=saved.endpoint;ttsModel.input.value=saved.model;
+     }
+     borrowedTTS=personalTTSMatches(saved)?personalTTSKey:null;
+     usePersonalTTS.setAttribute('aria-pressed',String(Boolean(borrowedTTS)));
+     if(borrowedTTS)setStatus('已沿用本頁 TTS 連線，請確認角色聲線與費用。');
+   };
    function resolveTTSKey(raw,credential=borrowedTTS){
      if(credential){
        if(credential!==personalTTSKey||!personalTTSMatches(raw)||raw.key)throw Error('本頁 TTS 金鑰已變更，請重新選用連線。');
@@ -690,7 +718,7 @@
    for(const node of [ttsEndpoint.input,ttsModel.input,ttsKey.input,speaker.input])node.addEventListener('input',()=>{clearReference();refText.input.value='';});
    refRights.input.addEventListener('change',()=>{refConsent.input.checked=false;cancelTTS();});
    refPanel.addEventListener('toggle',()=>{if(!refPanel.open){clearReference();refText.input.value='';refMode.input.checked=false;cancelTTS();syncTTS();}});
-   ttsProvider.input.addEventListener('change',()=>{resetTTSBorrow();clearReference();refText.input.value='';refMode.input.checked=false;cancelSpeech();if(customTTS()||automatic?.custom)disableAutomatic();remote.input.checked=false;ttsConsent.input.checked=false;autoConsent.input.checked=false;syncTTS();if(customTTS())showCustomSpeed();else load();});
+   ttsProvider.input.addEventListener('change',()=>{resetTTSBorrow();clearReference();refText.input.value='';refMode.input.checked=false;cancelSpeech();if(customTTS()||automatic?.custom)disableAutomatic();remote.input.checked=false;ttsConsent.input.checked=false;autoConsent.input.checked=false;syncTTS();if(customTTS()){defaultTTSRoute();showCustomSpeed();}else load();});
    for(const n of [ttsEndpoint.input,ttsModel.input,ttsVoice.input,ttsKey.input,speaker.input,lang.input,text.input,source.input,quotes.input,...sliders.map(s=>s.input)])n.addEventListener('input',()=>{ttsConsent.input.checked=false;cancelTTS();});
    for(const n of [ttsEndpoint.input,ttsModel.input,ttsVoice.input,ttsKey.input,speaker.input,sliders[0].input,grant.input])n.addEventListener('input',()=>{autoConsent.input.checked=false;if(automatic?.custom&&quick!=='settings'){disableAutomatic();tell('配音設定已變更，請重新授權。');}});
    function generatedIsCurrent(draft){
@@ -1083,9 +1111,10 @@
        const sharedConsent=field('我同意本章節故事及手機私訊／群聊的已選角色文字送至上述 TTS 接口，可能收費','input');sharedConsent.input.type='checkbox';
        const replayConsent=field('本章節暫存已播放的自訂語音，重播不重新生成（最多 8 段／16 MiB，授權失效即清除）','input');replayConsent.input.type='checkbox';
        for(const node of [ttsKey.input,grant.input])node.addEventListener('input',()=>{sharedConsent.input.checked=false;});
-       let sharedBorrow=null;
+       let sharedBorrow=personalTTSMatches(storedTTS)?personalTTSKey:null;
        const sharePersonal=field('使用本頁 TTS 金鑰','input');sharePersonal.input.type='checkbox';
-       sharePersonal.wrap.hidden=!personalTTSMatches(storedTTS);
+       sharePersonal.input.checked=Boolean(sharedBorrow);
+       sharePersonal.wrap.hidden=!sharedBorrow;
        sharePersonal.input.addEventListener('change',()=>{
          sharedConsent.input.checked=false;
          sharedBorrow=sharePersonal.input.checked&&personalTTSMatches(storedTTS)?personalTTSKey:null;
@@ -1126,7 +1155,7 @@
        speaker.input.value=line.speakerId;speaker.input.dispatchEvent(new Event('change'));
        source.input.value=String(index);refreshQuotes();text.input.value=line.text;
      }
-     ttsProvider.input.value='custom';syncTTS();showCustomSpeed();
+     ttsProvider.input.value='custom';defaultTTSRoute();syncTTS();showCustomSpeed();
      modal.append(el('p','使用自己取得的 TTS 服務。已辨識的角色台詞可直接確認；尚未送出任何請求。每次生成仍須確認資料與可能費用。'),output,btn('返回共用語音設定',()=>{close();open({quickVoice:'settings',settingsContext});}),btn('進階語音工具',()=>{close();open({settingsContext});}));
    }else{
      modal.append(note);
