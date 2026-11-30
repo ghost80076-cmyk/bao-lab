@@ -88,6 +88,83 @@
     target.textContent = theme + ' · ' + level;
   };
 
+  // Public notices are first-party Pages content, never story Phone messages.
+  // Fetch only when opened, without credentials; read receipts stay on-device.
+  const NOTICE_READ_KEY = "yorubay:public-notices-read-v1";
+  const noticeRead = () => {
+    try {
+      const ids = JSON.parse(localStorage.getItem(NOTICE_READ_KEY) || "[]");
+      return new Set(Array.isArray(ids) ? ids.filter(x => typeof x === "string").slice(-200) : []);
+    } catch (_) { return new Set(); }
+  };
+  const normalizeNotices = data => {
+    if (data?.version !== 1 || !Array.isArray(data.items) || data.items.length > 50) throw Error("invalid notice feed");
+    const ids = new Set();
+    return data.items.map(item => {
+      if (!item || typeof item.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || ids.has(item.id)
+        || typeof item.title !== "string" || !item.title.trim() || item.title.length > 120
+        || typeof item.body !== "string" || !item.body.trim() || item.body.length > 4000
+        || typeof item.publishedAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(item.publishedAt)
+        || !Number.isFinite(Date.parse(item.publishedAt))) throw Error("invalid notice");
+      ids.add(item.id);
+      return {id:item.id,title:item.title,body:item.body,publishedAt:item.publishedAt};
+    }).filter(item=>Date.parse(item.publishedAt)<=Date.now()).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
+  };
+  const bindPublicNotices = section => {
+    const launcher = section.querySelector('[data-bao-player-action="notices"]');
+    const modal = $("bao-public-notices");
+    const status = modal.querySelector("[data-notice-status]");
+    const list = modal.querySelector("[data-notice-list]");
+    let generation = 0, pending = null;
+    const cancel = () => { generation++; pending?.abort(); pending = null; };
+    const load = async () => {
+      cancel();
+      const mine = generation;
+      const controller = new AbortController();
+      pending = controller;
+      list.replaceChildren();
+      status.textContent = "正在載入公開公告…";
+      const active = () => mine === generation && modal.open && section.classList.contains("active");
+      try {
+        const response = await fetch("data/platform-notices.json",{credentials:"omit",cache:"no-store",redirect:"error",signal:controller.signal});
+        if (!response.ok) throw Error("notice fetch failed");
+        const raw = await response.text();
+        if(raw.length > 250000) throw Error("notice feed too large");
+        const items = normalizeNotices(JSON.parse(raw));
+        if (!active()) return;
+        status.textContent = items.length ? "夜灣官方 · 公開公告（已讀僅保存在本裝置）" : "目前沒有公開公告。";
+        for (const item of items) {
+          const row = document.createElement("div");
+          const title = document.createElement("dt"); title.textContent = item.title;
+          const body = document.createElement("dd"); body.textContent = item.body; body.style.whiteSpace = "pre-wrap";
+          const date = document.createElement("p"); date.textContent = new Date(item.publishedAt).toLocaleString("zh-TW");
+          const button = document.createElement("button"); button.type = "button"; button.className = "secondary";
+          const sync = () => {const read = noticeRead().has(item.id);button.textContent = read ? "已讀" : "標記已讀";button.disabled = read;};
+          sync();
+          button.onclick = () => {
+            const read = noticeRead();
+            read.add(item.id);
+            try {localStorage.setItem(NOTICE_READ_KEY,JSON.stringify([...read].slice(-200)));sync();}
+            catch (_) {status.textContent = "無法保存本機已讀狀態，請重試。";}
+          };
+          row.append(title,date,body,button);list.append(row);
+        }
+      } catch (_) {
+        if (active()) status.textContent = "公告暫時無法載入，請重新整理公告。";
+      } finally { if (mine===generation) pending=null; }
+    };
+    launcher.onclick = () => {
+      if (!section.classList.contains("active") || modal.open) return;
+      personalLaunchEpoch++;
+      modal.showModal();
+      modal.querySelector("[data-notice-close]").focus({preventScroll:true});
+      void load();
+    };
+    modal.querySelector("[data-notice-reload]").onclick = () => {if(modal.open)void load();};
+    modal.querySelector("[data-notice-close]").onclick = () => modal.close();
+    modal.addEventListener("close",()=>{if(!modal.open){cancel();list.replaceChildren();focusPersonal(launcher);}});
+  };
+
   const renderMeView = () => {
     if ($("me-view")) return $("me-view");
     const main = document.querySelector(".app-shell > main");
@@ -136,7 +213,17 @@
               <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9 2 2-3 3 1 1-2 2-1-1-4 4"/></svg></span>
               <b>服務連線</b><small>模型、圖片與語音</small>
             </button>
+            <button type="button" data-bao-player-action="notices" class="bao-personal-app" aria-haspopup="dialog" aria-controls="bao-public-notices">
+              <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v12H9l-5 4V5zM8 9h8M8 13h6"/></svg></span>
+              <b>官方公告</b><small>平台公開消息</small>
+            </button>
           </div>
+          <dialog id="bao-public-notices" class="bao-personal-services" aria-labelledby="bao-public-notices-title">
+            <h2 id="bao-public-notices-title">夜灣官方公告</h2>
+            <p>平台公開消息，與故事手機及 NPC 通知分開。不需登入。</p>
+            <p role="status" data-notice-status></p><dl data-notice-list></dl>
+            <div class="bao-player-actions"><button class="secondary" type="button" data-notice-reload>重新整理公告</button><button class="secondary" type="button" data-notice-close>返回我的桌面</button></div>
+          </dialog>
           <dialog id="bao-personal-services" class="bao-personal-services" aria-labelledby="bao-personal-services-title">
             <h2 id="bao-personal-services-title">服務設定中心</h2>
             <p>查看服務來源與設定位置；不會自動測試連線。</p>
@@ -216,6 +303,7 @@
     section.querySelector('[data-bao-player-action="people"]')?.addEventListener("click", openPeople);
     const serviceLauncher = section.querySelector('[data-bao-player-action="services"]');
     const serviceDialog = $("bao-personal-services");
+    bindPublicNotices(section);
     serviceLauncher?.addEventListener("click", () => {
       personalLaunchEpoch++;
       if (!section.classList.contains("active") || serviceDialog.open) return;
@@ -680,6 +768,8 @@
     window.BAOStoryVoice?.closePersonalTTS?.();
     const services = $("bao-personal-services");
     if (services?.open) services.close();
+    const notices = $("bao-public-notices");
+    if (notices?.open) notices.close();
     const drive = $("bao-drive-panel");
     if (drive?.open) {
       try { drive.close?.(); }
