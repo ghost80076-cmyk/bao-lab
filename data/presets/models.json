@@ -222,7 +222,14 @@
             "input": 0.75,
             "output": 3.75,
             "cache": 0.075,
-            "note": "2026/12/31 前優惠價；2027/1/1 起標準價為 Input $1.50/M、Output $7.50/M、Cache Read $0.15/M。"
+            "note": "2026/12/31 前優惠價；2027/1/1 起標準價為 Input $1.50/M、Output $7.50/M、Cache Read $0.15/M。",
+            "next": {
+              "effective_from": "2027-01-01T00:00:00Z",
+              "input": 1.5,
+              "output": 7.5,
+              "cache": 0.15,
+              "note": "2027/1/1 起 Google Standard 價；實際供應商帳單為準。"
+            }
           },
           "docs_url": "https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash",
           "worker": {
@@ -251,7 +258,14 @@
             "input": 0.75,
             "output": 3.75,
             "cache": 0.075,
-            "note": "2026/12/31 前優惠價；上游價格變動時夜灣 hard ceiling 會 fail-closed。"
+            "note": "2026/12/31 前優惠參考價；2027/1/1 起 Google Standard 參考價 $1.50/$7.50，OpenRouter 實際費率依供應商。",
+            "next": {
+              "effective_from": "2027-01-01T00:00:00Z",
+              "input": 1.5,
+              "output": 7.5,
+              "cache": 0.15,
+              "note": "2027/1/1 起 Google Standard 參考價，OpenRouter 依實際路由收費；燈火最高允許費率為 $1.50/$7.50。"
+            }
           },
           "docs_url": "https://openrouter.ai/google/gemini-3.8-flash",
           "worker": {

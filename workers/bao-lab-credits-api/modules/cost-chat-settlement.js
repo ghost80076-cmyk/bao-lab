@@ -227,8 +227,9 @@ async function costUsdChatRoute(
 
   const pricingVersion =
     String(
-      env.PRICING_VERSION ||
-      DEFAULT_PRICING_VERSION
+      config.pricing_effective_from
+        ? "2027-01-01-gemini-38-standard"
+        : (env.PRICING_VERSION || DEFAULT_PRICING_VERSION)
     ).slice(
       0,
       80
@@ -306,7 +307,8 @@ async function costUsdChatRoute(
       player,
       sessionId,
       kind,
-      responseFormat
+      responseFormat,
+      config
     );
 
   result.requestTask = body?.request_task;

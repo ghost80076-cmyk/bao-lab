@@ -55,12 +55,16 @@ const WorkerModelPricing = (() => {
     return configs;
   }
   
+  // One reviewed provider promotion expires at the published date.
+  // Keep the existing binding shape and respect later manually reviewed prices.
+  // UTC is the explicit platform boundary; the provider may use another billing timezone.
   function modelConfig(
     env,
     provider,
-    model
+    model,
+    now = Date.now()
   ) {
-    return (
+    const config = (
       modelConfigs(
         env
       ).find(
@@ -72,6 +76,26 @@ const WorkerModelPricing = (() => {
       ) ||
       null
     );
+    if (!config || now < Date.parse("2027-01-01T00:00:00Z")) return config;
+    const direct = provider === "gemini" && model === "gemini-3.8-flash";
+    const router = provider === "openrouter" && model === "google/gemini-3.8-flash";
+    if ((!direct && !router) ||
+        config.input_microusd_per_million !== 750000 ||
+        config.output_microusd_per_million !== 3750000 ||
+        config.cache_read_microusd_per_million !== 75000 ||
+        (router && (config.openrouter_max_prompt_microusd_per_million !== 750000 ||
+                    config.openrouter_max_completion_microusd_per_million !== 3750000))) return config;
+    return {
+      ...config,
+      input_microusd_per_million: 1500000,
+      output_microusd_per_million: 7500000,
+      cache_read_microusd_per_million: 150000,
+      ...(router ? {
+        openrouter_max_prompt_microusd_per_million: 1500000,
+        openrouter_max_completion_microusd_per_million: 7500000,
+      } : {}),
+      pricing_effective_from: "2027-01-01T00:00:00Z",
+    };
   }
   
   function modelAllowed(
