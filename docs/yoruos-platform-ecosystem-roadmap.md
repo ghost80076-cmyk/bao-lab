@@ -149,3 +149,6 @@ P5a 先以 Pages 同源 `data/platform-notices.json` 發布公開公告；初始
 
 ### P5b-1｜官方公告草稿管理
 #1079 修正後 21/21 CI 通過，合併 `515e2059`。沿用管理員頁加入公開公告草稿工具；讀取現行同源 feed 後才允許新增／撤下，純文字預覽，自動唯一 ID，允許未來 UTC 時間，不上傳、不保存本機草稿、不寫 Worker/D1。輸出完整驗證後的 JSON，由現有 GitHub 權限及 PR 審核發佈，公開頁不是權限邊界；GitHub PR 必須核對最新 main 避免競態覆寫。撤下不是消除 Git 歷史。無新基礎設施、模型、計價或玩家內容傳輸；靜態流量成本未知。P5b-2 若要從管理頁直接建立公告 PR，須另對齊既有 admin bearer、伺服器固定路徑、並發保護及部署權限；本輪不新增該端點。帳號受眾、後端已讀與私訊保留待決策。CI／正式站／實機另驗。
+
+### P5b-2｜管理員直接建立公告審核 PR
+#1080 12/12 CI 通過，合併 `8de5eb69`。復用既有 Worker admin dispatcher 的 ADMIN_TOKEN 與 GitHub publication transport；只接受明確確認公開的公告、固定 `data/platform-notices.json`，不接收任意 repo/path/ref 或額外玩家欄位。以讀取基準 canonical digest、固定 commit/blob、寫入前後檢查及確定性草稿分支避免直接覆蓋/重複送出；真正合併仍須人工審核最新 main，PR 並行衝突不自動解決。遇不確定 PR 結果保留分支、提示核對，不自動刪除或重送。未新增 D1、AWS、金鑰、計價、模型或推論資料路由；新增既有 Worker 管理請求及 GitHub API 請求，實際流量/配額成本未量測。不部署新基礎設施。此 PR 變更現有 Worker 程式，合併可能觸發既有 production deploy，須獨立驗證；舊 Worker 可繼續 JSON 匯出。帳號專屬通知/私訊需另行決策保存、清除與成本。CI/實機/真實 GitHub 發布待驗，測試只用合成資料。
