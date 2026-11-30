@@ -772,3 +772,47 @@ test('YoruOS P3e: personal text settings preserve independent story helpers', as
   await sendAll();
   expect(calls).toEqual([...expected,...expected]);
 });
+
+
+test('YoruOS P4a preferred RP identity is explicitly applied to the builder only', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  const posts=[];
+  await page.route('**/*',route=>{
+    if(route.request().method()==='POST'){posts.push(route.request().url());return route.abort();}
+    return route.continue();
+  });
+  await page.goto('/');
+  await page.waitForFunction(()=>window.BAOPlayerShellV2&&window.BAOStoryActors?.setPreferredPersona&&window.BAOExtensionLoadHealth?.snapshot().story==='ready'&&App.characters?.length);
+  await page.evaluate(()=>{
+    BAOStoryActors.importPeople({schema:'yorubay-person-library',version:1,players:[{id:'p4-fixture',label:'常用測試旅人',persona:{name:'測試旅人',gender:'未指定',identity:'測試身分'}}],actors:[]},{copy:false});
+    App.showView('me');
+  });
+  const library=page.locator('#bao-actor-backdrop');
+  const launcher=page.locator('#me-view [data-bao-player-action="people"]');
+  await launcher.click();
+  const preferred=library.locator('[data-preferred-persona]');
+  await expect(preferred).toBeVisible();
+  await preferred.selectOption('p4-fixture');
+  expect(await page.evaluate(()=>BAOStoryActors.preferredPersona()?.id)).toBe('p4-fixture');
+  await library.getByRole('button',{name:'關閉',exact:true}).click();
+  await expect(launcher).toBeFocused();
+  await page.evaluate(()=>App.showView('home'));
+  await page.locator('#home-view [data-view="explore"]').click();
+  await page.locator('article').filter({hasText:'林沉風 - 見過黑暗的人'}).click();
+  await page.getByRole('button',{name:'查看作品',exact:true}).click();
+  await page.getByRole('button',{name:'開始故事',exact:true}).click();
+  await page.locator('#bao-setup-choice [data-bao-setup="advanced"]').click();
+  for(let i=0;i<2;i++)await page.getByRole('button',{name:'下一步'}).click();
+  const name=page.locator('#persona-name'), apply=page.locator('#bao-apply-preferred-persona');
+  await expect(apply).toBeVisible();
+  await expect(name).not.toHaveValue('測試旅人');
+  await name.fill('不想被覆寫的草稿');
+  page.once('dialog',dialog=>dialog.dismiss());
+  await apply.click();
+  await expect(name).toHaveValue('不想被覆寫的草稿');
+  page.once('dialog',dialog=>dialog.accept());
+  await apply.click();
+  await expect(name).toHaveValue('測試旅人');
+  await expect(page.locator('#persona-identity')).toHaveValue('測試身分');
+  expect(posts).toEqual([]);
+});
