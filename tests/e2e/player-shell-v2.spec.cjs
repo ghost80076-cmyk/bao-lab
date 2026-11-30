@@ -801,11 +801,24 @@ test('YoruOS P4a preferred RP identity is explicitly applied to the builder only
   await page.locator('article').filter({hasText:'林沉風 - 見過黑暗的人'}).click();
   await page.getByRole('button',{name:'查看作品',exact:true}).click();
   await page.getByRole('button',{name:'開始故事',exact:true}).click();
+  const name=page.locator('#persona-name'), apply=page.locator('#bao-apply-preferred-persona');
+  const quick=page.locator('#bao-quick-apply-preferred-persona');
+  await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','quick');
+  await expect(quick).toBeVisible();
+  await expect(name).not.toHaveValue('測試旅人');
+  // The existing collector reads the same form in both modes.
+  page.on('dialog',acceptQuick);
+  function acceptQuick(dialog){return dialog.accept();}
+  await quick.click();
+  page.off('dialog',acceptQuick);
+  await expect(name).toHaveValue('測試旅人');
+  await expect(page.locator('#bao-quick-persona-current')).toContainText('測試旅人');
+  expect(await page.evaluate(()=>App.collectConfig().persona.name)).toBe('測試旅人');
   await page.locator('#bao-setup-choice [data-bao-setup="advanced"]').click();
   for(let i=0;i<2;i++)await page.getByRole('button',{name:'下一步'}).click();
-  const name=page.locator('#persona-name'), apply=page.locator('#bao-apply-preferred-persona');
+  await expect(quick).toBeHidden();
   await expect(apply).toBeVisible();
-  await expect(name).not.toHaveValue('測試旅人');
+  await expect(name).toHaveValue('測試旅人');
   await name.fill('不想被覆寫的草稿');
   page.once('dialog',dialog=>dialog.dismiss());
   await apply.click();
@@ -814,5 +827,10 @@ test('YoruOS P4a preferred RP identity is explicitly applied to the builder only
   await apply.click();
   await expect(name).toHaveValue('測試旅人');
   await expect(page.locator('#persona-identity')).toHaveValue('測試身分');
+  await page.locator('#bao-setup-choice [data-bao-setup="quick"]').click();
+  await expect(quick).toBeVisible();
+  await expect(page.locator('#bao-quick-persona-current')).toContainText('測試旅人');
+  expect(await page.evaluate(()=>App.collectConfig().persona.identity)).toBe('測試身分');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   expect(posts).toEqual([]);
 });
