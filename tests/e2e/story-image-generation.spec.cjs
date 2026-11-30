@@ -376,6 +376,40 @@ test('personal image service reused by story, never by a changed provider or cus
  expect(await page.evaluate(()=>![JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerHTML].some(s=>s.includes('SYNTHETIC_IMAGE_SHARED')))).toBe(true);
 });
 
+test('saved custom image route needs no repeated compatibility confirmation, but each generation does',async({page})=>{
+ const calls=await setup(page);
+ let customRequests=0;
+ await page.route('https://relay.example.invalid/**',async route=>{
+   if(route.request().method()==='POST')customRequests++;
+   await route.abort();
+ });
+ await page.waitForFunction(()=>window.BAOPlayerShellV2&&BAOImageGeneration.openPersonal);
+ await page.evaluate(()=>App.showView('me'));
+ await page.locator('#me-view [data-bao-player-action="services"]').click();
+ await page.locator('[data-bao-personal-image]').click();
+ const settings=page.locator('#bao-personal-image-settings');
+ const routeConsent='我已查閱此中轉文件，確認所填模型及端點支援 OpenAI Images；金鑰會交給此中轉。';
+ await settings.getByLabel('圖片供應商',{exact:true}).selectOption('custom');
+ await settings.getByLabel('中轉圖片 Model ID').fill('fixture');
+ await settings.getByLabel('中轉完整 Images 端點').fill('https://relay.example.invalid/v1/images/generations');
+ await settings.getByLabel('圖片 API Key（只留在本頁，重載後需重填）').fill('SYNTHETIC_CUSTOM_IMAGE');
+ await settings.getByLabel(routeConsent).check();
+ await settings.getByRole('button',{name:'保存本頁設定'}).click();
+ await expect(settings).toHaveCount(0);
+ await page.evaluate(()=>{App.showView('chat');App.renderChatShell(false)});
+ await open(page);
+ await expect(page.getByLabel(routeConsent)).toBeChecked();
+ await expect(page.getByLabel('圖片 API Key（只留在本頁，重載後需重填）')).toHaveValue('');
+ await expect(consent(page)).not.toBeChecked();
+ await page.getByRole('button',{name:'確認並生成 1 張圖片'}).click();
+ expect(customRequests).toBe(0);
+ await page.getByLabel('中轉完整 Images 端點').fill('https://other.example.invalid/v1/images/generations');
+ await expect(page.getByLabel(routeConsent)).not.toBeChecked();
+ await page.getByLabel('中轉完整 Images 端點').fill('https://relay.example.invalid/v1/images/generations');
+ await expect(page.getByLabel(routeConsent)).not.toBeChecked();
+ expect(customRequests).toBe(0);expect(calls).toHaveLength(0);
+});
+
 test('YoruOS P3e: one story keeps its text route after clearing its same-provider image service', async ({page, baseURL}) => {
   const textEndpoint = 'https://api.openai.com/v1/chat/completions';
   const imageEndpoint = 'https://api.openai.com/v1/images/generations';
