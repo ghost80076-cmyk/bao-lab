@@ -130,13 +130,16 @@
       personalButton.setAttribute("aria-pressed", String(selected));
       if (personalNote) {
         personalNote.hidden = !available;
-        personalNote.textContent = selected ? "已選用本頁連線；修改模型或連線設定後需重新選用。" : "已在「我的」設定模型？可直接選用本頁連線。";
+        personalNote.textContent = selected ? "已沿用我的模型連線，可直接開始；修改模型或連線後可重新選用。" : "可選用「我的」既有連線，或自行設定這個故事。";
       }
     }
     const quickIntro = $("bao-quick-intro");
     const progressNote = $("bao-first-run-ai-note");
     if (quickIntro && view.dataset.baoSetup === "quick") {
-      if (current === "hosted") {
+      if (personal?.hasBuilderPersonal?.()) {
+        quickIntro.textContent = "已沿用我的模型連線，可以直接開始故事；有需要再調整模型。";
+        if (progressNote) progressNote.textContent = "已沿用我的模型連線";
+      } else if (current === "hosted") {
         quickIntro.textContent = "使用夜灣燈火：選一個可用模型就能開始，不需要自己的連線金鑰。";
         if (progressNote) progressNote.textContent = accountSession() ? "夜灣燈火 · 選模型" : "夜灣燈火 · 先登入";
       } else if (currentProvider === "lmstudio") {

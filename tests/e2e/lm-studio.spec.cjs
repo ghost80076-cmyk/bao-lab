@@ -148,7 +148,6 @@ for (const authenticated of [false, true]) {
     });
     const use = page.locator('#bao-use-personal-connection');
     await expect(use).toBeVisible();
-    await use.click();
     await expect(use).toHaveAttribute('aria-pressed','true');
     await expect(page.locator('#api-type')).toHaveValue('lmstudio');
     await expect(page.locator('#bao-lm-endpoint')).toHaveValue(endpoint);
