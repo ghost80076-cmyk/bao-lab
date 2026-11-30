@@ -15,7 +15,6 @@
   let account = '';
   let busy = false;
   let timer = null;
-  let tokenClient = null;
   let scriptPromise = null;
   let note = () => {};
   let refresh = () => {};
@@ -169,22 +168,36 @@
   }
   async function connect() {
     if (!CLIENT_ID) throw new Error('站長尚未設定 Google OAuth Client ID；Google 登入目前未開放。');
-    if (!window.google?.accounts?.oauth2) await ensureGIS();
-    if (!tokenClient) tokenClient = google.accounts.oauth2.initTokenClient({ client_id: CLIENT_ID, scope: SCOPE, callback: () => {} });
-    const granted = new Promise((resolve, reject) => {
-      tokenClient.callback = response => response?.access_token ? resolve(response) : reject(new Error(response?.error || 'Google 授權沒有完成。'));
-      tokenClient.requestAccessToken({ prompt: 'consent' });
-    });
-    const result = await granted;
-    token = result.access_token;
-    expiresAt = Date.now() + Number(result.expires_in || 3500) * 1000;
-    // Authorization exists here, but account identity is intentionally unknown until about.get.
-    const info = await json(DRIVE + '/about?fields=user(permissionId)');
-    if (!info.user?.permissionId) { token = ''; expiresAt = 0; account = ''; throw new Error('Google 沒有提供帳號識別碼，已停止同步以避免混用帳號。'); }
-    account = String(info.user.permissionId);
-    note('已連結 Google Drive。故事只會存入你帳號的夜灣專用資料空間。');
+    if (busy) throw new Error('Google Drive 正在處理其他操作，請稍後再試。');
+    busy = true;
+    // Never associate a newly granted token with the previous Drive identity.
+    token = ''; expiresAt = 0; account = '';
+    if (timer) { clearTimeout(timer); timer = null; }
     refresh();
-    return account;
+    try {
+      if (!window.google?.accounts?.oauth2) await ensureGIS();
+      const result = await new Promise((resolve, reject) => {
+        const fail = response => reject(new Error(response?.error || response?.type || 'Google 授權沒有完成。'));
+        const client = google.accounts.oauth2.initTokenClient({
+          client_id: CLIENT_ID, scope: SCOPE,
+          callback: response => response?.access_token ? resolve(response) : fail(response),
+          error_callback: fail
+        });
+        client.requestAccessToken({ prompt: 'consent' });
+      });
+      token = result.access_token;
+      expiresAt = Date.now() + Number(result.expires_in || 3500) * 1000;
+      const info = await json(DRIVE + '/about?fields=user(permissionId)');
+      if (!info.user?.permissionId) throw new Error('Google 沒有提供帳號識別碼，已停止同步以避免混用帳號。');
+      account = String(info.user.permissionId);
+      note('已連結 Google Drive。故事只會存入你帳號的夜灣專用資料空間。');
+      return account;
+    } catch (error) {
+      token = ''; expiresAt = 0; account = '';
+      throw error;
+    } finally {
+      busy = false; refresh();
+    }
   }
   function disconnect() {
     token = ''; expiresAt = 0; account = '';

@@ -21,16 +21,22 @@ async function run() {
     story: { storyId: id, title: local.title, createdAt: local.updatedAt, updatedAt: local.updatedAt },
     activeChapterId: 'chapter-12345678', chapters: [{ chapterId: 'chapter-12345678', payload: {}, checkpoints: [] }]
   });
-  let oauthMode = 'grant', aboutMode = 'valid';
+  let oauthMode = 'grant', aboutMode = 'valid', accessToken = 'test-token';
+  let enterIdentity, releaseIdentity;
   const response = (value, status = 200) => ({ ok: status < 400, status, json: async () => value });
   const fetch = async (url, options = {}) => {
-    calls.push({ url: String(url), method: options.method || 'GET' });
+    calls.push({ url: String(url), method: options.method || 'GET', authorization: options.headers?.Authorization });
     if (options.method === 'DELETE') {
       const index = remote.findIndex(file => String(url).endsWith('/' + file.id));
       if (index >= 0) remote.splice(index, 1);
       return response({}, 204);
     }
     if (String(url).includes('/about?')) {
+      if (aboutMode === 'pending-failure') {
+        enterIdentity();
+        await new Promise(resolve => { releaseIdentity = resolve; });
+        return response({ error: { message: 'fixture unavailable' } }, 503);
+      }
       if (aboutMode === 'missing-account') return response({ user: {} });
       if (aboutMode === 'unauthorized') return response({ error: { message: 'expired test token' } }, 401);
       return response({ user: { permissionId: 'test-account' } });
@@ -50,11 +56,13 @@ async function run() {
     listStories: async () => localExists ? [local] : [], allRecords: async () => deletions,
     deleteStory: async () => { localExists = false; return true; }, refs: () => ({ storyId: '', chapterId: '' }) };
   const Storage = { saveStory: () => true };
-  const google = { accounts: { oauth2: { initTokenClient: () => {
-    const client = { callback: null, requestAccessToken() {
-      queueMicrotask(() => client.callback(oauthMode === 'cancel'
-        ? { error: 'access_denied' }
-        : { access_token: 'test-token', expires_in: oauthMode === 'short-lived' ? 30 : 3600 }));
+  const google = { accounts: { oauth2: { initTokenClient: options => {
+    const client = { callback: options.callback, requestAccessToken() {
+      queueMicrotask(() => oauthMode === 'popup-closed'
+        ? options.error_callback({ type: 'popup_closed' })
+        : client.callback(oauthMode === 'cancel'
+          ? { error: 'access_denied' }
+          : { access_token: accessToken, expires_in: oauthMode === 'short-lived' ? 30 : 3600 }));
     } };
     return client;
   } } } };
@@ -89,6 +97,33 @@ async function run() {
   assert.equal(sync.connected(), true);
   assert.ok([...memory.values()].every(value => !String(value).includes('test-token')),
     'Bearer access token must not be persisted to localStorage');
+  // A new token must not inherit the previous account while about.get is pending
+  // or after a non-401 failure. No listing or upload may run in that interval.
+  accessToken = 'test-new-token';
+  aboutMode = 'pending-failure';
+  const entered = new Promise(resolve => { enterIdentity = resolve; });
+  const reconnect = sync.connect();
+  const rejectedReconnect = assert.rejects(reconnect, /Drive 503/);
+  await entered;
+  assert.equal(sync.connected(), false);
+  assert.equal(calls.at(-1).authorization, 'Bearer test-new-token');
+  const duringIdentity = calls.length;
+  assert.equal((await sync.sync()).busy, true);
+  await assert.rejects(sync.connect(), /正在處理/);
+  assert.equal(calls.length, duringIdentity);
+  releaseIdentity();
+  await rejectedReconnect;
+  assert.equal(sync.connected(), false);
+  await assert.rejects(sync.sync(), /請先連結/);
+  assert.equal(calls.length, duringIdentity);
+  oauthMode = 'popup-closed';
+  await assert.rejects(sync.connect(), /popup_closed/);
+  assert.equal(sync.connected(), false);
+  assert.equal(calls.length, duringIdentity);
+  oauthMode = 'grant'; aboutMode = 'valid'; accessToken = 'test-token';
+  await sync.connect();
+  assert.equal(sync.connected(), true, 'A later explicit grant can recover');
+  assert.ok([...memory.values()].every(value => !String(value).includes('test-new-token')));
   const first = await sync.sync();
   assert.equal(first.uploaded, 1, 'First sync uploads a single story');
   assert.equal(first.errors.length, 0);
