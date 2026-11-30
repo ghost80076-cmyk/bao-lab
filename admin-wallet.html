@@ -417,6 +417,22 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
     <div id="publish-result" class="publish-result"></div>
   </section>
 
+<section class="card" id="admin-public-notices">
+  <h2>6. 官方公告草稿</h2>
+  <p class="note">只編輯公開公告，不輸入玩家個資、私訊或金鑰。草稿留在本頁，下載後由 GitHub 審核 PR 發布；這個工具不直接送出公告。</p>
+  <div class="actions"><button id="notice-load" type="button" class="secondary">讀取目前公開公告</button></div>
+  <p id="notice-status" class="note" role="status" aria-live="polite">請先讀取目前公告。</p>
+  <div id="notice-draft-list"></div>
+  <form id="notice-compose" autocomplete="off">
+    <label>公告標題<input name="title" maxlength="120" required></label>
+    <label>公告內文<textarea name="body" maxlength="4000" rows="5" required></textarea></label>
+    <label>發布時間（本機時區，留空為現在）<input name="publishedAt" type="datetime-local" step="1"></label>
+    <div class="actions"><button type="submit" class="secondary" disabled>加入公告草稿</button></div>
+  </form>
+  <div class="actions"><button id="notice-export" type="button" class="primary" disabled>下載完整公告 JSON</button>
+    <a href="https://github.com/ghost80076-cmyk/bao-lab/edit/main/data/platform-notices.json" target="_blank" rel="noopener noreferrer">前往 GitHub 審核發布</a></div>
+  <p class="note">下載的是完整公告清單，不是追加檔。請比對最新 main 與 PR diff，避免覆蓋其他更新。撤下只會從新清單移除；已公開的 Git 歷史不會因此消失。</p>
+</section>
 <section class="card" id="admin-usage-signals">
 <h2>遊玩使用訊號</h2><p class="note">近 30 天，自願回報的分頁每日里程碑；不含私人聊天與作品資訊，也不是精確玩家數。BYOK 與燈火合計。每日最多接收 500 批，達上限後不再計入。</p>
 <button id="usage-signals-load" class="secondary" type="button">查看使用統計</button>
@@ -1131,5 +1147,6 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
 <script src="js/admin-character-publish.js?v=4"></script>
 <script src="js/admin-publication-export.js?v=1"></script>
 <script src="js/admin-usage-signals.js?v=1"></script>
+<script src="js/admin-public-notice-composer.js?v=1"></script>
 </body>
 </html>
