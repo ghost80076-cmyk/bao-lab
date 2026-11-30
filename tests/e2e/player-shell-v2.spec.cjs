@@ -587,3 +587,100 @@ test('personal media capability guidance never starts media, probes a provider o
  expect(await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
  expect(await page.evaluate(()=>window.__mediaRequests)).toBe(0);expect(requests).toEqual([]);
 });
+
+test('YoruOS P3e: personal service owners stay isolated across clear and reload', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  // Never allow a fixture request to reach a real provider, even if a regression occurs.
+  const unexpected=[];
+  await page.route('**/*', async route => {
+    const req=route.request();
+    if (req.method()==='POST' || /example\.invalid|api\.openai\.com|openrouter\.ai|generativelanguage\.googleapis\.com/.test(req.url())) {
+      unexpected.push({method:req.method(),url:new URL(req.url()).hostname});
+      await route.abort();
+    } else await route.continue();
+  });
+  const ready=async()=>{
+    await page.waitForFunction(()=>window.BAOPlayerShellV2&&window.BAOChatAPISettings?.openPersonal&&window.BAOImageGeneration?.openPersonal&&window.BAOStoryVoice?.openPersonalTTS&&window.BAOExtensionLoadHealth?.snapshot().story==='ready');
+    await page.evaluate(()=>{App.showView('me');WorldStateEngine.ensureTrackingPreference(App.config);});
+  };
+  await page.goto('/');await ready();
+  const snapshot=()=>page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}));
+  const before=await snapshot();
+  const launcher=page.locator('#me-view [data-bao-player-action="services"]');
+  const center=page.locator('#bao-personal-services');
+  const api=page.locator('#bao-chat-api-backdrop[data-personal="1"]');
+  const image=page.locator('#bao-personal-image-settings');
+  const stt=page.locator('#bao-personal-stt');
+  const tts=page.locator('#bao-personal-tts');
+  const open=async(kind,dialog)=>{
+    await launcher.click();
+    await center.locator('[data-bao-personal-'+kind+']').click();
+    await expect(dialog).toBeVisible();
+  };
+  const close=async dialog=>{
+    await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(launcher).toBeFocused();
+  };
+  const owners=()=>page.evaluate(()=>({
+    text:BAOChatAPISettings.hasPersonal(),image:BAOImageGeneration.hasPersonal(),
+    stt:BAOStoryVoice.hasPersonalSTT(),tts:BAOStoryVoice.hasPersonalTTS()
+  }));
+  const saveText=async()=>{
+    await open('api',api);
+    await api.locator('[name="preset"]').selectOption('custom');
+    await api.locator('details.bao-chat-api-advanced').evaluate(node=>{node.open=true;});
+    await api.locator('[name="model"]').fill('p3e-text');
+    await api.locator('[name="baseUrl"]').fill('https://p3e.example.invalid/v1/chat/completions');
+    await api.locator('[name="key"]').fill('SYNTHETIC_P3E_TEXT');
+    await api.locator('button[type="submit"]').click();await expect(api).toHaveCount(0);
+  };
+  const clean=async()=>expect(await page.evaluate(()=>{
+    const data=[JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerHTML];
+    return data.some(s=>s.includes('SYNTHETIC_P3E_'));
+  })).toBe(false);
+  expect(await owners()).toEqual({text:false,image:false,stt:false,tts:false});
+  await saveText();
+  await open('image',image);
+  await image.getByLabel('圖片 API Key（只留在本頁，重載後需重填）').fill('SYNTHETIC_P3E_IMAGE');
+  await image.getByRole('button',{name:'保存本頁設定'}).click();await expect(image).toHaveCount(0);
+  await open('stt',stt);
+  await stt.getByLabel('STT 接口網址').fill('https://p3e.example.invalid/v1/audio/transcriptions');
+  await stt.getByLabel('STT 模型 ID').fill('p3e-stt');
+  await stt.getByLabel('輸入語言').selectOption('ja-JP');
+  await stt.getByLabel('STT API Key（選填）').fill('SYNTHETIC_P3E_STT');
+  await stt.getByRole('button',{name:'保存 STT 接口設定'}).click();await expect(stt).toHaveCount(0);
+  await open('tts',tts);
+  await tts.getByLabel('TTS 接口網址').fill('https://p3e.example.invalid/v1/audio/speech');
+  await tts.getByLabel('TTS 模型 ID').fill('p3e-tts');
+  await tts.getByLabel('TTS API Key（選填）').fill('SYNTHETIC_P3E_TTS');
+  await tts.getByRole('button',{name:'保存 TTS 接口設定'}).click();await expect(tts).toHaveCount(0);
+  expect(await owners()).toEqual({text:true,image:true,stt:true,tts:true});
+  await clean();
+  await open('stt',stt);
+  await expect(stt.getByLabel('STT API Key（選填）')).toHaveAttribute('placeholder','留空沿用本頁 STT 金鑰');
+  await stt.getByRole('button',{name:'清除本頁 STT 金鑰'}).click();
+  await expect(stt.getByLabel('STT API Key（選填）')).toHaveAttribute('placeholder','免驗證服務可留空');
+  await close(stt);
+  await open('tts',tts);
+  await expect(tts.getByLabel('TTS API Key（選填）')).toHaveAttribute('placeholder','留空沿用本頁 TTS 金鑰');
+  await close(tts);
+  await open('api',api);
+  await api.locator('[data-personal-api-clear]').click();await expect(api).toHaveCount(0);
+  expect(await owners()).toEqual({text:false,image:true,stt:true,tts:true});
+  await saveText();
+  expect(await snapshot()).toBe(before);
+  await clean();
+  const voiceBefore=await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay-custom-voice-v1')));
+  await page.reload();await ready();
+  expect(await owners()).toEqual({text:false,image:false,stt:true,tts:true});
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay-custom-voice-v1')))).toEqual(voiceBefore);
+  await open('stt',stt);
+  await expect(stt.getByLabel('STT API Key（選填）')).toHaveValue('');
+  await expect(stt.getByLabel('STT API Key（選填）')).toHaveAttribute('placeholder','免驗證服務可留空');
+  await close(stt);
+  await open('tts',tts);
+  await expect(tts.getByLabel('TTS API Key（選填）')).toHaveValue('');
+  await expect(tts.getByLabel('TTS API Key（選填）')).toHaveAttribute('placeholder','免驗證服務可留空');
+  await close(tts);
+  await clean();
+  expect(unexpected).toEqual([]);
+});
