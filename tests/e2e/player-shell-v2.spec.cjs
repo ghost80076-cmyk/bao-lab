@@ -839,10 +839,10 @@ test('YoruOS P4a preferred RP identity is explicitly applied to the builder only
 test('P5a public notices are plain text, on-demand and device-local',async({page})=>{
   await page.setViewportSize({width:320,height:844});
   let reads=0;const posts=[];let fail=false;
-  await page.route('**/data/platform-notices.json',async route=>{
+  await page.route('https://api.yorubay.com/public/notices',async route=>{
     reads++;expect(route.request().headers().authorization).toBeUndefined();
-    if(fail)return route.fulfill({status:503,body:'unavailable'});
-    return route.fulfill({json:{version:1,items:[{id:'fixture-notice',title:'測試公告',body:'<img src=x onerror=alert(1)> 測試文字',publishedAt:'2020-01-01T00:00:00Z'}]}});
+    if(fail)return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},body:'unavailable'});
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{version:1,items:[{id:'fixture-notice',title:'測試公告',body:'<img src=x onerror=alert(1)> 測試文字',publishedAt:'2020-01-01T00:00:00Z'}]}});
   });
   page.on('request',r=>{if(r.method()==='POST')posts.push(r.url());});
   await page.goto('/');

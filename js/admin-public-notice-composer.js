@@ -1,4 +1,4 @@
-/* Public notice drafts only. Actual publication remains a reviewed GitHub change. */
+/* Official public announcements: local draft, authenticated direct publication. */
 (function(root) {
   'use strict';
   const MAX = 50;
@@ -34,9 +34,8 @@
   const load=$('notice-load'),form=$('notice-compose'),list=$('notice-draft-list'),status=$('notice-status'),download=$('notice-export');
   if(!load||!form||!list||!status||!download)return;
   const submit=form.querySelector('[type=submit]');
-  const publish=$('notice-publish-pr'),result=$('notice-publish-result');
-  let draft=null,baseline=null,busy=false,dirty=false,submitted=false;
-  const digest=async feed=>[...new Uint8Array(await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(feed))))].map(n=>n.toString(16).padStart(2,'0')).join('');
+  const publish=$('notice-publish-direct'),result=$('notice-publish-result');
+  let draft=null,revision=null,busy=false,dirty=false,submitted=false;
   function sync(){
     submit.disabled=busy||!draft||draft.items.length>=MAX;
     download.disabled=busy||!draft||!dirty;
@@ -55,14 +54,14 @@
     }
   }
   load.onclick=async()=>{
+    if(!root.YoruBayAdmin?.isAuthenticated()){status.textContent='請先完成管理員驗證。';return;}
     if(busy||((dirty||form.elements.title.value||form.elements.body.value||form.elements.publishedAt.value)&&!root.confirm('重新讀取會捨棄本頁未發布草稿，確定繼續？')))return;
     busy=true;sync();status.textContent='正在讀取公開公告…';
     try{
-      const response=await root.fetch('data/platform-notices.json',{credentials:'omit',cache:'no-store',redirect:'error'});
-      if(!response.ok)throw Error('公告讀取失敗');
-      const raw=await response.text();if(raw.length>250000)throw Error('公告檔案過大');
-      draft=validate(JSON.parse(raw));baseline=validate(draft);dirty=false;submitted=false;if(result)result.replaceChildren();form.reset();status.textContent='已讀取 '+draft.items.length+' 筆公開公告；尚未發布任何變更。';
-    }catch(_){draft=null;baseline=null;dirty=false;status.textContent='無法確認目前公開清單，已停用匯出。請重試。';}
+      const response=await root.YoruBayAdmin.api('/admin/notices/public',{method:'GET'});
+      if(!Number.isSafeInteger(response?.revision)||response.revision<0)throw Error('invalid revision');
+      draft=validate(response.feed);revision=response.revision;dirty=false;submitted=false;if(result)result.replaceChildren();form.reset();status.textContent='已讀取 '+draft.items.length+' 筆公告；可新增、撤下及發布。';
+    }catch(_){draft=null;revision=null;dirty=false;status.textContent='無法確認目前公告清單，請檢查管理員連線後重試。';}
     finally{busy=false;sync();}
   };
   form.onsubmit=event=>{
@@ -79,26 +78,24 @@
       if(raw.length>250000)throw Error('匯出檔案過大，請減少公告。');
       const url=root.URL.createObjectURL(new Blob([raw],{type:'application/json'}));
       const link=doc.createElement('a');link.href=url;link.download='platform-notices.json';link.click();root.setTimeout(()=>root.URL.revokeObjectURL(url),1000);
-      status.textContent='已下載完整公告 JSON；請核對最新 main 並建立 PR，尚未發布。';
+      status.textContent='已下載公告備份；未變更線上公告。';
     }catch(error){status.textContent=error.message;}
   };
   if(publish&&result)publish.onclick=async()=>{
-    if(busy||!draft||!baseline||!dirty||submitted)return;
+    if(busy||!draft||revision===null||!dirty||submitted)return;
     if(!root.YoruBayAdmin?.isAuthenticated()){status.textContent='請先完成管理員驗證。';return;}
-    if(!root.confirm('確認全部內容可公開，沒有玩家個資、私訊或金鑰？只建立審核 PR，不直接發布。'))return;
-    busy=true;sync();result.replaceChildren();status.textContent='正在建立公告審核 PR…';
+    if(!root.confirm('確認公告可公開，無玩家個資、私訊或金鑰？發布後，已到發布時間的公告將對所有玩家可見，撤下的公告將停止顯示。'))return;
+    busy=true;sync();result.replaceChildren();status.textContent='正在發布官方公告…';
     try{
-      const payload={base_digest:await digest(baseline),feed:validate(draft),public_confirmed:true};
-      const response=await root.YoruBayAdmin.api('/admin/notices/publish-pr',{method:'POST',body:JSON.stringify(payload)});
-      if(!response?.created||!Number.isSafeInteger(response.pr_number)||response.pr_number<1)throw Error('notice_review_outcome_unknown');
-      const link=doc.createElement('a');link.href='https://github.com/ghost80076-cmyk/bao-lab/pull/'+response.pr_number;link.target='_blank';link.rel='noopener noreferrer';link.textContent='審核 PR #'+response.pr_number;result.append(link);
-      submitted=true;status.textContent='已建立審核 PR，尚未發布。請核對差異後再合併。';
+      const response=await root.YoruBayAdmin.api('/admin/notices/public',{method:'POST',body:JSON.stringify({base_revision:revision,feed:validate(draft),public_confirmed:true})});
+      if(!response?.saved||!Number.isSafeInteger(response.revision)||response.revision<revision||JSON.stringify(validate(response.feed))!==JSON.stringify(draft))throw Error('notice_save_unknown');
+      revision=response.revision;dirty=false;submitted=false;status.textContent='公告已儲存；已到發布時間的公告可供玩家讀取。';
+      result.textContent='目前版本：'+revision;
     }catch(error){
       const code=String(error?.message||'');
-      if(code==='notice_base_changed')status.textContent='公開公告已變更，請先下載本頁草稿備份，再重新讀取並核對差異。';
-      else if(code==='notice_review_exists_or_reserved'||code==='notice_review_outcome_unknown'){submitted=true;status.textContent='同一草稿可能已建立 PR 或保留分支。請先到 GitHub 核對，勿重複送出。';}
-      else if(/not_found|HTTP 404/.test(code))status.textContent='Worker 尚未提供發布接口；可沿用 JSON 匯出與 GitHub 審核。';
-      else {submitted=true;status.textContent='建立 PR 未確認成功，請先到 GitHub 核對，再決定是否重新讀取或重試。';}
+      if(code==='notice_base_changed')status.textContent='公告已被其他管理員更新，請先下載草稿備份，再重新讀取核對。';
+      else if(code==='notice_id_reused')status.textContent='更新公告內容須使用新 ID，請撤下原公告並新增。';
+      else {submitted=true;status.textContent='公告儲存結果未確認，請先下載草稿備份，再重新讀取線上狀態。';}
     }finally{busy=false;sync();}
   };
   sync();

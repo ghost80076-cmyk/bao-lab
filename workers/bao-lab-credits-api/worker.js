@@ -59,6 +59,7 @@ import {
 import {
   WorkerAdminPublicationRoutes,
   adminPublicationRoute,
+  publicOfficialNotices,
 } from "./modules/admin-publication-routes.js";
 
 import {
@@ -177,7 +178,7 @@ import {
 
 
 
-// Admin publication HTTP subroutes. Formatting and GitHub transport stay in
+// Admin publication and official notice HTTP subroutes. Formatting and GitHub transport stay in
 // their dedicated publication boundaries; this block owns endpoint orchestration.
 
 
@@ -286,6 +287,10 @@ export default {
             env,
             db
           );
+      }
+
+      else if (url.pathname === "/public/notices") {
+        response = await publicOfficialNotices(request, db);
       }
 
       else if (url.pathname === "/usage-signals" && request.method === "POST") {
