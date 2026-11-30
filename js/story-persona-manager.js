@@ -111,12 +111,38 @@
     return true;
   }
   function refreshPreferredButton() {
-    const button = document.getElementById('bao-apply-preferred-persona');
-    if (!button) return;
     const item = preferredPersona();
-    button.hidden = !item;
-    button.disabled = !item;
-    button.textContent = item ? '套用常用身分：' + (item.label || item.persona.name) : '套用常用身分';
+    for (const buttonId of ['bao-apply-preferred-persona','bao-quick-apply-preferred-persona']) {
+      const button = document.getElementById(buttonId);
+      if (!button) continue;
+      button.hidden = !item;
+      button.disabled = !item;
+      button.textContent = item ? '套用常用身分：' + (item.label || item.persona.name) : '套用常用身分';
+    }
+    const quick = document.getElementById('bao-quick-persona');
+    if (quick) quick.hidden = !item;
+    const current = document.getElementById('bao-quick-persona-current');
+    if (current) current.textContent = '本次玩家：' + (readBuilder().name || '未命名玩家');
+  }
+  function applyPreferredToBuilder() {
+    const item = preferredPersona();
+    if (!item || !document.getElementById('builder-view')?.classList.contains('active')) return;
+    if (hasDraftContent(readBuilder()) && !confirm('以常用身分取代目前玩家資料？只影響這次尚未開始的故事。')) return;
+    fillBuilder(item.persona);
+    const select = document.querySelector('#bao-persona-presets > select');
+    if (select) select.value = item.id;
+    queueBuilderDraftSave();
+  }
+  function installQuickPersona() {
+    const panel = document.querySelector('.builder-step[data-step-panel="4"]');
+    if (!panel || document.getElementById('bao-quick-persona')) return;
+    const section = document.createElement('section');
+    section.id = 'bao-quick-persona';
+    section.className = 'bao-actor-builder';
+    section.hidden = true;
+    section.innerHTML = '<p id="bao-quick-persona-current" class="note" aria-live="polite"></p><div class="bao-actor-actions"><button type="button" class="secondary" id="bao-quick-apply-preferred-persona" hidden>套用常用身分</button></div><p class="note">選填，只影響本次新故事；其他身分可在完整設定中調整。</p>';
+    panel.appendChild(section);
+    section.querySelector('button').onclick = applyPreferredToBuilder;
   }
   function storePresets(list) {
     try {
@@ -253,7 +279,7 @@
     panel.dataset.personaDraftBound = '1';
     const fieldIds = new Set(PLAYER_FIELDS.map(key => `persona-${key}`));
     const handle = event => {
-      if (fieldIds.has(event.target?.id)) queueBuilderDraftSave();
+      if (fieldIds.has(event.target?.id)) { queueBuilderDraftSave(); refreshPreferredButton(); }
     };
     panel.addEventListener('input', handle);
     panel.addEventListener('change', handle);
@@ -421,6 +447,7 @@
     installBuilder();
     bindBuilderDraft();
     restoreBuilderDraft();
+    refreshPreferredButton();
     refreshBuilderActors();
     return result;
   };
@@ -497,6 +524,7 @@
       node.value = p[key] || (key === 'gender' ? '未指定' : '');
     });
     window.BAOPortraitInput?.sync?.();
+    refreshPreferredButton();
   }
   function refreshBuilderActors() {
     const list = document.getElementById('bao-builder-actor-list');
@@ -737,14 +765,7 @@
       panel.prepend(box);
       const select = box.querySelector('select');
       const refresh = chosen => {select.innerHTML = presetOptions(); if (chosen) select.value = chosen;};
-      box.querySelector('#bao-apply-preferred-persona').onclick = () => {
-        const item = preferredPersona();
-        if (!item || !document.getElementById('builder-view')?.classList.contains('active')) return;
-        if (hasDraftContent(readBuilder()) && !confirm('以常用身分取代目前玩家資料？只影響這次尚未開始的故事。')) return;
-        fillBuilder(item.persona);
-        select.value = item.id;
-        queueBuilderDraftSave();
-      };
+      box.querySelector('#bao-apply-preferred-persona').onclick = applyPreferredToBuilder;
       box.querySelector('[data-action="apply"]').onclick = () => {const item = presets().find(p => p.id === select.value); if (item) {fillBuilder(item.persona); queueBuilderDraftSave();} else alert('先選擇玩家人物。');};
       box.querySelector('[data-action="save"]').onclick = () => {const item = savePreset(readBuilder()); if (item) refresh(item.id);};
       box.querySelector('[data-action="library"]').onclick = () => openLibrary('player');
@@ -753,6 +774,7 @@
       box.querySelector('[data-action="clear-draft"]').onclick = () => {if (confirm('確定清除目前尚未完成的玩家資料並重新填寫？本機人物預設不會被刪除。')) clearBuilderDraft(draftCharacterId(), {resetForm:true});};
     }
     // The builder may be reused across stories; always reload presets on entry.
+    installQuickPersona();
     refreshPresetPickers();
     if (document.getElementById('bao-builder-actors')) return;
     const section = document.createElement('section');
@@ -923,6 +945,7 @@
     const style = document.createElement('style');
     style.id = 'bao-actor-styles';
     style.textContent = `.bao-portable-actor-picker,.bao-local-actor-picker{display:grid;gap:7px;margin:10px 0 14px;padding:12px;border:1px solid #6a6074;border-radius:11px;background:#282432}.bao-portable-actor-picker b,.bao-local-actor-picker b{color:#eee6f1}.bao-portable-actor-picker span,.bao-local-actor-picker span{color:#aaa3b0;font-size:12px;line-height:1.5}.bao-portable-actor-picker select,.bao-local-actor-picker select{width:100%;padding:9px}.bao-portable-actor-picker button,.bao-local-actor-picker button{min-height:38px}.bao-actor-builder{margin:16px 0;padding:14px;border:1px solid #5d6279;border-radius:12px;background:#232634}.bao-actor-builder h4{margin:0 0 6px}.bao-actor-builder select{width:100%;max-width:100%;margin:8px 0;padding:10px}.bao-actor-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.bao-actor-actions button{min-height:38px;flex:1 1 145px}.bao-persona-more{display:grid;gap:10px;margin-top:10px}.bao-actor-item{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px;border-bottom:1px solid #555}.bao-actor-item span{flex:1 1 160px}.bao-actor-item button{width:auto}#bao-actor-backdrop{position:fixed;inset:0;z-index:10030;display:flex;align-items:center;justify-content:center;overflow:auto;padding:14px;background:rgba(0,0,0,.78)}.bao-actor-dialog{box-sizing:border-box;width:min(100%,700px);max-height:calc(100dvh - 28px);overflow:auto;padding:clamp(16px,3vw,26px);border:1px solid #686d81;border-radius:16px;background:#222632;color:#f4f4f8;box-shadow:0 18px 60px #0009}.bao-actor-dialog header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.bao-actor-dialog footer{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:stretch}.bao-actor-dialog header h2{margin:0;font-size:21px}.bao-actor-head-actions{display:flex;align-items:center;gap:8px}.bao-actor-help{display:none}.bao-actor-dialog header button{font-size:26px;border:0;background:none;color:inherit;cursor:pointer}.bao-actor-dialog label{display:grid;gap:5px;margin:8px 0;font-size:14px}.bao-actor-dialog input,.bao-actor-dialog textarea,.bao-actor-dialog select{box-sizing:border-box;width:100%;min-width:0;padding:10px;border:1px solid #6a7184;border-radius:8px;background:#141821;color:#fff;font:inherit}.bao-actor-dialog textarea{resize:vertical}.bao-actor-fields{display:grid;gap:6px}.bao-actor-dialog footer button{width:100%;min-width:0;min-height:44px;margin:0}#bao-actor-feedback{min-height:1.4em;color:#ffcc93}.bao-library-dialog{width:min(100%,820px)}.bao-library-dialog header>div{min-width:0}.bao-library-dialog header .note{margin:5px 0 0;max-width:620px}.bao-library-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.bao-library-tabs button{min-height:40px;padding:8px 12px;border:1px solid #62697c;border-radius:10px;background:#191d27;color:#d9dce6;cursor:pointer}.bao-library-tabs button.active{background:#353a4c;color:#fff;border-color:#8e94aa}.bao-library-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0 12px}.bao-library-toolbar span{color:#aaa3b0;font-size:12px}.bao-library-list{display:grid;gap:9px}.bao-library-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px;border:1px solid #555d70;border-radius:12px;background:#191d27}.bao-library-card>div:first-child{display:grid;gap:4px;min-width:0}.bao-library-card b{font-size:15px}.bao-library-card span,.bao-library-card small{color:#b2b6c3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bao-library-card small{font-size:12px}.bao-library-card-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.bao-library-card-actions button{min-height:36px;width:auto}.bao-library-editor{padding-top:4px}@media(max-width:700px){#bao-actor-backdrop{align-items:flex-end;padding:0}.bao-actor-dialog{width:100%;max-height:96dvh;border-radius:18px 18px 0 0;padding:10px 12px max(12px,env(safe-area-inset-bottom))}.bao-actor-dialog header{position:sticky;top:-10px;z-index:2;margin:-10px -12px 8px;padding:10px 12px;background:#222632f2;backdrop-filter:blur(10px)}.bao-actor-dialog header h2{font-size:20px}.bao-actor-head-actions{display:flex;align-items:center;gap:6px}.bao-actor-help{display:inline-grid!important;place-items:center;width:34px;height:34px!important;border:1px solid #686d81!important;border-radius:10px!important;background:#191d27!important;color:#d8dbe5!important;font-size:15px!important;font-weight:800}.bao-actor-dialog header [data-close]{width:34px;height:34px;font-size:22px}.bao-actor-intro{display:none;margin:6px 0 8px;font-size:11px;line-height:1.5}.bao-actor-dialog.bao-actor-help-open>.bao-actor-intro{display:block}.bao-actor-target-label{margin:4px 0 8px!important;font-size:12px!important}.bao-actor-target-label select{padding:8px!important}.bao-actor-dialog #bao-actor-form>.note{display:none}.bao-actor-dialog label{margin:6px 0;font-size:13px}.bao-actor-dialog input,.bao-actor-dialog textarea,.bao-actor-dialog select{padding:9px}.bao-actor-fields{gap:4px}.bao-actor-actions{gap:6px;margin:6px 0}.bao-actor-actions button{flex:1 1 calc(50% - 6px);min-height:38px}.bao-library-card{grid-template-columns:1fr}.bao-library-card-actions{justify-content:flex-start}.bao-library-card-actions button{flex:1 1 88px}.bao-actor-dialog footer{position:sticky;bottom:0;z-index:2;margin:8px -12px -12px;padding:8px 12px max(12px,env(safe-area-inset-bottom));background:#222632f2;backdrop-filter:blur(10px);gap:7px}.bao-actor-dialog footer button{min-height:40px}}`;
+    style.textContent += '#builder-view:not([data-bao-setup="quick"]) #bao-quick-persona,#bao-quick-persona[hidden]{display:none!important}#bao-quick-persona button{overflow-wrap:anywhere;white-space:normal;min-height:44px}';
     document.head.appendChild(style);
   }
   // Theme only platform-owned actor chrome, not authored HTML or generated prose.
