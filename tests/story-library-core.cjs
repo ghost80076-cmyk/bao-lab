@@ -146,6 +146,28 @@ vm.runInThisContext(code, { filename: "js/story-library.js" });
   assert.ok(firstRefs.chapterId);
   assert.equal(await BAOStoryLibrary.flush(), true);
 
+  const initial = await BAOStoryLibrary.reconstruct(firstRefs.storyId, firstRefs.chapterId);
+  const wrong = structuredClone(initial);
+  wrong.characterId = "wrong";
+  wrong.characterName = "其他角色";
+  wrong.character = { id: "wrong", name: "其他角色" };
+  await assert.rejects(() => BAOStoryLibrary.persist(wrong), { code: "YORUBAY_LIBRARY_CHARACTER_MISMATCH" });
+  assert.equal((await BAOStoryLibrary.reconstruct(firstRefs.storyId, firstRefs.chapterId)).characterId, "hero");
+  // Recovery preview is read-only and the source remains untouched.
+  const recovery = await BAOStoryLibrary.previewCharacterRecovery(firstRefs.storyId, firstRefs.chapterId);
+  assert.equal(recovery[0].characterId, "hero");
+  assert.equal(recovery[0].messageCount, 2);
+  assert.equal("payload" in recovery[0], false);
+  await assert.rejects(() => BAOStoryLibrary.recoverCharacterCopy(firstRefs.storyId, firstRefs.chapterId, { ...recovery[0], signature: "invalid" }));
+  // Create and remove a separate copy so the rest of the existing suite
+  // retains its expected story counts and original active references.
+  const copied = await BAOStoryLibrary.recoverCharacterCopy(firstRefs.storyId, firstRefs.chapterId, recovery[0]);
+  assert.notEqual(copied.storyId, firstRefs.storyId);
+  assert.deepEqual(BAOStoryLibrary.refs(), firstRefs);
+  const copiedPayload = await BAOStoryLibrary.reconstruct(copied.storyId, copied.chapterId);
+  assert.equal(copiedPayload.characterId, "hero");
+  assert.deepEqual(copiedPayload.chat.messages, initial.chat.messages);
+  assert.equal(await BAOStoryLibrary.deleteStory(copied.storyId), true);
   const refsBeforeInvalidRestore = BAOStoryLibrary.refs();
   assert.equal(Storage.restoreStory({ invalid: true, _library: { storyId: "broken-story", chapterId: "broken-chapter" } }), false);
   assert.deepEqual(BAOStoryLibrary.refs(), refsBeforeInvalidRestore);

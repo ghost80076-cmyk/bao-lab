@@ -20,6 +20,7 @@
     _pendingNextChapter: false,
     _installed: false,
     _openedAtByStory: new Map(),
+    _storyIdentity: null,
 
     clone(value) {
       try { return structuredClone(value); }
@@ -300,7 +301,7 @@
         storyId: refs.storyId,
         characterId: payload.characterId,
         characterName: payload.characterName,
-        title: previous?.title || payload.characterName || "未命名故事",
+        title: previous?.title || refs.recoveryTitle || payload.characterName || "未命名故事",
         pinned: Boolean(previous?.pinned),
         createdAt: refs.storyCreatedAt,
         lastOpenedAt: previous?.lastOpenedAt || this._openedAtByStory.get(refs.storyId) || previous?.updatedAt || refs.storyCreatedAt || payload.savedAt,
@@ -496,6 +497,15 @@
           error.code = "YORUBAY_LIBRARY_DELETED";
           throw error;
         }
+        const snapshotId = payload.character?.id || payload.character?.meta?.id;
+        const previousSnapshot = records.find(record => record.kind === "snapshot" && record.storyId === refs.storyId && record.chapterId === refs.chapterId);
+        if ((snapshotId && String(snapshotId) !== String(payload.characterId)) ||
+            (previousStory?.characterId && previousStory.characterId !== payload.characterId) ||
+            (previousSnapshot?.payload?.characterId && previousSnapshot.payload.characterId !== payload.characterId)) {
+          const error = new Error("故事與角色識別不一致，已阻止覆寫。請使用故事庫的角色復原。");
+          error.code = "YORUBAY_LIBRARY_CHARACTER_MISMATCH";
+          throw error;
+        }
         const story = this.storyRecord(payload, refs, previousStory);
         const chapter = this.chapterRecord(payload, refs, previousChapter);
         const snapshot = this.snapshotRecord(payload, refs);
@@ -528,7 +538,7 @@
         } catch (error) {
           const prior = this._writeFailures.get(key);
           this._writeFailures.set(key, { storyId, chapterId, error, payload: safe });
-          if (error.code === "YORUBAY_LIBRARY_DELETED" && prior?.error?.code !== error.code) {
+          if (["YORUBAY_LIBRARY_DELETED", "YORUBAY_LIBRARY_CHARACTER_MISMATCH"].includes(error.code) && prior?.error?.code !== error.code) {
             try { window.BAOFeedback?.notify?.(error.message, "error"); } catch {}
           }
           console.warn("BAO/LAB Story Library write failed:", error);
@@ -900,6 +910,61 @@
       return Storage.sanitizeImportedStory(payload);
     },
 
+    // Read only, on the same chapter. Do not save the current runtime or use
+    // another work's catalog entry. Historical message boundaries must match.
+    async characterRecoveryCandidates(storyId, chapterId) {
+      if (!storyId || !chapterId || !await this.open()) return [];
+      await this._writeQueue;
+      const records = await this.allRecords();
+      const story = records.find(r => r.kind === "story" && r.storyId === storyId);
+      const chapter = records.find(r => r.kind === "chapter" && r.storyId === storyId && r.chapterId === chapterId);
+      if (!story || !chapter) return [];
+      const messages = records.filter(r => r.kind === "message" && r.storyId === storyId && r.chapterId === chapterId)
+        .sort((a,b) => Number(a.seq) - Number(b.seq));
+      const result = [];
+      for (const cp of records.filter(r => r.kind === "checkpoint" && r.storyId === storyId && r.chapterId === chapterId)
+        .sort((a,b) => Number(b.seq) - Number(a.seq))) {
+        const card = cp.payload?.character;
+        const id = cp.payload?.characterId;
+        if (!id || !card || String(card.id || card.meta?.id || "") !== String(id) ||
+            !cp.boundary || cp.boundary.version !== 1 || !Number.isInteger(cp.seq) || cp.seq < 0 ||
+            result.some(item => item.characterId === id)) continue;
+        const prefix = messages.slice(0, cp.seq + 1);
+        if (prefix.length !== cp.seq + 1 || prefix.some((r,i) => Number(r.seq) !== i)) continue;
+        const payload = this.clone(cp.payload);
+        if (!payload.chat) continue;
+        payload.chat.messages = prefix.map(r => this.messageFromRecord(r));
+        const report = this.recoveryReport(payload, { messageCount: prefix.length, checkpoint: cp });
+        if (!report.ok) continue;
+        result.push({ checkpointId: cp.id, characterId: id, characterName: String(payload.characterName || card.name || card.meta?.name || id),
+          messageCount: prefix.length, totalMessages: messages.length, savedAt: cp.updatedAt,
+          signature: cp.boundary.signature, warnings: report.warnings, payload, title: story.title });
+      }
+      return result;
+    },
+
+    async previewCharacterRecovery(storyId, chapterId) {
+      return (await this.characterRecoveryCandidates(storyId, chapterId)).map(({ payload, title, ...info }) => info);
+    },
+
+    async recoverCharacterCopy(storyId, chapterId, selection) {
+      const candidate = (await this.characterRecoveryCandidates(storyId, chapterId)).find(c =>
+        c.checkpointId === selection?.checkpointId && c.characterId === selection?.characterId &&
+        c.signature === selection?.signature && c.messageCount === selection?.messageCount &&
+        c.totalMessages === selection?.totalMessages && c.savedAt === selection?.savedAt);
+      if (!candidate) throw new Error("歷史檢查點已變更或無法驗證，原故事未修改。請重新檢查。");
+      const now = new Date().toISOString();
+      const refs = { storyId: this.id("story"), chapterId: this.id("chapter"), storyCreatedAt: now,
+        chapterCreatedAt: now, chapterLabel: "復原章節", recoveryTitle: String(candidate.title || candidate.characterName).slice(0, 80) + "（復原副本）" };
+      const payload = candidate.payload;
+      payload.savedAt = now;
+      payload.label = refs.chapterLabel;
+      payload._library = refs;
+      if (!await this.persist(Storage.sanitizeImportedStory(payload))) throw new Error("復原副本未能保存，原故事未修改。");
+      return { storyId: refs.storyId, chapterId: refs.chapterId, messageCount: candidate.messageCount,
+        totalMessages: candidate.totalMessages, characterId: candidate.characterId };
+    },
+
     async deleteStory(storyId) {
       if (!await this.open()) return false;
       const removed = await this.mutateRecords((records, store) => {
@@ -924,6 +989,13 @@
         const payload = originalBuild(...args);
         if (!payload) return payload;
         const refs = this.ensureRefs(payload);
+        const previous = Storage.loadStory();
+        const expected = this._storyIdentity?.storyId === refs.storyId ? this._storyIdentity.characterId :
+          (previous?._library?.storyId === refs.storyId ? previous.characterId : null);
+        if (expected && expected !== payload.characterId) {
+          try { window.BAOFeedback?.notify?.("故事與角色識別不一致，已停止自動存檔。請使用故事庫的角色復原。", "error"); } catch {}
+          return null;
+        }
         payload._library = {
           storyId: refs.storyId,
           chapterId: refs.chapterId,
@@ -958,6 +1030,7 @@
         if (!restored) return false;
         if (!this.adoptRefs(input)) this.beginStory("第一章");
         const refs = this.refs();
+        this._storyIdentity = { storyId: refs.storyId, characterId: input.characterId };
         if (refs.storyId) void this.markStoryOpened(refs.storyId);
         return true;
       };
@@ -965,7 +1038,8 @@
       const originalStart = App.startStory?.bind(App);
       if (originalStart) {
         App.startStory = (...args) => {
-          this.beginStory("第一章");
+          const refs = this.beginStory("第一章");
+          this._storyIdentity = { storyId: refs.storyId, characterId: App.activeCharacter?.id };
           return originalStart(...args);
         };
       }
