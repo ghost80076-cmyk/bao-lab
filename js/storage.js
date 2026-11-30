@@ -892,9 +892,11 @@ const Storage = {
       const save = this.sanitizeImportedStory(input);
       const characters = Array.isArray(App.characters) ? App.characters.slice() : [];
       let character = characters.find(item => item.id === save.characterId);
+      const savedCardId = save.character?.id || save.character?.meta?.id;
+      if (savedCardId && String(savedCardId) !== String(save.characterId)) throw new Error("存檔與角色快照識別不符；請使用故事庫的角色復原。");
       if (save.character && (!character || character.catalog_only)) {
         const snapshot = window.CharacterEngine?.normalize ? CharacterEngine.normalize(this.clone(save.character)) : this.clone(save.character);
-        if (snapshot?.id) {
+        if (snapshot?.id && String(snapshot.id) === String(save.characterId)) {
           snapshot.source = character?.source || snapshot.source || "story-snapshot";
           snapshot.catalog_only = false;
           if (character?.catalog_file) snapshot.catalog_file = character.catalog_file;

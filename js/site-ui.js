@@ -22,7 +22,7 @@ const loadBAOScript = src => {
   return promise;
 };
 
-const STORY_LIBRARY_SRC = "js/story-library.js?v=15";
+const STORY_LIBRARY_SRC = "js/story-library.js?v=16";
 // The policy guard must be active even when the optional cost UI chain fails.
 const providerPolicyReady = loadBAOScript("js/provider-policy-guard.js?v=1");
 window.BAOEnsureStoryLibrary = () => {
@@ -222,7 +222,7 @@ window.addEventListener("DOMContentLoaded", () => {
     ]))
     .then(() => loadBAOScript("js/memory-workbench-simplify.js?v=8"))
     .then(() => loadBAOScript("js/chat-markup.js?v=10"))
-    .then(() => loadBAOScript("js/story-tools.js?v=19"))
+    .then(() => loadBAOScript("js/story-tools.js?v=20"))
     .then(() => window.BAOEnsureStoryLibrary())
     .then(() => loadBAOScript("js/context-pack-resume.js?v=5"))
     .then(() => loadBAOScript("js/story-backup.js?v=5"))

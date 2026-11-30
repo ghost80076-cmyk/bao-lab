@@ -14,12 +14,12 @@ assert(memoryWorkbenchSource.includes('data-summary-mode-notice'));
 assert(siteUI.includes('js/world-state-cost.js?v=14'));
 assert(siteUI.includes('js/provider-policy-guard.js?v=1'), 'policy circuit must load before hosted transport');
 assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=10'));
-assert(index.includes('src="js/site-ui.js?v=242"'), 'story lifecycle loader must use refreshed site UI');
+assert(index.includes('src="js/site-ui.js?v=243"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/chat-tool-navigation.js?v=18'), 'tool search must use refreshed navigation');
 assert(siteUI.includes('js/mobile-reading-layout.js?v=28'), 'mobile tools must use refreshed shortcuts');
 assert(siteUI.includes('js/story-control-center.js?v=16'), 'story overview must use refreshed common controls');
 assert(siteUI.includes('loadBAOScript("js/story-branches.js?v=8")'), 'reader positioning must use the refreshed branch script');
-assert(index.includes('src="js/app.js?v=20"'));
+assert(index.includes('src="js/app.js?v=21"'));
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-memory"'), 'chapter workbench must not block story sends');
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-recall"'), 'optional recall must not block story sends');
 assert(siteUI.indexOf('js/episodic-memory.js?v=6') < siteUI.indexOf('js/chapter-memory-recall.js?v=1'), 'chapter recall must follow knowledge resolver');
@@ -53,7 +53,7 @@ const increasing = (source, tokens, label) => {
 
 // Base globals must exist before site-ui starts its asynchronous extension chains.
 increasing(index, [
-  'src="js/storage.js?v=12"',
+  'src="js/storage.js?v=13"',
   'src="js/story-history-core.js?v=2"',
   'src="js/state.js?v=3"',
   'src="js/api.js',
@@ -87,7 +87,7 @@ increasing(siteUI, [
 // Story chain: story-tools is installed before prompt/cache orchestration and request lifecycle.
 increasing(siteUI, [
   'loadBAOScript("js/storage-write-guard.js?v=5")',
-  'loadBAOScript("js/story-tools.js?v=19")',
+  'loadBAOScript("js/story-tools.js?v=20")',
   'window.BAOEnsureStoryLibrary()',
   'loadBAOScript("js/context-pack-resume.js',
   'loadBAOScript("js/prompt-cache.js',
@@ -120,7 +120,7 @@ assert.match(quickStartMode, /data-bao-setup="quick"/);
 assert.match(quickStartMode, /data-bao-setup="advanced"/);
 assert.match(quickStartMode, /App\.setStep\(view\.dataset\.baoSetup === 'quick' \? 4 : 1\)/);
 
-assert.match(siteUI, /const STORY_LIBRARY_SRC = "js\/story-library\.js\?v=15"/);
+assert.match(siteUI, /const STORY_LIBRARY_SRC = "js\/story-library\.js\?v=16"/);
 assert.match(siteUI, /window\.BAOEnsureStoryLibrary = \(\) =>/);
 
 // Modules without their own global idempotency guard currently rely on the loader;
@@ -131,7 +131,7 @@ assert.equal(
   "world-modules must be loaded exactly once by site-ui"
 );
 assert.equal(
-  siteUI.split('loadBAOScript("js/story-tools.js?v=19")').length - 1,
+  siteUI.split('loadBAOScript("js/story-tools.js?v=20")').length - 1,
   1,
   "story-tools must be loaded exactly once by site-ui"
 );

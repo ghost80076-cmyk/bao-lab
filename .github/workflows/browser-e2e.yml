@@ -278,7 +278,9 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble
       options: --user 1001
-    timeout-minutes: 6
+    # WebKit smoke alone can take >5 minutes before durable branch/sync and world-review checks.
+    # Keep all assertions and per-test timeouts; allow the complete job to finish.
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:

@@ -1064,6 +1064,7 @@
             '<small>' + Number(chapter.messageCount || 0).toLocaleString() + ' 則訊息 · ' + App.escapeHTML(formatLibraryDate(chapter.updatedAt || chapter.createdAt)) + '</small>' +
             (chapter.summary ? '<p>' + App.escapeHTML(String(chapter.summary).slice(0, 180)) + '</p>' : '') + '</div>' +
             '<div class="story-library-actions"><button type="button" class="primary" data-library-action="load" data-story-index="' + storyIndex + '" data-chapter-index="' + chapterIndex + '">閱讀</button>' +
+            '<button type="button" class="secondary" data-library-action="recover-character" data-story-index="' + storyIndex + '" data-chapter-index="' + chapterIndex + '">角色復原</button>' +
             '<button type="button" class="secondary" data-library-action="rename-chapter" data-story-index="' + storyIndex + '" data-chapter-index="' + chapterIndex + '">改名</button>' +
             '<button type="button" class="story-library-danger" data-library-action="delete-chapter" data-story-index="' + storyIndex + '" data-chapter-index="' + chapterIndex + '"' + (activeChapter ? ' disabled title="目前使用中的章節不能刪除"' : '') + '>刪除</button></div></article>';
         }).join("");
@@ -1165,6 +1166,27 @@
 
         if ((button.dataset.libraryAction === "load" || button.dataset.libraryAction === "continue-story") && chapter) {
           await restoreLibraryChapter(story.storyId, chapter.chapterId, button);
+          return;
+        }
+        if (button.dataset.libraryAction === "recover-character" && chapter) {
+          if (button.disabled) return;
+          button.disabled = true;
+          try {
+            const options = await BAOStoryLibrary.previewCharacterRecovery(story.storyId, chapter.chapterId);
+            if (!host.isConnected) return;
+            if (!options.length) return tell("找不到可核對的本機角色快照。原故事未修改，請保留本機資料。");
+            const labels = options.map((item, i) => (i + 1) + ". " + item.characterName + "（" + item.characterId + "）— " + item.messageCount + "/" + item.totalMessages + " 則訊息 · " + formatLibraryDate(item.savedAt));
+            const answer = window.prompt("請選擇原本遊玩的作品編號。只會建立本機復原副本，不覆蓋原故事。\n" + labels.join("\n"), "");
+            if (answer === null) return;
+            if (!/^\d+$/.test(answer.trim()) || !options[Number(answer.trim()) - 1]) return tell("未選擇有效的復原來源。");
+            const selected = options[Number(answer.trim()) - 1];
+            if (!confirm("復原「" + selected.characterName + "」至歷史檢查點，建立包含 " + selected.messageCount + "/" + selected.totalMessages + " 則訊息的獨立副本？\n原故事與後續訊息仍保留。副本不包含其他章節或獨立音訊收藏。" + (selected.warnings.length ? "\n" + selected.warnings.join("\n") : ""))) return;
+            const recovered = await BAOStoryLibrary.recoverCharacterCopy(story.storyId, chapter.chapterId, selected);
+            tell("已建立復原副本（" + recovered.messageCount + " 則訊息），原故事保留。請從書庫另行開啟副本核對。");
+            if (host.isConnected) await libraryScreen(host);
+          } catch (error) {
+            tell(error.message || "角色復原未完成，原故事保留。");
+          } finally { button.disabled = false; }
           return;
         }
         if (button.dataset.libraryAction === "pin-story") {
