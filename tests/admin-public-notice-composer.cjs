@@ -20,5 +20,5 @@ assert.throws(()=>validate({version:1,items:Array.from({length:51},(_,i)=>({...i
 const future=add(first,{title:'下一篇',body:'公告',publishedAt:'2099-01-01T00:00:00Z'},'future');
 assert.equal(future.items.length,2);assert.equal(future.items[0].publishedAt,'2099-01-01T00:00:00Z');
 const raw=fs.readFileSync(path.join(__dirname,'../data/platform-notices.json'),'utf8');assert.ok(raw.length<=250000);assert.deepEqual(validate(JSON.parse(raw)),JSON.parse(raw));
-const html=fs.readFileSync(path.join(__dirname,'../admin-wallet.html'),'utf8');assert.match(html,/admin-public-notice-composer\.js\?v=2/);
+const html=fs.readFileSync(path.join(__dirname,'../admin-wallet.html'),'utf8');assert.match(html,/admin-public-notice-composer\.js\?v=3/);
 console.log('Public notice composer validation passed');
