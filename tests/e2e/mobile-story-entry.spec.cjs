@@ -435,6 +435,30 @@ test.describe('YoruOS explicit personal BYOK selection', () => {
       expect(await page.evaluate(synthetic => !JSON.stringify(Storage.loadStory()).includes(synthetic) &&
         !JSON.stringify(localStorage).includes(synthetic) && !JSON.stringify(sessionStorage).includes(synthetic),synthetic)).toBe(true);
 
+      // Same-page resume must reuse the already-authorized exact personal route
+      // even when the previous active connection no longer has a credential.
+      const beforeResume = requests;
+      const resumed = await page.evaluate(() => {
+        const saved = Storage.loadStory();
+        if (!saved?.config?.api || saved.config.api.key) throw Error('expected credential-free save');
+        const before = JSON.stringify(saved.chat.messages.map(m=>[m.id,m.role,m.content]));
+        App.config.api = {...App.config.api,key:'',baseUrl:'https://different.invalid/v1/chat/completions'};
+        const restored = BAOChatAPISettings.restore(saved);
+        return {restored, model:App.config.api.model, endpoint:App.config.api.baseUrl,
+          keyMatches:App.config.api.key==='SYNTHETIC_PERSONAL_BUILDER_KEY',
+          unchanged:JSON.stringify(Chat.messages.map(m=>[m.id,m.role,m.content]))===before};
+      });
+      expect(resumed).toEqual({restored:true,model:'yoruos-personal',endpoint,keyMatches:true,unchanged:true});
+      expect(requests).toBe(beforeResume);
+      await expect(page.getByRole('dialog',{name:'目前故事的模型連線'})).toHaveCount(0);
+      await page.locator('#user-input').fill('恢復故事後直接續玩。');
+      await page.locator('#chat-view .composer button.primary').click();
+      await expect.poll(()=>requests).toBeGreaterThan(beforeResume);
+      await expect(page.locator('#chat-stream .message.assistant .bubble').last()).toContainText('夜灣共用連線測試回覆。',{timeout:30000});
+      await page.waitForFunction(()=>!App.__requestPending);
+      expect(wrongCredential).toBe(false);
+      expect(blockedPosts).toBe(0);
+
       // P3e: measure the repeat-start journey with an already configured owner.
       // Scripted navigation is not included in the connection-only metric.
       const first = await page.evaluate(async () => {

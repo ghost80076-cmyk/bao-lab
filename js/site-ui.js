@@ -174,7 +174,7 @@ window.addEventListener("DOMContentLoaded", () => {
   loadBAOScript("js/experience-preferences-core.js?v=2")
     .then(() => loadBAOScript("js/experience-preferences.js?v=5"))
     .catch(err => console.warn("YoruBay experience preferences unavailable:", err));
-  loadBAOScript("js/chat-api-settings.js?v=9")
+  loadBAOScript("js/chat-api-settings.js?v=10")
     .then(() => loadBAOScript("js/model-discovery.js?v=4"))
     .catch(err => console.warn("BAO/LAB chat API settings or model discovery failed to load:", err));
   loadBAOScript("js/autonomous-world-workbench.js?v=1")
