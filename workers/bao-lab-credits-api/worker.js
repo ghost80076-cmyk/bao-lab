@@ -1,4 +1,5 @@
 import { WorkerUsageSignals } from "./modules/usage-signals.js";
+import { officialAccountRoute, purgeOfficialCases } from "./modules/official-inbox.js";
 
 import {
   WorkerChatInput,
@@ -206,6 +207,12 @@ import {
 
 
 export default {
+  async scheduled(event, env) {
+    if(event.cron==="17 3 * * *") {
+      const db=getDb(env);
+      if(db)await purgeOfficialCases(db);
+    }
+  },
   async fetch(
     request,
     env
@@ -287,6 +294,10 @@ export default {
             env,
             db
           );
+      }
+
+      else if (url.pathname === "/me/official-inbox") {
+        response = await officialAccountRoute(request,url,env,db);
       }
 
       else if (url.pathname === "/public/notices") {
