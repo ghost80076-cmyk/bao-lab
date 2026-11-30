@@ -2,12 +2,12 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
-function runtime(fail = {}) {
+function runtime(fail = {}, overrides = {}) {
   const requests = [];
   const context = { console, window:{addEventListener(){}}, fetch:async file => {
     requests.push(file);
     if (fail[file]) { fail[file]--; return {ok:false,status:503}; }
-    return {ok:true,json:async()=>JSON.parse(fs.readFileSync(file,'utf8'))};
+    return {ok:true,json:async()=>structuredClone(overrides[file] ?? JSON.parse(fs.readFileSync(file,'utf8')))};
   }};
   vm.createContext(context);
   vm.runInContext(fs.readFileSync('js/app.js','utf8')+';globalThis.app=App',context);
@@ -60,4 +60,21 @@ test('official catalog network failure is recoverable without claiming an empty 
   await app.loadCharacters();
   assert.equal(app.characterCatalogError,null);
   assert.equal(app.characterCatalogReady,true);
+});
+
+test('wrong full-card ID is rejected before catalog or cache mutation, then retry succeeds',async()=>{
+  const overrides={};
+  const {app,requests}=runtime({},overrides);
+  await app.loadCharacters();
+  const entry=app.characterManifest.find(item=>item.id==='night-sky-magic-academy');
+  assert.ok(entry?.file);
+  overrides[entry.file]={meta:{id:'unrelated-card',name:'Wrong work'}};
+  await assert.rejects(app.loadCharacter(entry.id), /作品識別不符/);
+  assert.equal(app.characterCache.has(entry.id),false);
+  assert.equal(app.characters.find(x=>x.id===entry.id).catalog_only,true);
+  assert.equal(app.characters.some(x=>x.id==='unrelated-card'),false);
+  delete overrides[entry.file];
+  const card=await app.loadCharacter(entry.id);
+  assert.equal(card.id || card.meta.id,entry.id);
+  assert.equal(requests.filter(x=>x===entry.file).length,2);
 });

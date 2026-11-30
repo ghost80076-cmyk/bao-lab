@@ -168,6 +168,40 @@ vm.runInThisContext(code, { filename: "js/story-library.js" });
   assert.equal(copiedPayload.characterId, "hero");
   assert.deepEqual(copiedPayload.chat.messages, initial.chat.messages);
   assert.equal(await BAOStoryLibrary.deleteStory(copied.storyId), true);
+  // Simulate an already-corrupted legacy database without going through the
+  // new guard. Keep the earlier correct checkpoint and add a later wrong turn.
+  const corruptRefs = { storyId: "legacy-corrupt-story", chapterId: "legacy-corrupt-chapter",
+    storyCreatedAt: initial.savedAt, chapterCreatedAt: initial.savedAt, chapterLabel: "主線" };
+  const old = structuredClone(initial);
+  old._library = corruptRefs;
+  const damaged = structuredClone(wrong);
+  damaged._library = corruptRefs;
+  damaged.chat.messages.push({ id: "later-user", role: "user", content: "後續玩家訊息" },
+    { id: "later-assistant", role: "assistant", content: "錯置之後的回覆" });
+  const lib = BAOStoryLibrary;
+  await lib.mutateRecords((records, store) => {
+    store.put(lib.storyRecord(damaged, corruptRefs));
+    store.put(lib.chapterRecord(damaged, corruptRefs));
+    store.put(lib.snapshotRecord(damaged, corruptRefs));
+    lib.messageRecords(damaged, corruptRefs).forEach(record => store.put(record));
+    store.put(lib.checkpointRecord(old, corruptRefs));
+    store.put(lib.checkpointRecord(damaged, corruptRefs));
+  });
+  await assert.rejects(() => lib.persist(damaged), { code: "YORUBAY_LIBRARY_CHARACTER_MISMATCH" });
+  const beforeCorrupt = await lib.reconstruct(corruptRefs.storyId, corruptRefs.chapterId);
+  const choices = await lib.previewCharacterRecovery(corruptRefs.storyId, corruptRefs.chapterId);
+  assert.deepEqual(choices.map(c => c.characterId), ["wrong", "hero"]);
+  const originalChoice = choices.find(c => c.characterId === "hero");
+  assert.equal(originalChoice.messageCount, 2);
+  assert.equal(originalChoice.totalMessages, 4);
+  const restoredCopy = await lib.recoverCharacterCopy(corruptRefs.storyId, corruptRefs.chapterId, originalChoice);
+  const restoredPayload = await lib.reconstruct(restoredCopy.storyId, restoredCopy.chapterId);
+  assert.equal(restoredPayload.characterId, "hero");
+  assert.deepEqual(restoredPayload.chat.messages, initial.chat.messages);
+  assert.deepEqual(await lib.reconstruct(corruptRefs.storyId, corruptRefs.chapterId), beforeCorrupt);
+  assert.deepEqual(lib.refs(), firstRefs);
+  assert.equal(await lib.deleteStory(restoredCopy.storyId), true);
+  assert.equal(await lib.deleteStory(corruptRefs.storyId), true);
   const refsBeforeInvalidRestore = BAOStoryLibrary.refs();
   assert.equal(Storage.restoreStory({ invalid: true, _library: { storyId: "broken-story", chapterId: "broken-chapter" } }), false);
   assert.deepEqual(BAOStoryLibrary.refs(), refsBeforeInvalidRestore);

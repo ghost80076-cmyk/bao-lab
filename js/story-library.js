@@ -499,7 +499,10 @@
         }
         const snapshotId = payload.character?.id || payload.character?.meta?.id;
         const previousSnapshot = records.find(record => record.kind === "snapshot" && record.storyId === refs.storyId && record.chapterId === refs.chapterId);
-        if ((snapshotId && String(snapshotId) !== String(payload.characterId)) ||
+        const conflictingCheckpoint = records.some(record => record.kind === "checkpoint" &&
+          record.storyId === refs.storyId && record.chapterId === refs.chapterId &&
+          record.payload?.characterId && record.payload.characterId !== payload.characterId);
+        if (conflictingCheckpoint || (snapshotId && String(snapshotId) !== String(payload.characterId)) ||
             (previousStory?.characterId && previousStory.characterId !== payload.characterId) ||
             (previousSnapshot?.payload?.characterId && previousSnapshot.payload.characterId !== payload.characterId)) {
           const error = new Error("故事與角色識別不一致，已阻止覆寫。請使用故事庫的角色復原。");

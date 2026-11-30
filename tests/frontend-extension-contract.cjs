@@ -120,7 +120,7 @@ assert.match(quickStartMode, /data-bao-setup="quick"/);
 assert.match(quickStartMode, /data-bao-setup="advanced"/);
 assert.match(quickStartMode, /App\.setStep\(view\.dataset\.baoSetup === 'quick' \? 4 : 1\)/);
 
-assert.match(siteUI, /const STORY_LIBRARY_SRC = "js\/story-library\.js\?v=15"/);
+assert.match(siteUI, /const STORY_LIBRARY_SRC = "js\/story-library\.js\?v=16"/);
 assert.match(siteUI, /window\.BAOEnsureStoryLibrary = \(\) =>/);
 
 // Modules without their own global idempotency guard currently rely on the loader;
