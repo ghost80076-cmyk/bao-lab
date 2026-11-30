@@ -375,3 +375,115 @@ test('personal image service reused by story, never by a changed provider or cus
  expect(await page.evaluate(()=>JSON.stringify({state:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
  expect(await page.evaluate(()=>![JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerHTML].some(s=>s.includes('SYNTHETIC_IMAGE_SHARED')))).toBe(true);
 });
+
+test('YoruOS P3e: one story keeps its text route after clearing its same-provider image service', async ({page, baseURL}) => {
+  const textEndpoint = 'https://api.openai.com/v1/chat/completions';
+  const imageEndpoint = 'https://api.openai.com/v1/images/generations';
+  const textKey = 'SYNTHETIC_STORY_TEXT';
+  const imageKey = 'SYNTHETIC_PERSONAL_IMAGE';
+  const calls = [];
+  let png;
+  await page.route('**/*', async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === 'GET' && url.origin === new URL(baseURL).origin) return route.continue();
+    const textRoute = url.href === textEndpoint;
+    const imageRoute = url.href === imageEndpoint;
+    if ((!textRoute && !imageRoute) || req.method() !== 'POST') {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method())) calls.push({unexpected: req.method()});
+      return route.abort();
+    }
+    const body = req.postDataJSON();
+    const key = textRoute ? textKey : imageKey;
+    calls.push({
+      service: textRoute ? 'text' : 'image',
+      model: body.model,
+      correctKey: req.headers().authorization === 'Bearer ' + key,
+      correctPayload: textRoute ? Array.isArray(body.messages) && !body.prompt : !!body.prompt && !body.messages && body.n === 1,
+    });
+    const reply = textRoute
+      ? {choices: [{message: {role: 'assistant', content: '港口的燈亮了。第' + calls.length + '次回覆。'}, finish_reason: 'stop'}]}
+      : {data: [{b64_json: png}]};
+    return route.fulfill({json: reply, headers: {'access-control-allow-origin': '*'}});
+  });
+
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await ready(page);
+  await page.waitForFunction(() => App.characters?.length && window.BAOChatAPISettings?.usePersonalForBuilder && window.BAOPlayerShellV2);
+  png = await page.evaluate(() => document.createElement('canvas').toDataURL('image/png').split(',')[1]);
+
+  const services = page.locator('#me-view [data-bao-player-action="services"]');
+  const imageSettings = page.locator('#bao-personal-image-settings');
+  const openImageSettings = async () => {
+    await services.click();
+    await page.locator('[data-bao-personal-image]').click();
+    await expect(imageSettings).toBeVisible();
+  };
+  await page.evaluate(() => App.showView('me'));
+  await services.click();
+  await page.locator('[data-bao-personal-api]').click();
+  const editor = page.locator('#bao-personal-api-form');
+  const preset = editor.locator('[name="preset"] option').filter({hasText: /^OpenAI 官方/}).first();
+  await editor.locator('[name="preset"]').selectOption(await preset.getAttribute('value'));
+  const textModel = await editor.locator('[name="model"]').inputValue();
+  await editor.locator('[name="key"]').fill(textKey);
+  await editor.locator('button[type="submit"]').click();
+  await expect(editor).toHaveCount(0);
+  await openImageSettings();
+  await imageSettings.getByLabel('圖片供應商', {exact:true}).selectOption('openai');
+  const imageModel = await imageSettings.getByLabel('圖片模型', {exact:true}).inputValue();
+  await imageSettings.locator('input[type="password"]').fill(imageKey);
+  await imageSettings.getByRole('button', {name:'保存本頁設定'}).click();
+  await expect(imageSettings).toHaveCount(0);
+
+  await page.evaluate(() => App.showView('home'));
+  await page.locator('#home-view [data-view="explore"]').click();
+  await page.locator('article').filter({hasText:'林沉風 - 見過黑暗的人'}).click();
+  await page.getByRole('button', {name:'查看作品',exact:true}).click();
+  await page.getByRole('button', {name:'開始故事',exact:true}).click();
+  await page.locator('#bao-use-personal-connection').click();
+  await page.locator('#start-story').click();
+  await expect(page.locator('#chat-view')).toHaveClass(/active/);
+  const refs = await page.evaluate(() => BAOStoryLibrary.refs());
+  expect(refs.storyId).toBeTruthy();
+  expect(calls).toEqual([]);
+
+  const send = async (message, expectedReply) => {
+    await page.locator('#user-input').fill(message);
+    await page.locator('#chat-view .composer button.primary').click();
+    await expect(page.locator('#chat-stream .message.assistant .bubble').last()).toContainText(expectedReply);
+  };
+  const textCall = {service:'text', model:textModel, correctKey:true, correctPayload:true};
+  const imageCall = {service:'image', model:imageModel, correctKey:true, correctPayload:true};
+  await send('我走到港邊。', '第1次回覆');
+  expect(calls).toEqual([textCall]);
+  await open(page);
+  await consent(page).check();
+  const generateButton = page.getByRole('button', {name:'確認並生成 1 張圖片'});
+  await generateButton.click();
+  await expect(page.getByText('圖片已生成，尚未保存。重新生成需再次勾選費用確認。')).toBeVisible();
+  expect(calls).toEqual([textCall, imageCall]);
+  const exportedWithoutKeys = await page.evaluate(async keys => {
+    await Storage.flush();
+    const bundle = await BAOImageGeneration.exportStory();
+    const saved = JSON.stringify([Storage.loadStory(), bundle]);
+    return keys.every(key => !saved.includes(key));
+  }, [textKey, imageKey]);
+  expect(exportedWithoutKeys).toBe(true);
+  await page.keyboard.press('Escape');
+
+  await page.evaluate(() => App.showView('me'));
+  await openImageSettings();
+  await imageSettings.getByRole('button', {name:'清除本頁設定'}).click();
+  await expect(imageSettings).toHaveCount(0);
+  await page.evaluate(() => { App.showView('chat'); App.renderChatShell(false); });
+  await open(page);
+  await consent(page).check();
+  await generateButton.click();
+  await expect(page.getByText('請輸入自己的圖片 API Key。', {exact:true})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await send('我再往前走。', '第3次回覆');
+  expect(calls).toEqual([textCall, imageCall, textCall]);
+  expect(await page.evaluate(() => BAOStoryLibrary.refs())).toEqual(refs);
+});
