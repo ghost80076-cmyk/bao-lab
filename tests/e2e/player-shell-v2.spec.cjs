@@ -266,7 +266,7 @@ test.describe('YoruOS personal desktop launcher', () => {
       const me = page.locator('#me-view');
       await expect(me).toHaveClass(/active/);
       const apps = me.locator('.bao-personal-app-grid .bao-personal-app');
-      await expect(apps).toHaveCount(5);
+      await expect(apps).toHaveCount(6);
       for (const app of await apps.all()) {
         await expect(app).toBeVisible();
         const rect = await app.boundingBox();
@@ -833,4 +833,37 @@ test('YoruOS P4a preferred RP identity is explicitly applied to the builder only
   expect(await page.evaluate(()=>App.collectConfig().persona.identity)).toBe('測試身分');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   expect(posts).toEqual([]);
+});
+
+
+test('P5a public notices are plain text, on-demand and device-local',async({page})=>{
+  await page.setViewportSize({width:320,height:844});
+  let reads=0;const posts=[];let fail=false;
+  await page.route('**/data/platform-notices.json',async route=>{
+    reads++;expect(route.request().headers().authorization).toBeUndefined();
+    if(fail)return route.fulfill({status:503,body:'unavailable'});
+    return route.fulfill({json:{version:1,items:[{id:'fixture-notice',title:'測試公告',body:'<img src=x onerror=alert(1)> 測試文字',publishedAt:'2020-01-01T00:00:00Z'}]}});
+  });
+  page.on('request',r=>{if(r.method()==='POST')posts.push(r.url());});
+  await page.goto('/');await page.waitForFunction(()=>window.BAOPlayerShellV2&&Storage.status().ready);
+  await page.evaluate(()=>App.showView('me'));
+  const before=await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}));
+  expect(reads).toBe(0);
+  const launcher=page.locator('#me-view [data-bao-player-action="notices"]');
+  const modal=page.locator('#bao-public-notices');
+  await launcher.click();await expect(modal).toBeVisible();
+  await expect(modal.locator('dt')).toHaveText('測試公告');
+  await expect(modal.locator('dd')).toContainText('<img src=x onerror=alert(1)>');
+  await expect(modal.locator('dd img')).toHaveCount(0);
+  await modal.getByRole('button',{name:'標記已讀'}).click();
+  await expect(modal.getByRole('button',{name:'已讀',exact:true})).toBeDisabled();
+  await page.keyboard.press('Escape');await expect(modal).toBeHidden();await expect(launcher).toBeFocused();
+  await launcher.click();await expect(modal.getByRole('button',{name:'已讀',exact:true})).toBeDisabled();
+  fail=true;await modal.locator('[data-notice-reload]').click();
+  await expect(modal.locator('[data-notice-status]')).toContainText('公告暫時無法載入');
+  await expect(modal.locator('dt')).toHaveCount(0);
+  await page.evaluate(()=>App.showView('home'));await expect(modal).toBeHidden();
+  expect(await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
+  expect(posts).toEqual([]);expect(reads).toBe(3);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay:public-notices-read-v1')))).toEqual(['fixture-notice']);
 });
