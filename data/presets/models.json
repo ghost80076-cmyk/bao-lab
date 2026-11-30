@@ -364,9 +364,14 @@
           "model": "gemini-4-carbon",
           "base_url": "https://generativelanguage.googleapis.com/v1beta/models",
           "badge": "新版",
-          "use_case": "官方 2026/11/30 前優惠 Input $2/M、Output $10/M；2026/12/1 起 $4/M、$20/M，為避免價格過期暫不寫死單價。",
+          "use_case": "官方 Standard API；僅隱式快取，2026/12/1 起採正式費率。",
           "cache": "automatic",
-          "pricing": null,
+          "pricing": {
+            "input": 4,
+            "output": 20,
+            "cache": 0.2,
+            "note": "2026/12/1 起正式價（USD / 1M Tokens，輸出含思考 Tokens）；2026/11/30 止優惠 $2/$10/$0.10。實際帳單以 Google 生效時間為準。"
+          },
           "docs_url": "https://ai.google.dev/gemini-api/docs/pricing"
         },
         {
@@ -379,9 +384,14 @@
           "model": "google/gemini-4-carbon",
           "base_url": "https://openrouter.ai/api/v1/chat/completions",
           "badge": "新版",
-          "use_case": "官方 2026/11/30 前優惠 Input $2/M、Output $10/M；2026/12/1 起 $4/M、$20/M，為避免價格過期暫不寫死單價。 OpenRouter 依供應商不同價格可能變動。",
+          "use_case": "OpenRouter BYOK；以 Google 2026/12/1 起正式費率作成本估算參考，實際依供應商報價。",
           "cache": "provider-dependent",
-          "pricing": null,
+          "pricing": {
+            "input": 4,
+            "output": 20,
+            "cache": 0.2,
+            "note": "2026/12/1 起 Google 正式價參考，非 OpenRouter 已確認的未來報價；2026/11/30 查得 $2/$10/$0.10。各供應商、區域與快取費率可能不同，請以 OpenRouter 即時報價及帳單為準。"
+          },
           "docs_url": "https://openrouter.ai/google/gemini-4-carbon"
         }
       ]
@@ -400,9 +410,14 @@
           "model": "gemini-4-argon",
           "base_url": "https://generativelanguage.googleapis.com/v1beta/models",
           "badge": "新版",
-          "use_case": "官方 2026/11/30 前優惠 Input $2/M、Output $10/M；2026/12/1 起 $4/M、$20/M，為避免價格過期暫不寫死單價。",
+          "use_case": "官方 Standard API；僅隱式快取，2026/12/1 起採正式費率。",
           "cache": "automatic",
-          "pricing": null,
+          "pricing": {
+            "input": 4,
+            "output": 20,
+            "cache": 0.2,
+            "note": "2026/12/1 起正式價（USD / 1M Tokens，輸出含思考 Tokens）；2026/11/30 止優惠 $2/$10/$0.10。實際帳單以 Google 生效時間為準。"
+          },
           "docs_url": "https://ai.google.dev/gemini-api/docs/pricing"
         },
         {
@@ -415,9 +430,14 @@
           "model": "google/gemini-4-argon",
           "base_url": "https://openrouter.ai/api/v1/chat/completions",
           "badge": "新版",
-          "use_case": "官方 2026/11/30 前優惠 Input $2/M、Output $10/M；2026/12/1 起 $4/M、$20/M，為避免價格過期暫不寫死單價。 OpenRouter 依供應商不同價格可能變動。",
+          "use_case": "OpenRouter BYOK；以 Google 2026/12/1 起正式費率作成本估算參考，實際依供應商報價。",
           "cache": "provider-dependent",
-          "pricing": null,
+          "pricing": {
+            "input": 4,
+            "output": 20,
+            "cache": 0.2,
+            "note": "2026/12/1 起 Google 正式價參考，非 OpenRouter 已確認的未來報價；2026/11/30 查得 $2/$10/$0.10。各供應商、區域與快取費率可能不同，請以 OpenRouter 即時報價及帳單為準。"
+          },
           "docs_url": "https://openrouter.ai/google/gemini-4-argon"
         }
       ]
