@@ -278,3 +278,41 @@ test('mobile status manager keeps current story fields before help and templates
   await rosterHelp.click();
   await expect(roster.locator('#npc-roster-intro')).toBeHidden();
 });
+
+
+test('P4c story persona uses a private copy and keeps editor open on failed save', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('./');
+  await page.waitForFunction(()=>window.BAOStoryActors?.setPreferredPersona&&window.BAOExtensionLoadHealth?.snapshot().story==='ready'&&App.characters?.length&&Storage.status().ready);
+  const before=await page.evaluate(async()=>{
+    BAOStoryActors.importPeople({schema:'yorubay-person-library',version:1,players:[{id:'p4c',label:'本機身分',persona:{name:'本機旅人',identity:'旅人'}}],actors:[]},{copy:false});
+    BAOStoryActors.setPreferredPersona('p4c');
+    App.activeCharacter=App.characters[0];
+    App.config={persona:{name:'原故事玩家'},narrativeMode:'immersive',displayMode:'text',api:{model:'mock',baseUrl:'https://example.invalid',key:'fixture-only'},memory:{maxRounds:20,maxContext:32000,mode:'rounds'}};
+    GameState.create(App.activeCharacter,App.config);Chat.reset();App.renderChatShell(true);App.showView('chat');
+    App.saveStory(false);await Storage.flush();
+    return JSON.stringify(BAOStoryActors.exportPeople());
+  });
+  const dialog=page.getByRole('dialog',{name:'本故事的人物設定'});
+  await openActors(page);
+  await expect(dialog.locator('[data-persona-scope]')).toHaveText('只修改目前故事與章節的玩家身分；人物庫與其他故事不會連動。');
+  await dialog.locator('[data-story-load-preferred]').click();
+  await expect(dialog.locator('[name="name"]')).toHaveValue('本機旅人');
+  expect(await page.evaluate(()=>App.config.persona.name)).toBe('原故事玩家');
+  await dialog.getByRole('button',{name:'取消',exact:true}).click();
+  expect(await page.evaluate(()=>App.config.persona.name)).toBe('原故事玩家');
+  await openActors(page);
+  await dialog.locator('[data-story-load-preferred]').click();
+  await dialog.locator('[name="name"]').fill('此章節的旅人');
+  await page.evaluate(()=>{Storage.__p4Flush=Storage.flush;Storage.flush=async()=>{throw Error('P4 模擬儲存失敗');};});
+  await dialog.locator('[data-apply]').click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('#bao-actor-feedback')).toContainText('P4 模擬儲存失敗');
+  await expect(dialog.locator('[name="name"]')).toHaveValue('此章節的旅人');
+  await expect(dialog.locator('[data-apply]')).toBeEnabled();
+  await page.evaluate(()=>{Storage.flush=Storage.__p4Flush;delete Storage.__p4Flush;});
+  await dialog.locator('[data-apply]').click();
+  await expect(dialog).toBeHidden();
+  const after=await page.evaluate(()=>({library:JSON.stringify(BAOStoryActors.exportPeople()),preferred:BAOStoryActors.preferredPersona()?.id,live:App.config.persona.name,saved:Storage.loadStory()?.config?.persona?.name}));
+  expect(after).toEqual({library:before,preferred:'p4c',live:'此章節的旅人',saved:'此章節的旅人'});
+});
