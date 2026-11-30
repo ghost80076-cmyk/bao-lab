@@ -43,6 +43,7 @@ for (const width of [320, 390, 1280]) {
       ['玩家查詢','admin-players'],
       ['點數加值','admin-topup'],
       ['作品上架','character-publish-admin'],
+      ['官方公告','admin-public-notices'],
       ['使用統計','admin-usage-signals']
     ]) {
       await expect(nav.getByRole('link', { name: label })).toHaveAttribute('href', '#' + target);
