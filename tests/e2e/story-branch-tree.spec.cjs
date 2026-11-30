@@ -99,8 +99,8 @@ test.describe("Story branch tree", () => {
         }
         return originalFetch(url, options);
       };
-      window.google = { accounts: { oauth2: { initTokenClient: () => {
-        const client = { callback: null, requestAccessToken() {
+      window.google = { accounts: { oauth2: { initTokenClient: options => {
+        const client = { callback: options.callback, requestAccessToken() {
           queueMicrotask(() => client.callback({ access_token: 'fixture-token', expires_in: 3600 }));
         } };
         return client;
