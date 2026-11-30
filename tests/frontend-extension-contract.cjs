@@ -14,7 +14,7 @@ assert(memoryWorkbenchSource.includes('data-summary-mode-notice'));
 assert(siteUI.includes('js/world-state-cost.js?v=14'));
 assert(siteUI.includes('js/provider-policy-guard.js?v=1'), 'policy circuit must load before hosted transport');
 assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=10'));
-assert(index.includes('src="js/site-ui.js?v=245"'), 'story lifecycle loader must use refreshed site UI');
+assert(index.includes('src="js/site-ui.js?v=246"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/google-drive-sync.js?v=5'), 'Drive reconnect identity guard must use refreshed sync script');
 assert(siteUI.includes('js/chat-tool-navigation.js?v=18'), 'tool search must use refreshed navigation');
 assert(siteUI.includes('js/mobile-reading-layout.js?v=28'), 'mobile tools must use refreshed shortcuts');
@@ -263,7 +263,7 @@ assert.match(
   "world-state-hook must continue to load state-tracker-repairs"
 );
 
-assert(siteUI.includes("js/story-persona-manager.js?v=17"), "preferred persona must load refreshed manager");
+assert(siteUI.includes("js/story-persona-manager.js?v=18"), "preferred persona must load refreshed manager");
 assert.ok(siteUI.indexOf("three-realms-story-actor-pack.js") < siteUI.indexOf("story-persona-manager.js"), "Three Realms archetypes must load before the character picker");
 
 console.log("frontend-extension-contract: load order and wrapper guards ok");
