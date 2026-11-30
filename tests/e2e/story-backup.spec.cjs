@@ -27,8 +27,50 @@ const openDemoStory = async page => {
   await page.evaluate(() => BAOChatToolNavigation.closeDrawer());
 };
 
-test("full story bundle survives a device-style export and import with branches intact", async ({ page }) => {
+test("full story bundle survives a device-style export and import with branches intact", async ({ page, baseURL }) => {
+  // P3e: exercise the existing full backup journey with separate personal owners.
+  // All external traffic is blocked; neither backup nor service settings may send model requests.
+  const unexpectedWrites = [];
+  await page.route('**/*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() === 'GET' && url.origin === new URL(baseURL).origin) return route.continue();
+    if (!['GET','HEAD','OPTIONS'].includes(request.method())) unexpectedWrites.push(request.method());
+    return route.abort();
+  });
   await openDemoStory(page);
+  await page.waitForFunction(() => window.BAOPlayerShellV2 && window.BAOChatAPISettings?.openPersonal &&
+    window.BAOImageGeneration?.openPersonal && window.BAOExtensionLoadHealth?.snapshot().story === 'ready');
+  const launcher = page.locator('#me-view [data-bao-player-action="services"]');
+  const textEditor = page.locator('#bao-personal-api-form');
+  const imageEditor = page.locator('#bao-personal-image-settings');
+  const openService = async (kind, editor) => {
+    await launcher.click();
+    await page.locator('#bao-personal-services [data-bao-personal-' + kind + ']').click();
+    await expect(editor).toBeVisible();
+  };
+  await page.evaluate(() => App.showView('me'));
+  await openService('api', textEditor);
+  await textEditor.locator('[name="preset"]').selectOption('custom');
+  await textEditor.locator('details').evaluate(node => { node.open = true; });
+  await textEditor.locator('[name="protocol"]').selectOption('openai');
+  await textEditor.locator('[name="model"]').fill('p3e-private-personal-model');
+  await textEditor.locator('[name="baseUrl"]').fill('https://personal-backup.invalid/v1/chat/completions');
+  await textEditor.locator('[name="key"]').fill('P3E-PERSONAL-TEXT-SECRET');
+  await textEditor.locator('button[type="submit"]').click();
+  await expect(textEditor).toHaveCount(0);
+  await openService('image', imageEditor);
+  await imageEditor.getByLabel('圖片供應商', {exact:true}).selectOption('openai');
+  await imageEditor.getByLabel('圖片 API Key（只留在本頁，重載後需重填）').fill('P3E-PERSONAL-IMAGE-SECRET');
+  const imageModel = await imageEditor.getByLabel('圖片模型', {exact:true}).inputValue();
+  await imageEditor.getByRole('button', {name:'保存本頁設定'}).click();
+  await expect(imageEditor).toHaveCount(0);
+  const owners = () => page.evaluate(() => ({
+    text: BAOChatAPISettings.hasPersonal(), image: BAOImageGeneration.hasPersonal()
+  }));
+  expect(await owners()).toEqual({text:true,image:true});
+  await page.evaluate(() => { App.showView('chat'); App.renderChatShell(false); });
+
 
   const seeded = await page.evaluate(async () => {
     App.config.api.key = "E2E-SECRET-MUST-NOT-LEAK";
@@ -83,6 +125,10 @@ test("full story bundle survives a device-style export and import with branches 
   expect(seeded.bundle.chapters).toHaveLength(2);
   expect(seeded.bundle.activeChapterId).toBe(seeded.branchChapterId);
   expect(JSON.stringify(seeded.bundle)).not.toContain("E2E-SECRET-MUST-NOT-LEAK");
+  for (const marker of ['P3E-PERSONAL-TEXT-SECRET','P3E-PERSONAL-IMAGE-SECRET','p3e-private-personal-model','personal-backup.invalid']) {
+    expect(JSON.stringify(seeded.bundle)).not.toContain(marker);
+  }
+  expect(await owners()).toEqual({text:true,image:true});
 
   await page.evaluate(async storyId => {
     // Simulate leaving the source device before importing: stop live-state autosaves.
@@ -146,6 +192,28 @@ test("full story bundle survives a device-style export and import with branches 
   await expect.poll(() => page.evaluate(() => Chat.summary)).toBe("碼頭線摘要");
   await expect.poll(() => page.evaluate(() => BAOStoryLibrary.refs().chapterId)).toBe(restored.branch.id);
 
+  // Same-page import must not overwrite the personal settings or lend them to the restored story.
+  expect(await owners()).toEqual({text:true,image:true});
+  const restoredConfig = await page.evaluate(() => JSON.stringify(App.config));
+  expect(restoredConfig).not.toContain('p3e-private-personal-model');
+  expect(restoredConfig).not.toContain('P3E-PERSONAL-TEXT-SECRET');
+  expect(restoredConfig).not.toContain('P3E-PERSONAL-IMAGE-SECRET');
+  await page.evaluate(() => App.showView('me'));
+  await openService('api', textEditor);
+  await textEditor.locator('details').evaluate(node => { node.open = true; });
+  await expect(textEditor.locator('[name="model"]')).toHaveValue('p3e-private-personal-model');
+  await expect(textEditor.locator('[name="baseUrl"]')).toHaveValue('https://personal-backup.invalid/v1/chat/completions');
+  await expect(textEditor.locator('[name="key"]')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(textEditor).toHaveCount(0);
+  await openService('image', imageEditor);
+  await expect(imageEditor.getByLabel('圖片模型', {exact:true})).toHaveValue(imageModel);
+  await expect(imageEditor.locator('input[type=password]')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(imageEditor).toHaveCount(0);
+  expect(await owners()).toEqual({text:true,image:true});
+  expect(unexpectedWrites).toEqual([]);
+  await page.evaluate(() => { App.showView('chat'); App.renderChatShell(false); });
   await openStoryTools(page);
   await page.getByRole("dialog",{name:"故事功能選單"}).getByRole("button",{name:/故事分支/}).click();
   await expect(page.getByRole("heading", { name: "故事分支" })).toBeVisible();
