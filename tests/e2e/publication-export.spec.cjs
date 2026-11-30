@@ -39,41 +39,36 @@ test('admin downloads complete metadata and refuses failed partial export',async
 });
 
 
-test('P5b official notice review journey never publishes directly',async({page})=>{
+test('Official center direct announcement publication and conflict handling',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  const empty={version:1,items:[]};
- const {createHash}=require('node:crypto');
- const baseDigest=createHash('sha256').update(JSON.stringify(empty)).digest('hex');
- let mode='conflict',posts=[],publicReads=0;
- await page.route('**/data/platform-notices.json',route=>{
-   publicReads++;expect(route.request().headers().authorization).toBeUndefined();
-   return route.fulfill({json:empty});
- });
- await page.route('https://api.yorubay.com/**',route=>{
+ let mode='conflict',posts=[],adminReads=0,revision=0,feed=empty;
+ await page.context().route('https://api.yorubay.com/**',route=>{
    const req=route.request(),path=new URL(req.url()).pathname;
    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,POST,OPTIONS'};
    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
-   if(req.method()==='POST'){
-     expect(path).toBe('/admin/notices/publish-pr');
+   if(path==='/admin/notices/public'){
      expect(req.headers().authorization).toBe('Bearer notice-test-admin');
+     if(req.method()==='GET'){adminReads++;return route.fulfill({headers,json:{revision,feed}});}
+     expect(req.method()).toBe('POST');
      const body=req.postDataJSON();posts.push(body);
-     expect(Object.keys(body).sort()).toEqual(['base_digest','feed','public_confirmed']);
-     expect(body.base_digest).toBe(baseDigest);expect(body.public_confirmed).toBe(true);
-     expect(body.feed.items).toHaveLength(1);
-     expect(body.feed.items[0].title).toBe('合成公告');
-     expect(body.feed.items[0].body).toBe('<img src=x onerror=alert(1)> 公開測試');
+     expect(Object.keys(body).sort()).toEqual(['base_revision','feed','public_confirmed']);
+     expect(body.base_revision).toBe(revision);expect(body.public_confirmed).toBe(true);
      expect(JSON.stringify(body)).not.toContain('notice-test-admin');
      if(mode==='conflict')return route.fulfill({status:409,headers,json:{error:'notice_base_changed'}});
-     if(mode==='unknown')return route.fulfill({status:502,headers,json:{error:'notice_review_outcome_unknown'}});
-     return route.fulfill({status:201,headers,json:{created:true,pr_number:123,pr_url:'https://example.invalid/untrusted'}});
+     if(mode==='unknown')return route.fulfill({status:503,headers,json:{error:'notice_storage_unavailable'}});
+     revision++;feed=body.feed;return route.fulfill({headers,json:{saved:true,revision,feed}});
    }
+   if(path==='/public/notices'){expect(req.headers().authorization).toBeUndefined();return route.fulfill({headers,json:feed});}
+   expect(req.method()).toBe('GET');
    return route.fulfill({headers,json:path==='/admin/players'?{players:[]}:{providers:[],routes:[]}});
  });
  await page.goto('/admin-wallet.html');
- const panel=page.locator('#admin-public-notices'),publish=panel.locator('#notice-publish-pr'),status=panel.locator('#notice-status');
- await expect(publish).toBeDisabled();expect(publicReads).toBe(0);
- await panel.locator('#notice-load').click();
- await expect(status).toContainText('已讀取 0 筆');
+ const panel=page.locator('#admin-public-notices'),publish=panel.locator('#notice-publish-direct'),status=panel.locator('#notice-status');
+ await expect(publish).toBeDisabled();expect(adminReads).toBe(0);
+ await panel.locator('#notice-load').click();await expect(status).toContainText('請先完成管理員驗證');expect(adminReads).toBe(0);
+ await page.locator('#admin-token').fill('notice-test-admin');await page.locator('#connect').click();await expect(page.locator('#connect-message')).toContainText('管理員驗證成功');
+ await panel.locator('#notice-load').click();await expect(status).toContainText('已讀取 0 筆');
  const add=async()=>{
    await panel.locator('[name="title"]').fill('合成公告');
    await panel.locator('[name="body"]').fill('<img src=x onerror=alert(1)> 公開測試');
@@ -81,20 +76,21 @@ test('P5b official notice review journey never publishes directly',async({page})
    await expect(panel.locator('#notice-draft-list')).toContainText('合成公告');
    await expect(panel.locator('#notice-draft-list img')).toHaveCount(0);
  };
- await add();await publish.click();await expect(status).toContainText('請先完成管理員驗證');expect(posts).toHaveLength(0);
- await page.locator('#admin-token').fill('notice-test-admin');await page.locator('#connect').click();
- await expect(page.locator('#connect-message')).toContainText('管理員驗證成功');
- page.once('dialog',d=>d.dismiss());await publish.click();expect(posts).toHaveLength(0);
- page.once('dialog',d=>d.accept());await publish.click();await expect(status).toContainText('公開公告已變更');
+ await add();page.once('dialog',d=>d.dismiss());await publish.click();expect(posts).toHaveLength(0);
+ page.once('dialog',d=>d.accept());await publish.click();await expect(status).toContainText('其他管理員更新');
  await expect(panel.locator('#notice-export')).toBeEnabled();await expect(publish).toBeEnabled();
- mode='unknown';page.once('dialog',d=>d.accept());await publish.click();
- await expect(status).toContainText('可能已建立 PR');await expect(publish).toBeDisabled();expect(posts).toHaveLength(2);
- // Reload is explicit, and the public feed remains unchanged by a review request.
- page.once('dialog',d=>d.accept());await panel.locator('#notice-load').click();
- await expect(status).toContainText('已讀取 0 筆');await add();mode='success';
- page.once('dialog',d=>d.accept());await publish.click();
- await expect(status).toContainText('尚未發布');await expect(publish).toBeDisabled();
- await expect(panel.getByRole('link',{name:'審核 PR #123'})).toHaveAttribute('href','https://github.com/ghost80076-cmyk/bao-lab/pull/123');
- expect(posts).toHaveLength(3);expect(publicReads).toBe(2);
+ mode='unknown';page.once('dialog',d=>d.accept());await publish.click();await expect(status).toContainText('結果未確認');await expect(publish).toBeDisabled();
+ page.once('dialog',d=>d.accept());await panel.locator('#notice-load').click();await expect(status).toContainText('已讀取 0 筆');await add();mode='success';
+ page.once('dialog',d=>d.accept());await publish.click();await expect(status).toContainText('公告已儲存');await expect(publish).toBeDisabled();
+ expect(feed.items[0].title).toBe('合成公告');expect(feed.items[0].body).toBe('<img src=x onerror=alert(1)> 公開測試');
+ expect(revision).toBe(1);expect(posts).toHaveLength(3);expect(adminReads).toBe(2);
+ const player=await page.context().newPage();
+ await player.goto('/');await player.waitForFunction(()=>window.BAOPlayerShellV2);
+ await player.evaluate(()=>App.showView('me'));
+ await player.locator('#me-view [data-bao-player-action="notices"]').click();
+ await expect(player.locator('#bao-public-notices dt')).toHaveText('合成公告');
+ await player.close();
+ page.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'從草稿清單撤下'}).click();
+ page.once('dialog',d=>d.accept());await publish.click();await expect(status).toContainText('公告已儲存');expect(feed.items).toHaveLength(0);expect(revision).toBe(2);
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 });
