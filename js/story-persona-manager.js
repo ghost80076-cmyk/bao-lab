@@ -805,6 +805,7 @@
     dialog.id = 'bao-actor-backdrop';
     dialog.innerHTML = `<section class="bao-actor-dialog" role="dialog" aria-modal="true" aria-labelledby="bao-actor-title"><header><h2 id="bao-actor-title">本故事的人物設定</h2><div class="bao-actor-head-actions"><button type="button" class="bao-actor-help" data-actor-help aria-label="人物設定說明" aria-expanded="false" aria-controls="bao-actor-intro">?</button><button type="button" data-close aria-label="關閉">×</button></div></header><p class="note bao-actor-intro" id="bao-actor-intro">「我的玩家人物」永遠由玩家自己控制；「AI 人物／NPC」才由 AI 演繹。這裡可以管理自己新增的人物與官方可攜角色，但不會開放作者原始角色、世界規則或核心提示給玩家編輯。</p><label class="bao-actor-target-label">編輯對象<select id="bao-actor-target"><option value="player">我的玩家人物</option><option value="host">AI 人物／NPC／官方可攜角色</option></select></label><div id="bao-actor-form"></div><p id="bao-actor-feedback" class="note" role="status"></p><footer><button type="button" class="secondary" data-close>取消</button><button type="button" class="secondary" data-add-more hidden>儲存並新增下一位</button><button type="button" class="primary" data-apply>儲存至本故事</button></footer></section>`;
     document.body.appendChild(dialog);
+    dialog.__baoStoryPersonaOwner = GameState.current;
     const selector = dialog.querySelector('#bao-actor-target');
     selector.value = target === 'host' ? 'host' : 'player';
     selector.onchange = renderDialog;
@@ -815,7 +816,7 @@
       panel?.classList.toggle('bao-actor-help-open', open);
       event.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
-    dialog.addEventListener('click', event => {if (event.target === dialog) close();});
+    dialog.addEventListener('click', event => {if (event.target === dialog && dialog.dataset.savePending !== '1') close();});
     dialog.querySelector('[data-add-more]').onclick = () => applyDialog(true);
     dialog.querySelector('[data-apply]').onclick = () => applyDialog(false);
     renderDialog();
@@ -831,8 +832,16 @@
     if (addMore) addMore.hidden = target !== 'host';
     if (apply) apply.textContent = target === 'host' ? '儲存並返回故事' : '儲存至本故事';
     if (target === 'player') {
-      box.innerHTML = `<p class="note">這是你自己扮演的玩家角色。AI 不會因為此人物出現在設定中，就取得你的台詞、心理、選擇或行動控制權。</p><label>套用本機玩家預設<select id="bao-actor-preset">${presetOptions()}</select></label><div class="bao-actor-actions"><button type="button" data-load>載入預設</button><button type="button" data-save>另存玩家預設</button></div><form class="bao-actor-fields" autocomplete="off">${PLAYER_FIELDS.map(key => field(key, App.config.persona[key])).join('')}</form>`;
-      box.querySelector('[data-load]').onclick = () => {const item = presets().find(p => p.id === box.querySelector('#bao-actor-preset').value); if (!item) return alert('先選擇預設。'); PLAYER_FIELDS.forEach(key => {box.querySelector('form').elements.namedItem(key).value = item.persona[key] || '';});};
+      box.innerHTML = `<p class="note">這是你自己扮演的玩家角色。AI 不會因為此人物出現在設定中，就取得你的台詞、心理、選擇或行動控制權。</p><label>套用本機玩家預設<select id="bao-actor-preset">${presetOptions()}</select></label><p class="note" data-persona-scope>只修改目前故事與章節的玩家身分；人物庫與其他故事不會連動。</p><div class="bao-actor-actions"><button type="button" data-story-load-preferred ${preferredPersona() ? '' : 'hidden'}>載入常用身分</button><button type="button" data-load>載入預設</button><button type="button" data-save>另存玩家預設</button></div><form class="bao-actor-fields" autocomplete="off">${PLAYER_FIELDS.map(key => field(key, App.config.persona[key])).join('')}</form>`;
+      const loadPlayer = item => {
+        if (!item) return alert('先選擇有效的玩家預設。');
+        if (dialog?.dataset.savePending === '1') return;
+        PLAYER_FIELDS.forEach(key => {box.querySelector('form').elements.namedItem(key).value = item.persona[key] || '';});
+        box.querySelector('#bao-actor-preset').value = item.id;
+        window.BAOPortraitInput?.sync?.(box.querySelector('form'));
+      };
+      box.querySelector('[data-load]').onclick = () => loadPlayer(presets().find(p => p.id === box.querySelector('#bao-actor-preset').value));
+      box.querySelector('[data-story-load-preferred]').onclick = () => loadPlayer(preferredPersona());
       box.querySelector('[data-save]').onclick = () => {const item = savePreset(formData(box.querySelector('form'), PLAYER_FIELDS)); if (item) {const select = box.querySelector('#bao-actor-preset'); select.innerHTML = presetOptions(); select.value = item.id;}};
     } else {
       const visibleActors = state.hostedCharacters.filter(actorAllowed);
@@ -859,9 +868,36 @@
     if (target === 'player') {
       const p = persona(formData(form, PLAYER_FIELDS));
       if (!p.name) return void (feedback.textContent = '請填寫玩家名稱。');
-      App.config.persona = p;
-      persist();
-      close();
+      const ownerDialog = dialog;
+      const ownerState = ownerDialog.__baoStoryPersonaOwner;
+      if (GameState.current !== ownerState) {
+        feedback.textContent = '故事已切換，請重新開啟人物設定。';
+        return;
+      }
+      const controls = [...ownerDialog.querySelectorAll('button, select, input, textarea')].filter(node => !node.disabled);
+      ownerDialog.dataset.savePending = '1';
+      controls.forEach(node => { node.disabled = true; });
+      feedback.textContent = '正在確認玩家身分已儲存…';
+      try {
+        App.config.persona = p;
+        if (!persist()) throw new Error('無法建立故事存檔，請檢查儲存空間後重試。');
+        await Storage.flush?.();
+        if (GameState.current !== ownerState || dialog !== ownerDialog) return;
+        const saved = Storage.loadStory?.();
+        if (!saved?.config?.persona || !same(persona(saved.config.persona), p)
+          || window.BAOStorageWriteGuard?.verify?.(saved)?.ok === false) {
+          throw new Error('玩家身分尚未確認寫入瀏覽器，請檢查儲存空間後重試。');
+        }
+      } catch (error) {
+        if (dialog === ownerDialog) feedback.textContent = String(error?.message || '玩家身分儲存失敗，請重試。');
+        return;
+      } finally {
+        if (dialog === ownerDialog) {
+          delete ownerDialog.dataset.savePending;
+          controls.forEach(node => { node.disabled = false; });
+        }
+      }
+      if (dialog === ownerDialog) close();
       return;
     }
 
