@@ -573,6 +573,17 @@ test('personal media capability guidance never starts media, probes a provider o
  expect(await page.evaluate(()=>BAOChatAPISettings.personalMediaCapabilities())).toEqual({vision:'supported',audio:'ineligible'});
  expect(await center.innerText()).not.toContain('SYNTHETIC_VISION_MEDIA');
  await page.keyboard.press('Escape');await expect(center).toBeHidden();await expect(launcher).toBeFocused();
+ await launcher.click();
+ await center.locator('[data-bao-media-library]').click();
+ const shelf = page.locator('.story-tools-backdrop');
+ await expect(shelf).toBeVisible();
+ const back = shelf.locator('[data-back]');
+ await expect(shelf.getByRole('dialog')).toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(back).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(shelf).toHaveCount(0);
+ await expect(launcher).toBeFocused();
  expect(await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
  expect(await page.evaluate(()=>window.__mediaRequests)).toBe(0);expect(requests).toEqual([]);
 });

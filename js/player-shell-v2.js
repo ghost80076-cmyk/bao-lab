@@ -279,7 +279,9 @@
     });
     serviceDialog.querySelector("[data-bao-services-close]").addEventListener("click", () => serviceDialog.close());
     serviceDialog.addEventListener("close", () => {
-      if (!serviceDialog.open) focusPersonal(serviceLauncher);
+      if (!serviceDialog.open && !document.activeElement?.closest(".story-tools-backdrop")) {
+        focusPersonal(serviceLauncher);
+      }
     });
     section.querySelector('[data-bao-player-action="experience"]')?.addEventListener("click", () => {
       if (typeof window.YoruExperience?.open === 'function') window.YoruExperience.open();
