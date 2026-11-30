@@ -252,7 +252,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOScript("js/story-actor-pack-core.js?v=3"))
     .then(() => loadBAOScript("js/story-actors-general-pack.js?v=1"))
     .then(() => loadBAOScript("js/three-realms-story-actor-pack.js?v=1"))
-    .then(() => loadBAOScript("js/story-persona-manager.js?v=18"))
+    .then(() => loadBAOScript("js/story-persona-manager.js?v=19"))
     .then(() => loadBAOOptionalGroup("avatar-chat", ["js/avatar-chat.js?v=3"]))
     .then(() => loadBAOScript("js/context-efficiency-core.js?v=2"))
     .then(() => loadBAOOptionalGroup("context-diagnostics", ["js/context-inspector.js?v=9", "js/context-health-core.js?v=4", "js/context-health.js?v=12"]))
