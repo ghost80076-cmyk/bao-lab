@@ -7,17 +7,82 @@ import {
 import {
   prepareAuthorProfileUpdate,
   prepareCharacterPublication,
+  base64ToUtf8,
+  utf8ToBase64,
+  publishError,
 } from "./publication-format.js";
 
 import {
   createCharacterPublicationPr,
   githubSettings,
+  githubApi,
 } from "./github-publication-transport.js";
 
 import {
   createAuthorProfilePr,
 } from "./author-profile-publication.js";
 
+
+import { sha256Hex } from "./crypto.js";
+
+// A review PR may only change the public notice feed.
+const NOTICE_PATH = "data/platform-notices.json";
+function validateNoticePublication(feed) {
+  const invalid=()=>{throw publishError("invalid_notice_feed",400);};
+  if(!feed||feed.version!==1||Object.keys(feed).some(k=>!["version","items"].includes(k))||!Array.isArray(feed.items)||feed.items.length>50)invalid();
+  const ids=new Set();
+  const items=feed.items.map(item=>{
+    if(!item||typeof item.id!=="string"||! /^[a-zA-Z0-9_-]{1,80}$/.test(item.id)||ids.has(item.id)
+      ||typeof item.title!=="string"||!item.title.trim()||item.title.length>120
+      ||typeof item.body!=="string"||!item.body.trim()||item.body.length>4000
+      ||typeof item.publishedAt!=="string"||! /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(item.publishedAt)
+      ||!Number.isFinite(Date.parse(item.publishedAt))||new Date(item.publishedAt).toISOString().replace(".000Z","Z")!==item.publishedAt
+      ||Object.keys(item).some(k=>!["id","title","body","publishedAt"].includes(k)))invalid();
+    ids.add(item.id);return {id:item.id,title:item.title,body:item.body,publishedAt:item.publishedAt};
+  });
+  const result={version:1,items};
+  if(JSON.stringify(result,null,2).length+1>250000)invalid();
+  return result;
+}
+async function createPublicNoticeReviewPr(env,body) {
+  if(!body||Object.keys(body).some(k=>!["base_digest","feed","public_confirmed"].includes(k))||body.public_confirmed!==true||typeof body.base_digest!=="string"||! /^[0-9a-f]{64}$/.test(body.base_digest))throw publishError("invalid_notice_request",400);
+  const feed=validateNoticePublication(body.feed);
+  const settings=githubSettings(env);
+  if(!settings.configured)throw publishError("github_publish_not_configured",503);
+  const readBase=async()=>{
+    const ref=await githubApi(env,"/git/ref/heads/"+encodeURIComponent(settings.baseBranch));
+    const sha=ref?.object?.sha;
+    if(typeof sha!=="string"||! /^[0-9a-f]{40}$/.test(sha))throw publishError("notice_base_unavailable",502);
+    const file=await githubApi(env,"/contents/"+NOTICE_PATH+"?ref="+sha);
+    if(typeof file?.sha!=="string"||! /^[0-9a-f]{40}$/.test(file.sha))throw publishError("notice_base_unavailable",502);
+    return {sha,file};
+  };
+  const {sha,file}=await readBase();
+  let current;
+  try{current=validateNoticePublication(JSON.parse(base64ToUtf8(file.content||"")));}catch(_){throw publishError("notice_base_unavailable",502);}
+  if(await sha256Hex(JSON.stringify(current))!==body.base_digest)throw publishError("notice_base_changed",409);
+  const existing=new Map(current.items.map(item=>[item.id,JSON.stringify(item)]));
+  for(const item of feed.items)if(existing.has(item.id)&&existing.get(item.id)!==JSON.stringify(item))throw publishError("notice_id_reused",409);
+  if(JSON.stringify(current)===JSON.stringify(feed))throw publishError("notice_no_changes",409);
+  const branch="notice/review-"+(await sha256Hex(body.base_digest+":"+JSON.stringify(feed))).slice(0,40);
+  // Reserve exactly one branch per draft; don't blindly retry ambiguous writes.
+  try{await githubApi(env,"/git/refs",{method:"POST",body:{ref:"refs/heads/"+branch,sha}});}
+  catch(error){throw publishError(error?.githubStatus===422?"notice_review_exists_or_reserved":"notice_review_outcome_unknown",error?.githubStatus===422?409:502);}
+  try{
+    await githubApi(env,"/contents/"+NOTICE_PATH,{method:"PUT",body:{message:"Update public platform notices",content:utf8ToBase64(JSON.stringify(feed,null,2)+"\n"),sha:file.sha,branch}});
+    const latest=await readBase();
+    if(latest.file.sha!==file.sha)throw publishError("notice_base_changed",409);
+  }catch(error){
+    try{await githubApi(env,"/git/refs/heads/"+encodeURIComponent(branch),{method:"DELETE"});}catch(_){}
+    if(error?.httpStatus)throw error;
+    throw publishError("notice_review_prepare_failed",502);
+  }
+  try{
+    const pr=await githubApi(env,"/pulls",{method:"POST",body:{title:"Update official public notices",head:branch,base:settings.baseBranch,body:"Review public notice text and current main before merging. Only the public notice feed changes. No automatic merge."}});
+    if(!Number.isSafeInteger(pr?.number)||pr.number<1)throw Error("invalid response");
+    return {created:true,pr_number:pr.number,pr_url:"https://github.com/"+settings.fullName+"/pull/"+pr.number,branch};
+  }catch(_){throw publishError("notice_review_outcome_unknown",502);}
+}
 
 // License terms describe reuse by third parties; they do not alter the
 // platform's limited hosting grant in creator-policy.html.
@@ -96,6 +161,14 @@ async function adminPublicationRoute(
   env,
   db
 ) {
+  if (path === "/admin/notices/publish-pr") {
+    if(request.method!=="POST"){const denied=fail("method_not_allowed",405);denied.headers.set("allow","POST");return denied;}
+    let body;
+    try{body=await readJsonWithLimit(request,1_000_000);}
+    catch(error){return fail("invalid_notice_request",error?.message==="request_too_large"?413:400);}
+    try{return json(await createPublicNoticeReviewPr(env,body),201);}
+    catch(error){return error?.httpStatus?fail(error.message,error.httpStatus):fail("notice_review_failed",502);}
+  }
   if (path === "/admin/characters/license-submissions") {
     if (request.method !== "GET") {
       const denied = fail("method_not_allowed", 405); denied.headers.set("allow", "GET"); return denied;
