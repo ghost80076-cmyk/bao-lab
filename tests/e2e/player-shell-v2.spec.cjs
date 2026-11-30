@@ -684,3 +684,91 @@ test('YoruOS P3e: personal service owners stay isolated across clear and reload'
   await clean();
   expect(unexpected).toEqual([]);
 });
+
+test('YoruOS P3e: personal text settings preserve independent story helpers', async ({page,baseURL})=>{
+  await page.setViewportSize({width:390,height:844});
+  const fixtures=['story','summary','state'].map(kind=>({
+    kind,type:'custom',route:'custom',protocol:'openai',model:'fixture-'+kind,
+    baseUrl:'https://'+kind+'.yoruos-helper.invalid/v1/chat/completions',
+    key:'fixture-only-'+kind,stream:false,retryEnabled:false,cacheEnabled:false
+  }));
+  const calls=[];
+  await page.route('**/*',async route=>{
+    const request=route.request();
+    if(request.method()==='GET'&&new URL(request.url()).origin===new URL(baseURL).origin)return route.continue();
+    const fixture=fixtures.find(item=>item.baseUrl===request.url());
+    if(request.method()==='OPTIONS'&&fixture)return route.fulfill({status:204,headers:{
+      'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS',
+      'access-control-allow-headers':'authorization, content-type'}});
+    if(request.method()!=='POST'||!fixture){
+      if(!['GET','HEAD','OPTIONS'].includes(request.method()))calls.push('unexpected-write');
+      return route.abort();
+    }
+    const body=request.postDataJSON();
+    calls.push({kind:fixture.kind,model:body.model,matched:request.headers().authorization==='Bearer '+fixture.key});
+    return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},
+      body:JSON.stringify({choices:[{message:{content:'fixture response'},finish_reason:'stop'}],
+        usage:{prompt_tokens:10,completion_tokens:2,total_tokens:12}})});
+  });
+  await page.goto('/');
+  await page.waitForFunction(()=>window.BAOPlayerShellV2&&window.BAOChatAPISettings?.openPersonal&&
+    window.BAOMemoryCore?.config&&window.BAOStoryHelperReconnect&&API.__helperRoutePatched&&
+    window.BAOExtensionLoadHealth?.snapshot().story==='ready'&&Storage.status().ready&&App.characters?.length);
+  await page.evaluate(([main,summary,state])=>{
+    App.activeCharacter=CharacterEngine.normalize({id:'p3e-helper-fixture',name:'服務隔離測試',system_prompt:'fixture',greeting:'start'});
+    App.config={persona:{name:'旅人'},narrativeMode:'immersive',displayMode:'text',stateTracking:false,
+      api:main,memory:{mode:'rounds',maxRounds:20,maxContext:32000,summaryApiMode:'separate',summaryApi:summary,summaryModel:summary.model},
+      cost:{enabled:false,stateApiMode:'separate',stateApi:state,stateModel:state.model}};
+    Chat.reset();GameState.create(App.activeCharacter,App.config);
+    BAOStoryLibrary.beginStory('服務隔離測試');
+    Chat.add('assistant','故事已開始。');
+    App.showView('chat');App.renderChatShell(false);
+    App.showView('me');WorldStateEngine.ensureTrackingPreference(App.config);
+  },fixtures);
+  const snapshot=()=>page.evaluate(()=>JSON.stringify({
+    api:App.config.api,memory:App.config.memory,cost:App.config.cost,
+    refs:BAOStoryLibrary.refs(),messages:Chat.messages
+  }));
+  const before=await snapshot();
+  const launcher=page.locator('#me-view [data-bao-player-action="services"]');
+  const editor=page.locator('#bao-personal-api-form');
+  const open=async()=>{
+    await launcher.click();
+    await page.locator('#bao-personal-services [data-bao-personal-api]').click();
+    await expect(editor).toBeVisible();
+  };
+  await open();
+  await editor.locator('[name="preset"]').selectOption('custom');
+  await editor.locator('details').evaluate(node=>{node.open=true;});
+  await editor.locator('[name="protocol"]').selectOption('openai');
+  await editor.locator('[name="model"]').fill('personal-fixture');
+  await editor.locator('[name="baseUrl"]').fill('https://personal.yoruos-helper.invalid/v1/chat/completions');
+  await editor.locator('[name="key"]').fill('fixture-only-personal');
+  await editor.locator('button[type="submit"]').click();
+  await expect(editor).toHaveCount(0);
+  expect(await page.evaluate(()=>BAOChatAPISettings.hasPersonal())).toBe(true);
+  expect(await snapshot()).toBe(before);
+  expect(calls).toEqual([]);
+  // Exercise the existing transport and helper resolver using synthetic data.
+  // This is route verification, not a summary-generation or state-merge test.
+  const sendAll=()=>page.evaluate(async()=>{
+    const messages=[{role:'system',content:'fixture'},{role:'user',content:'fixture'}];
+    await API.send(App.config.api,messages);
+    await API.send(BAOMemoryCore.config(App.config,'summary',[],{stream:false,retryEnabled:false}),messages);
+    await API.send({...App.config.cost.stateApi,__stateTask:true,__auxiliaryTask:true},messages);
+  });
+  const expected=fixtures.map(({kind,model})=>({kind,model,matched:true}));
+  await sendAll();
+  expect(calls).toEqual(expected);
+  const afterRequests=await snapshot();
+  await open();
+  await page.keyboard.press('Escape');await expect(editor).toHaveCount(0);
+  expect(await snapshot()).toBe(afterRequests);
+  await open();
+  await editor.locator('[data-personal-api-clear]').click();await expect(editor).toHaveCount(0);
+  expect(await page.evaluate(()=>BAOChatAPISettings.hasPersonal())).toBe(false);
+  expect(await snapshot()).toBe(afterRequests);
+  expect(calls).toEqual(expected);
+  await sendAll();
+  expect(calls).toEqual([...expected,...expected]);
+});
