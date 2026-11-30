@@ -126,7 +126,7 @@
       status.textContent = "正在載入公開公告…";
       const active = () => mine === generation && modal.open && section.classList.contains("active");
       try {
-        const response = await fetch("data/platform-notices.json",{credentials:"omit",cache:"no-store",redirect:"error",signal:controller.signal});
+        const response = await fetch("https://api.yorubay.com/public/notices",{credentials:"omit",cache:"no-store",redirect:"error",signal:controller.signal});
         if (!response.ok) throw Error("notice fetch failed");
         const raw = await response.text();
         if(raw.length > 250000) throw Error("notice feed too large");
