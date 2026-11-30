@@ -358,9 +358,9 @@ test.describe('YoruOS P1b-2 deferred BYOK story start', () => {
   }
 });
 
-test.describe('YoruOS explicit personal BYOK selection', () => {
+test.describe('YoruOS default personal BYOK connection', () => {
   for (const width of [390, 1280]) {
-    test(`select a page-only connection, isolate route edits and start a story at ${width}px`, async ({page}, testInfo) => {
+    test(`reuse a page-only connection, isolate route edits and start a story at ${width}px`, async ({page}, testInfo) => {
       test.setTimeout(90000); // Two complete story journeys, not a longer per-action wait.
       await page.setViewportSize({width,height:844});
       const origin = 'https://yoruos-personal.invalid';
@@ -404,15 +404,20 @@ test.describe('YoruOS explicit personal BYOK selection', () => {
       await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','quick');
       const use = page.locator('#bao-use-personal-connection');
       await expect(use).toBeVisible();
-      expect(await page.evaluate(() => Boolean(App.collectConfig().api.key))).toBe(false);
-      await use.click();
       await expect(use).toHaveAttribute('aria-pressed','true');
       await expect(page.locator('#api-key')).toHaveValue('');
+      await expect(page.locator('#bao-quick-intro')).toContainText('已沿用我的模型連線');
       expect(await page.evaluate(({endpoint,synthetic}) => {
         const a=App.collectConfig().api;
         return a.key===synthetic && a.baseUrl===endpoint && a.model==='yoruos-personal' && a.protocol==='openai' && a.type==='custom';
       },{endpoint,synthetic})).toBe(true);
       await expect(page.locator('#bao-start-readiness')).toHaveAttribute('data-ready','true');
+      await page.locator('#api-key').fill('SYNTHETIC_MANUAL_OVERRIDE');
+      await expect(use).toHaveAttribute('aria-pressed','false');
+      expect(await page.evaluate(() => App.collectConfig().api.key)).toBe('SYNTHETIC_MANUAL_OVERRIDE');
+      await page.locator('#api-key').fill('');
+      expect(await page.evaluate(() => Boolean(App.collectConfig().api.key))).toBe(false);
+      await use.click();
       await page.locator('#base-url').fill('https://other.invalid/v1/chat/completions');
       expect(await page.evaluate(() => Boolean(App.collectConfig().api.key))).toBe(false);
       await expect(use).toHaveAttribute('aria-pressed','false');
@@ -477,10 +482,8 @@ test.describe('YoruOS explicit personal BYOK selection', () => {
       await page.getByRole('button',{name:'開始故事',exact:true}).click();
       await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','quick');
       expect(await page.evaluate(() => BAOChatAPISettings.hasPersonal())).toBe(true);
-      expect(await page.evaluate(() => Boolean(App.collectConfig().api.key))).toBe(false);
       await expect(use).toBeVisible();
-      const actions = [];
-      await use.click(); actions.push({kind:'click',name:'use-personal-connection'});
+      const actions = []; // No extra connection selection or field fill on the second story.
       await expect(use).toHaveAttribute('aria-pressed','true');
       await expect(page.locator('#api-key')).toHaveValue('');
       await expect(page.locator('#bao-start-readiness')).toHaveAttribute('data-ready','true');
@@ -516,7 +519,7 @@ test.describe('YoruOS explicit personal BYOK selection', () => {
       const metrics = {viewport:width,browser:testInfo.project.name,scenario:'same-page second story; existing personal BYOK',
         connectionActions:actions,connectionFieldFills:actions.filter(a=>a.kind==='fill').length,
         keyRefills:0,firstReplyVisible:true,secondReplyVisible:true,sourceStoryUnchanged:true,blockedPosts};
-      expect(metrics.connectionActions).toHaveLength(1);
+      expect(metrics.connectionActions).toHaveLength(0);
       await testInfo.attach('yoruos-p3e-repeat-start.json',{body:JSON.stringify(metrics,null,2),contentType:'application/json'});
       console.log('YoruOS P3e repeat-start:',JSON.stringify(metrics));
     });

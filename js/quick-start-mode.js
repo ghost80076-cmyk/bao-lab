@@ -137,6 +137,21 @@
     }
     return originalSetStep.call(this, step);
   };
+  // Apply the existing page-only personal connection once on a new builder
+  // journey, before any guide or later user edits. Never replace a typed key,
+  // reapply after route changes, call a provider, or persist a credential.
+  const originalOpenBuilder = App.openBuilder.bind(App);
+  App.openBuilder = function(...args) {
+    const opening = !view.classList.contains('active');
+    const result = originalOpenBuilder(...args);
+    if (opening && view.classList.contains('active') && App.activeCharacter &&
+        !String($('api-key')?.value || '').trim() && !$('bao-demo-mode')?.checked) {
+      window.BAOChatAPISettings?.usePersonalForBuilder?.();
+      window.BAOPlayerBuilderV2?.sync?.();
+      window.BAOStoryStartReadiness?.sync?.();
+    }
+    return result;
+  };
   function shown() {
     ensureUI();
     const restricted = specialWorld();
