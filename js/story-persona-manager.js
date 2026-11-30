@@ -5,6 +5,7 @@
 
   const KEY = 'bao-lab:persona-presets-v1';
   const ACTOR_KEY = 'bao-lab:actor-presets-v1';
+  const PREFERRED_KEY = 'bao-lab:preferred-player-persona-v1';
   const DRAFT_KEY_PREFIX = 'bao-lab:persona-builder-draft-v1:';
   const DRAFT_SAVE_DELAY = 650;
   const ADULT_PACK_SRC = 'js/story-actors-adult-pack.js?v=1';
@@ -92,8 +93,41 @@
       return Array.isArray(list) ? list.filter(item => item?.id && item?.persona).slice(0, 100) : [];
     } catch { return []; }
   }
+  // A device-local pointer to an existing player preset, not a second persona store.
+  // Never apply it automatically to drafts, current stories or restored branches.
+  function preferredPersona() {
+    try {
+      const chosen = localStorage.getItem(PREFERRED_KEY);
+      return chosen ? presets().find(item => item.id === chosen) || null : null;
+    } catch { return null; }
+  }
+  function setPreferredPersona(recordId = '') {
+    if (recordId && !presets().some(item => item.id === recordId)) return false;
+    try {
+      if (recordId) localStorage.setItem(PREFERRED_KEY, recordId);
+      else localStorage.removeItem(PREFERRED_KEY);
+    } catch { return false; }
+    refreshPreferredButton();
+    return true;
+  }
+  function refreshPreferredButton() {
+    const button = document.getElementById('bao-apply-preferred-persona');
+    if (!button) return;
+    const item = preferredPersona();
+    button.hidden = !item;
+    button.disabled = !item;
+    button.textContent = item ? '套用常用身分：' + (item.label || item.persona.name) : '套用常用身分';
+  }
   function storePresets(list) {
-    try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 100))); refreshPresetPickers(); return true; }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(list.slice(0, 100)));
+      // A deleted/evicted preset must not leave an active default pointer.
+      try {
+        if (localStorage.getItem(PREFERRED_KEY) && !preferredPersona()) localStorage.removeItem(PREFERRED_KEY);
+      } catch {}
+      refreshPresetPickers();
+      return true;
+    }
     catch { alert('人物預設未能寫入這台裝置，請檢查儲存空間。'); return false; }
   }
   const LIBRARY_SCHEMA = 'yorubay-person-library';
@@ -150,6 +184,7 @@
       select.innerHTML = presetOptions();
       if (selectedId && [...select.options].some(option => option.value === selectedId)) select.value = selectedId;
     });
+    refreshPreferredButton();
   }
   const draftCharacterId = () => trim(App.activeCharacter?.id || 'global', 160) || 'global';
   const draftKey = characterId => `${DRAFT_KEY_PREFIX}${encodeURIComponent(trim(characterId, 160) || 'global')}`;
@@ -575,6 +610,21 @@
     const items = mode === 'actor' ? actorPresets() : presets();
     const empty = mode === 'actor' ? '還沒有保存 AI 人物。你可以先在這裡捏好 NPC，再帶進任何故事。' : '還沒有保存玩家角色。你可以先建立常用 Persona，之後直接套用。';
     body.innerHTML = `<div class="bao-library-toolbar"><button type="button" class="primary" data-library-new>＋ ${mode === 'actor' ? '新增 AI 人物 / NPC' : '新增玩家角色'}</button><span data-library-result-count aria-live="polite">${items.length} 個本機人物</span></div><label class="bao-library-search">搜尋我的人物<input type="search" data-library-search aria-label="搜尋我的人物" placeholder="搜尋名稱、身分或人物設定" autocomplete="off"></label><div class="bao-library-list">${items.length ? items.map(item => libraryCard(mode, item)).join('') : `<p class="note">${empty}</p>`}</div><p class="bao-library-no-match" data-library-no-match hidden>找不到符合的人物，可試試其他名稱或關鍵字。</p>`;
+    if (mode === 'player') {
+      const setting = document.createElement('div');
+      setting.innerHTML = '<label>常用 RP 身分<select data-preferred-persona><option value="">不設定常用身分</option>' +
+        items.map(item => '<option value="' + esc(item.id) + '">' + esc(item.label || item.persona.name) + '</option>').join('') +
+        '</select></label><p class="note" role="status">只記住本機選擇；開新故事時可一鍵套用，不會自動覆寫草稿或既有故事。</p>';
+      const select = setting.querySelector('select');
+      select.value = preferredPersona()?.id || '';
+      select.onchange = () => {
+        if (!setPreferredPersona(select.value)) {
+          select.value = preferredPersona()?.id || '';
+          setting.querySelector('[role=status]').textContent = '無法保存常用身分，請確認人物仍存在及裝置儲存空間。';
+        } else setting.querySelector('[role=status]').textContent = '已更新本機常用身分；既有故事不受影響。';
+      };
+      body.prepend(setting);
+    }
     const transfer=document.createElement('details');
     transfer.innerHTML='<summary>匯入／匯出人物</summary><div class="bao-library-more-actions"><button type="button" class="secondary" data-export-json>備份整個人物庫</button><button type="button" class="secondary" data-export-txt>下載人物設定 TXT</button><button type="button" class="secondary" data-import-people>匯入人物 JSON</button></div><input type="file" accept=".json,application/json" hidden><p role="status"></p>';
     body.prepend(transfer);
@@ -683,10 +733,18 @@
     if (!document.getElementById('bao-persona-presets')) {
       const box = document.createElement('section');
       box.id = 'bao-persona-presets'; box.className = 'bao-actor-builder';
-      box.innerHTML = `<h4>我的玩家人物庫（本機）</h4><p class="note">套用到不同故事時，各故事的人物資料互不連動。</p><p class="note" id="bao-persona-draft-status" aria-live="polite">角色草稿會自動保存在這台裝置。</p><select aria-label="玩家人物預設">${presetOptions()}</select><div class="bao-actor-actions"><button type="button" data-action="apply">套用玩家人物</button><button type="button" data-action="save">儲存目前玩家人物</button><button type="button" data-action="library">管理我的人物庫</button><button type="button" data-action="copy">複製預設</button><button type="button" data-action="delete">刪除預設</button><button type="button" data-action="clear-draft">重新填寫</button></div>`;
+      box.innerHTML = `<h4>我的玩家人物庫（本機）</h4><p class="note">套用到不同故事時，各故事的人物資料互不連動。</p><p class="note" id="bao-persona-draft-status" aria-live="polite">角色草稿會自動保存在這台裝置。</p><select aria-label="玩家人物預設">${presetOptions()}</select><div class="bao-actor-actions"><button type="button" id="bao-apply-preferred-persona" hidden>套用常用身分</button><button type="button" data-action="apply">套用玩家人物</button><button type="button" data-action="save">儲存目前玩家人物</button><button type="button" data-action="library">管理我的人物庫</button><button type="button" data-action="copy">複製預設</button><button type="button" data-action="delete">刪除預設</button><button type="button" data-action="clear-draft">重新填寫</button></div>`;
       panel.prepend(box);
       const select = box.querySelector('select');
       const refresh = chosen => {select.innerHTML = presetOptions(); if (chosen) select.value = chosen;};
+      box.querySelector('#bao-apply-preferred-persona').onclick = () => {
+        const item = preferredPersona();
+        if (!item || !document.getElementById('builder-view')?.classList.contains('active')) return;
+        if (hasDraftContent(readBuilder()) && !confirm('以常用身分取代目前玩家資料？只影響這次尚未開始的故事。')) return;
+        fillBuilder(item.persona);
+        select.value = item.id;
+        queueBuilderDraftSave();
+      };
       box.querySelector('[data-action="apply"]').onclick = () => {const item = presets().find(p => p.id === select.value); if (item) {fillBuilder(item.persona); queueBuilderDraftSave();} else alert('先選擇玩家人物。');};
       box.querySelector('[data-action="save"]').onclick = () => {const item = savePreset(readBuilder()); if (item) refresh(item.id);};
       box.querySelector('[data-action="library"]').onclick = () => openLibrary('player');
@@ -877,7 +935,7 @@
   // Changes made in another tab do not trigger storage events in the source tab.
   // Local writes refresh via storePresets(); external writes use this event.
   window.addEventListener?.('storage', event => {
-    if (event.key === KEY) refreshPresetPickers();
+    if (event.key === KEY || event.key === PREFERRED_KEY || event.key === null) refreshPresetPickers();
   });
   window.addEventListener?.('pagehide', () => {
     const builderView = document.getElementById('builder-view');
@@ -913,5 +971,5 @@
     const previousRender = App.renderChatShell.bind(App);
     App.renderChatShell = (...args) => restorePeopleEntry.call(App, previousRender, ...args);
   }
-  window.BAOStoryActors = {exportPeople, validatePeople, importPeople, downloadPeople, open, openLibrary, close, actors, readPresets:presets, savePreset, readActorPresets:actorPresets, saveActorPreset, saveVisibleNpcPreset, readBuilderDraft, clearBuilderDraft, installBuilder, updateLabels, portableCatalog, loadAdultPack};
+  window.BAOStoryActors = {exportPeople, validatePeople, importPeople, downloadPeople, open, openLibrary, close, actors, readPresets:presets, preferredPersona, setPreferredPersona, savePreset, readActorPresets:actorPresets, saveActorPreset, saveVisibleNpcPreset, readBuilderDraft, clearBuilderDraft, installBuilder, updateLabels, portableCatalog, loadAdultPack};
 })();

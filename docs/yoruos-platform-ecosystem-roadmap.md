@@ -128,3 +128,10 @@ P0 基準待量測。以相同作品從探索一路記到第一輪有效角色�
 
 ### P3d-3｜多模態能力與通話入口
 服務中心既有六類內增加可收合的 Vision、原生音訊與通話說明。只由 chat-api-settings 的個人連線 owner 回傳既有 Core 規則的粗粒度枚舉，不暴露模型 ID、URL、Key，不讀舊故事、不測試接口。瀏覽器只檢查 API 存在，不啟動辨識、麥克風、WebRTC 或模型請求；不宣稱實際支援。輪流通話沿用原故事模型及已授權聲線；Realtime 仍是單人 Phone 私訊內選配、一次性短效 JSON、自行取得，不共用普通 Key；5 分鐘非金額上限。只提供既有書庫入口，實際通話仍由 story-voice scope／對象／草稿／權限契約決定。無新增設定儲存、代管、計費或後端；P3e 跨功能整合驗收另開。
+
+
+## 2026-11-30 P3 工程階段結案與 P4a 切口
+
+P3 個人服務中心已完成既有 owner 整合，保留明確授權、服務/端點隔離、原故事覆寫與本頁秘密限制。驗收 PR：[#1069](https://github.com/ghost80076-cmyk/bao-lab/pull/1069) 憑證生命週期，[#1070](https://github.com/ghost80076-cmyk/bao-lab/pull/1070) 同故事文字/生圖，[#1071](https://github.com/ghost80076-cmyk/bao-lab/pull/1071) 獨立記憶/狀態，[#1072](https://github.com/ghost80076-cmyk/bao-lab/pull/1072) Drive 授權識別，[#1073](https://github.com/ghost80076-cmyk/bao-lab/pull/1073) 備份與個人設定，[#1074](https://github.com/ghost80076-cmyk/bao-lab/pull/1074) 同頁重用（10/10 CI，合併 114414f0）。[實際 CI](https://github.com/ghost80076-cmyk/bao-lab/actions/runs/46401392992) 的 Chromium mobile-reading 140 項通過，390/1280px 第二故事連線選擇各一次，連線欄位與 Key 重填各零，兩故事 mock 回覆、原故事資料保留、無額外 POST；只計已配置服務的連線選擇，不含初次設定與導覽。P3 可轉入 P4 本機實作，不代表正式/真機/真實供應商、所有媒體並行情境、跨重載、跨裝置、真實費用全部完成。正式部署與 live smoke 另記；跨重整秘密保存、雲端憑證與代管仍須獨立決策。
+
+P4a：重用 story-persona-manager 的玩家 Persona 人物庫。新增本機常用身分 ID 指標，不另存一份人物或納入備份；玩家從人物庫明確選擇常用身分，開局時可按一次套用，已有草稿須確認，無自動套用或修改舊故事、分支、AI/NPC/作者卡、會員與平台帳號。不新增網路請求、費用、同步、資料庫或提示詞格式。優先在原進階人物步驟實作；快速開局入口、來源提示、故事覆寫及匯入/分支回復的整合驗收留待後續小 PR。新 P4a CI/部署/實機尚待確認。

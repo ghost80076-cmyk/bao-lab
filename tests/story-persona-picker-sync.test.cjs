@@ -129,3 +129,24 @@ test('updates from another browser tab refresh options and discard only deleted 
   assert.ok(h.builderSelect.options.some(option => option.value === 'other'));
   assert.equal(h.playerNameInput.value, 'In-progress draft');
 });
+
+
+test('preferred player persona is a validated local pointer and does not change draft or story selection', () => {
+  const h = makeHarness([{id:'a',label:'A',persona:{name:'A'}},{id:'b',label:'B',persona:{name:'B'}}]);
+  h.storySelect.value = '';
+  assert.equal(h.api.preferredPersona(), null);
+  assert.equal(h.api.setPreferredPersona('a'), true);
+  assert.equal(h.localStorage.getItem('bao-lab:preferred-player-persona-v1'), 'a');
+  assert.equal(h.api.preferredPersona().persona.name, 'A');
+  assert.equal(h.api.setPreferredPersona('not-in-library'), false);
+  assert.equal(h.api.preferredPersona().id, 'a');
+  h.App.openBuilder();
+  assert.equal(h.playerNameInput.value, 'In-progress draft');
+  assert.equal(h.storySelect.value, '');
+  h.localStorage.setItem(KEY, JSON.stringify([{id:'b',label:'B',persona:{name:'B'}}]));
+  h.emit('storage',{key:KEY});
+  assert.equal(h.api.preferredPersona(), null);
+  assert.equal(h.api.setPreferredPersona('b'), true);
+  assert.equal(h.api.setPreferredPersona(''), true);
+  assert.equal(h.localStorage.getItem('bao-lab:preferred-player-persona-v1'), null);
+});
