@@ -32,9 +32,9 @@
 <p>夜灣會保存完成帳務與風控所需的使用紀錄，例如請求識別碼、玩家／帳號識別、模型服務商、模型、請求類型、狀態、用量與成本／結算資訊。這些帳務紀錄的目的不是建立可供夜灣閱讀的私人聊天紀錄庫。</p>
 <p>第三方 AI 服務商、雲端基礎設施或 Relay 供應商仍可能依自己的安全、濫用防護與服務政策處理連線紀錄或請求內容。</p></section>
 
-<section class="policy-card"><h2>5. Google Drive 故事同步</h2>
-<p>只有你主動連結 Google Drive 並執行同步時，夜灣才會使用 Google OAuth 存取應用程式專用資料空間。授權範圍為 <code>https://www.googleapis.com/auth/drive.appdata</code>，用來在你自己的 Google Drive <code>appDataFolder</code> 建立、讀取與更新夜灣故事備份。</p>
-<p>此權限不能讓夜灣任意瀏覽你的一般 Google Drive 檔案。OAuth 存取權杖不會被寫進故事備份。中斷 Google 連結或刪除本機故事，不等於自動刪除已存在於 Google Drive 應用程式資料空間的備份。</p></section>
+<section class="policy-card"><h2>5. Google Drive 故事與私人角色同步</h2>
+<p>只有你主動連結 Google Drive 並執行同步時，夜灣才會使用 Google OAuth 存取應用程式專用資料空間。授權範圍為 <code>https://www.googleapis.com/auth/drive.appdata</code>，用來在你自己的 Google Drive <code>appDataFolder</code> 建立、讀取與更新夜灣故事備份，以及你明確選取並確認的私人角色備份。</p>
+<p>此權限不能讓夜灣任意瀏覽你的一般 Google Drive 檔案。OAuth 存取權杖不會被寫進故事備份。中斷 Google 連結或刪除本機故事，不等於自動刪除已存在於 Google Drive 應用程式資料空間的備份。</p><p>私人角色同步為選配測試功能，與故事同步分開，僅手動操作。角色設定、世界書、正則、開場與支援的本機圖片素材會經瀏覽器直接傳到你自己的 Google Drive，不會藉此上傳至夜灣伺服器、公開角色目錄或 GitHub。角色備份不包含聊天、故事進度或結構化 API Key、OAuth 權杖；請在確認前檢視作者文字，勿將秘密寫入角色設定。Google Drive 備份為一般 JSON，沒有端對端加密。刪除雲端角色備份不會刪除本機角色，會保留不含角色內容的刪除標記以避免其他裝置意外重建。Google 的資料保存與刪除仍受其服務政策約束。重要作品請另存本機匯出檔，非標準附件或衝突可能無法同步。</p></section>
 
 <section class="policy-card"><h2>6. 作者身份與公開資料</h2>
 <p>如果你建立作者身份並提交公開作者資料，作者名稱、作者 ID、作者簡介、作品資訊，以及你主動提供的外部支持連結可能成為公開資料。請只填寫你願意公開的資訊。</p>
