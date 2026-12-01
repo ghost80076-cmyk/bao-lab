@@ -133,6 +133,16 @@
     if (select) select.value = item.id;
     queueBuilderDraftSave();
   }
+  // Choosing a common identity in the personal library is explicit consent
+  // to reuse it for new quick-start stories. An existing work-specific draft
+  // takes precedence; do not change old stories or write a new draft here.
+  function preparePreferredForQuickStart() {
+    const item = preferredPersona();
+    if (!item || !document.getElementById('builder-view')?.classList.contains('active') ||
+        readBuilderDraft()) return false;
+    fillBuilder(item.persona);
+    return true;
+  }
   function installQuickPersona() {
     const panel = document.querySelector('.builder-step[data-step-panel="4"]');
     if (!panel || document.getElementById('bao-quick-persona')) return;
@@ -1030,5 +1040,5 @@
     const previousRender = App.renderChatShell.bind(App);
     App.renderChatShell = (...args) => restorePeopleEntry.call(App, previousRender, ...args);
   }
-  window.BAOStoryActors = {exportPeople, validatePeople, importPeople, downloadPeople, open, openLibrary, close, actors, readPresets:presets, preferredPersona, setPreferredPersona, savePreset, readActorPresets:actorPresets, saveActorPreset, saveVisibleNpcPreset, readBuilderDraft, clearBuilderDraft, installBuilder, updateLabels, portableCatalog, loadAdultPack};
+  window.BAOStoryActors = {exportPeople, validatePeople, importPeople, downloadPeople, open, openLibrary, close, actors, readPresets:presets, preferredPersona, setPreferredPersona, savePreset, readActorPresets:actorPresets, saveActorPreset, saveVisibleNpcPreset, readBuilderDraft, clearBuilderDraft, preparePreferredForQuickStart, installBuilder, updateLabels, portableCatalog, loadAdultPack};
 })();

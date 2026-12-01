@@ -400,7 +400,9 @@ test.describe('YoruOS default personal BYOK connection', () => {
       await page.locator('#home-view [data-view="explore"]').click();
       await page.locator('article').filter({hasText:'林沉風 - 見過黑暗的人'}).click();
       await page.getByRole('button',{name:'查看作品',exact:true}).click();
-      await page.getByRole('button',{name:'開始故事',exact:true}).click();
+      await page.locator('#bao-detail-custom-start').click();
+      await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','advanced');
+      await page.locator('#bao-setup-choice [data-bao-setup="quick"]').click();
       await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','quick');
       const use = page.locator('#bao-use-personal-connection');
       await expect(use).toBeVisible();
@@ -478,22 +480,16 @@ test.describe('YoruOS default personal BYOK connection', () => {
       await page.evaluate(() => App.showView('home'));
       await page.locator('#home-view [data-view="explore"]').click();
       await page.locator('article').filter({hasText:'林沉風 - 見過黑暗的人'}).click();
-      await page.getByRole('button',{name:'查看作品',exact:true}).click();
-      await page.getByRole('button',{name:'開始故事',exact:true}).click();
-      await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','quick');
+      await page.locator('#explore-work-preview [data-explore-preview-start]').click();
+      await expect(page.locator('#chat-view')).toHaveClass(/active/);
+      await expect(page.locator('#builder-view')).not.toHaveClass(/active/);
+      const actions = []; // One start action, no connection or field entry.
       expect(await page.evaluate(() => BAOChatAPISettings.hasPersonal())).toBe(true);
-      await expect(use).toBeVisible();
-      const actions = []; // No extra connection selection or field fill on the second story.
-      await expect(use).toHaveAttribute('aria-pressed','true');
-      await expect(page.locator('#api-key')).toHaveValue('');
-      await expect(page.locator('#bao-start-readiness')).toHaveAttribute('data-ready','true');
       expect(await page.evaluate(({endpoint,synthetic}) => {
-        const api = App.collectConfig().api;
+        const api = App.config.api;
         return api.key === synthetic && api.baseUrl === endpoint && api.model === 'yoruos-personal' && api.protocol === 'openai';
       },{endpoint,synthetic})).toBe(true);
       expect(requests).toBe(beforeSecondRequests);
-      await page.locator('#start-story').click();
-      await expect(page.locator('#chat-view')).toHaveClass(/active/);
       const secondRefs = await page.evaluate(() => BAOStoryLibrary.refs());
       expect(secondRefs.storyId).toBeTruthy();
       expect(secondRefs.storyId).not.toBe(first.refs.storyId);

@@ -719,13 +719,27 @@
     if (start) {
       start.classList.add("bao-detail-primary");
       start.setAttribute("aria-describedby", "bao-detail-start-help");
+      if (start.getAttribute("onclick")?.trim() === "App.openBuilder()" &&
+          !actions.querySelector("#bao-detail-custom-start") &&
+          new URLSearchParams(location.search).get("rehearsal") !== "1") {
+        const custom = document.createElement("button");
+        custom.type = "button";
+        custom.id = "bao-detail-custom-start";
+        custom.className = "secondary";
+        custom.textContent = "自訂開局";
+        custom.addEventListener("click", () => {
+          if (window.BAOQuickSetup?.openCustom) window.BAOQuickSetup.openCustom();
+          else App.openBuilder();
+        });
+        start.insertAdjacentElement("afterend", custom);
+      }
     }
     let help = actions.querySelector("#bao-detail-start-help");
     if (!help) {
       help = document.createElement("small");
       help.id = "bao-detail-start-help";
       help.className = "bao-detail-start-help";
-      help.textContent = "接著設定玩家資料、故事偏好與模型連線";
+      help.textContent = "沿用作品與個人設定；已準備好連線即可直接開始。需要自訂時再開啟完整設定。";
       actions.appendChild(help);
     }
   };

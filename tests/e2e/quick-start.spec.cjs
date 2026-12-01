@@ -344,3 +344,26 @@ test('Bao guide translates top-up and API choices without creating a second conf
   await page.locator('#bao-guide-reopen').click();
   await expect(guide).toBeVisible();
 });
+
+test('ordinary detail entry keeps only connection setup when no credential is configured', async ({page}) => {
+  await page.goto('./');
+  await page.waitForFunction(() => window.BAOQuickSetup && window.BAOStoryStartReadiness &&
+    window.BAOExtensionLoadHealth?.snapshot().story === 'ready' && App.characters?.length);
+  await page.evaluate(() => App.openCharacter('linchenfeng'));
+  await expect(page.locator('#bao-detail-custom-start')).toBeVisible();
+  await page.locator('#detail-start').click();
+  await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup', 'quick');
+  await expect(page.locator('[data-step-panel="4"]')).toBeVisible();
+  await expect(page.locator('#chat-view')).not.toHaveClass(/active/);
+  await expect(page.locator('#api-key')).toHaveValue('');
+});
+
+test('author world setup is not bypassed by ordinary detail start', async ({page}) => {
+  await page.goto('./');
+  await page.waitForFunction(() => window.BAOQuickSetup && window.BAOStoryStartReadiness &&
+    window.BAOExtensionLoadHealth?.snapshot().story === 'ready' && App.characters?.length);
+  await page.evaluate(() => App.openCharacter('autonomous-npc-world'));
+  await page.locator('#detail-start').click();
+  await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','advanced');
+  await expect(page.locator('#chat-view')).not.toHaveClass(/active/);
+});

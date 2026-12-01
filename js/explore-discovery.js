@@ -143,7 +143,8 @@
       + '<div class="tags explore-work-preview-tags" data-explore-preview-tags></div>'
       + '<div class="explore-work-preview-actions"><button type="button" class="secondary" data-explore-preview-close>繼續瀏覽</button>'
       + '<a class="secondary" href="character-studio.html" data-explore-rehearsal-back hidden>返回創作室</a>'
-      + '<button type="button" class="primary" data-explore-preview-open>查看作品</button></div>'
+      + '<button type="button" class="secondary" data-explore-preview-open>查看作品</button>'
+      + '<button type="button" class="primary" data-explore-preview-start>立即開始故事</button></div>'
       + '</div></div>';
 
     dialog.querySelectorAll("[data-explore-preview-close]").forEach(button => {
@@ -157,6 +158,17 @@
       const id = String(event.currentTarget.dataset.characterId || "");
       closePreview();
       if (id) await App.openCharacter(id);
+    });
+    dialog.querySelector("[data-explore-preview-start]")?.addEventListener("click", async event => {
+      const id = String(event.currentTarget.dataset.characterId || "");
+      closePreview();
+      if (!id) return;
+      await App.openCharacter(id);
+      if (!document.getElementById('detail-view')?.classList.contains('active') ||
+          String(App.activeCharacter?.id || '') !== id) return;
+      // Reuse the actual work's existing start action, including custom
+      // author-specific entry points; never reconstruct from preview metadata.
+      document.querySelector('#detail-view #detail-start, #detail-view [data-magic-start], #detail-view [data-idol-start], #detail-view [data-hostsim-start], #detail-view .detail-start')?.click();
     });
     document.body.appendChild(dialog);
     previewDialog = dialog;
@@ -240,6 +252,12 @@
     if (openButton) {
       openButton.dataset.characterId = key;
       openButton.textContent = rehearsal ? '進入試演設定' : '查看作品';
+    }
+    const startButton = dialog.querySelector('[data-explore-preview-start]');
+    if (startButton) {
+      startButton.dataset.characterId = key;
+      startButton.hidden = rehearsal;
+      startButton.style.display = rehearsal ? 'none' : '';
     }
     const rehearsalBack = dialog.querySelector('[data-explore-rehearsal-back]');
     if (rehearsalBack) rehearsalBack.hidden = !rehearsal;
