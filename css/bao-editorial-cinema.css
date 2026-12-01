@@ -696,7 +696,7 @@ body:has(#chat-view.active) .app-shell{width:min(1660px,calc(100% - 30px))}
   }
   #chat-view[data-bao-surface="play"] .chat-main{
     /* The reading panel follows the navigation frame; prose stays at 760–820px. */
-    width:min(100%,1280px);margin-inline:auto;
+    width:100%;margin-inline:auto;
   }
 }
 
@@ -938,10 +938,11 @@ body:has(#home-view.active) .bao-mascot-launch,body:has(#explore-view.active) .b
 @media (min-width:821px){
   body:has(#chat-view.active[data-bao-surface="play"]){overflow-y:hidden}
   body:has(#chat-view.active[data-bao-surface="play"]) .app-shell{
+    width:calc(100% - 24px);max-width:none;
     height:100dvh;display:flex;flex-direction:column;
   }
   body:has(#chat-view.active[data-bao-surface="play"]) .app-shell>.topbar{
-    flex:0 0 auto;width:min(100%,1280px);margin-inline:auto;
+    flex:0 0 auto;width:100%;margin-inline:auto;
   }
   body:has(#chat-view.active[data-bao-surface="play"]) .app-shell>main{
     flex:1 1 auto;min-height:0;
