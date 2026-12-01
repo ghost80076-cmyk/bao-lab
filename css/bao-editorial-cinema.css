@@ -1148,6 +1148,14 @@ html:is([data-yoru-theme="mist"],[data-yoru-theme="dawn"],[data-yoru-theme="dusk
   #chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]) .chat-main{
     grid-column:1;grid-row:1;min-width:0;width:100%;
   }
+  /* Header controls must keep their own row when narrow workspaces wrap
+     controls; rich story content cannot paint above first-party chrome. */
+  #chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]) .chat-topline{
+    flex:0 0 auto;position:relative;z-index:2;
+  }
+  #chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]) .chat-stream{
+    isolation:isolate;z-index:0;
+  }
   #chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]) .chat-layout>aside:not(.bao-status-rail){
     grid-column:2;grid-row:1;display:flex!important;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;
     overscroll-behavior:contain;align-self:stretch;min-width:0;
