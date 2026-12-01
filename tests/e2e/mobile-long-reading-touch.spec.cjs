@@ -22,7 +22,8 @@ async function startLocalPreview(page) {
 for (const viewport of [
   { width: 320, height: 568 },
   { width: 360, height: 740 },
-  { width: 390, height: 844 }
+  { width: 390, height: 844 },
+  { width: 430, height: 932 }
 ]) {
   test(`mobile ${viewport.width}px maintains usable toolbar and reader with long copy`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -77,7 +78,7 @@ for (const viewport of [
     expect(geometry.canScroll).toBe(true);
     expect(geometry.reading.height).toBeGreaterThan(130);
     expect(geometry.scrollTop).toBeGreaterThan(0);
-    expect(geometry.input.width).toBeGreaterThan(95);
+    expect(geometry.input.width, 'input must retain at least 45% of viewport width').toBeGreaterThanOrEqual(viewport.width * 0.45);
     expect(geometry.input.height).toBeLessThanOrEqual(169);
     // The existing shell retains a small bottom inset (7px in captured 320/360/390px
     // stress screenshots). Keep the controls fully visible, with no excessive gap.
