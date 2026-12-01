@@ -5,8 +5,8 @@
   const aside = () => document.querySelector('#chat-view .chat-layout > aside');
   const names = {
     world: '◇ 人物與世界',
-    story: '▤ 故事與記憶',
-    settings: '⚙ AI 與指令',
+    story: '▤ 故事存檔與備份',
+    settings: '⚙ AI、記憶與指令',
     scene: '◈ 畫面與操作',
     other: '其他與支援'
   };

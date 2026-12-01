@@ -42,3 +42,37 @@ test('phone retains its existing compact text and viewport layout', async ({ pag
   expect(font).toBeLessThanOrEqual(16);
   await expect(page.locator('#bao-mobile-composer-tools')).toBeVisible();
 });
+
+test('desktop composer opens input actions without a second control center', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('./');
+  await page.waitForFunction(() => Boolean(window.BAOMobileReadingLayout && window.BAOChatToolNavigation));
+  await page.evaluate(() => {
+    App.showView('chat');
+    const picker = document.getElementById('story-image-pick') || document.createElement('button');
+    picker.id = 'story-image-pick';
+    if (!picker.isConnected) document.querySelector('#chat-view .composer').append(picker);
+    picker.disabled = false;
+    picker.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      window.__composerAttachmentClicked = true;
+    }, { capture: true });
+    document.getElementById('user-input').value = '尚未送出的文字';
+    window.BAOMobileReadingLayout.sync();
+  });
+  const plus = page.locator('#bao-desktop-composer-tools');
+  await expect(plus).toBeVisible();
+  await plus.click();
+  const menu = page.getByRole('dialog', { name: '對話快捷操作' });
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-chat-tool-group], [data-story-settings-hub], #bao-tool-search')).toHaveCount(0);
+  await menu.getByRole('button', { name: '上傳圖片' }).click();
+  await expect(menu).toHaveCount(0);
+  expect(await page.evaluate(() => window.__composerAttachmentClicked)).toBe(true);
+  await expect(page.locator('#user-input')).toHaveValue('尚未送出的文字');
+  await plus.click();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(plus).toBeFocused();
+});

@@ -275,7 +275,7 @@
       else togglePanels();
     }, { 'data-bao-mobile-panel-toggle': '', 'aria-expanded': String(main.classList.contains('bao-mobile-panel-open')) });
     // Normal phone dictation belongs to the OS keyboard; advanced STT remains in 語音工具.
-    makeAction(quick, '🧠 記憶', openMemory);
+    makeAction(quick, '🧠 記憶預覽', openMemory);
     makeAction(quick, '模型連線／切換', () => {
       if (window.BAOChatAPISettings?.open) BAOChatAPISettings.open();
       else clickOriginal('#bao-chat-api-aside');
@@ -514,8 +514,8 @@
     });
   };
 
-  // Desktop and mobile share the existing searchable tool drawer and original
-  // attachment/dictation handlers. No duplicate media, service or story state.
+  // Desktop composer uses only input actions; mobile retains its existing
+  // full tool entry until its separate navigation has been validated.
   const clearDesktopChrome = () => {
     ['bao-desktop-composer-tools','bao-desktop-composer-inspire'].forEach(id => document.getElementById(id)?.remove());
     if (drawer()?.dataset.baoDesktopComposerEnhanced === 'true') nav.closeDrawer();
@@ -523,22 +523,7 @@
   const openDesktopTools = () => {
     if (isMobile() || !root.classList.contains('active') || App.__requestPending) return;
     if (drawer()) { nav.closeDrawer(); return; }
-    nav.openDrawer();
-    const panel = drawer();
-    const body = panel?.querySelector('.bao-chat-tool-dialog-body');
-    if (!body) return;
-    panel.dataset.baoDesktopComposerEnhanced = 'true';
-    const quick = document.createElement('nav');
-    quick.className = 'bao-mobile-quick bao-desktop-quick';
-    quick.setAttribute('aria-label', '對話快捷操作');
-    if (document.getElementById('story-image-pick')) makeAction(quick, '上傳圖片', () => {
-      document.getElementById('story-image-pick')?.click();
-    }, { 'data-tool-route': 'story-image', 'data-search-keywords': '圖片 照片 附件 Vision' });
-    if (document.getElementById('yoru-voice-mic')) makeAction(quick, '語音輸入', () => {
-      document.getElementById('yoru-voice-mic')?.click();
-    }, { 'data-tool-route': 'story-dictation', 'data-search-keywords': '語音 麥克風 聽寫 STT' });
-    if (quick.childElementCount) body.prepend(quick);
-    panel.dispatchEvent(new CustomEvent('bao:control-content-ready'));
+    nav.openDrawer({ composerOnly:true });
   };
   const ensureDesktopComposerTools = () => {
     const composer = main.querySelector('.composer');

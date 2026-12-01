@@ -9,8 +9,8 @@
   // Group tools by what the player wants to do, not by underlying modules.
   const groupDefinitions = [
     ['world', '◇ 人物與世界'],
-    ['story', '▤ 故事與記憶'],
-    ['settings', '⚙ AI 與指令'],
+    ['story', '▤ 故事存檔與備份'],
+    ['settings', '⚙ AI、記憶與指令'],
     ['scene', '◈ 畫面與操作'],
     ['other', '其他與支援']
   ];
@@ -182,7 +182,7 @@
     move(sidebar.querySelector('#bao-player-settings'), targets.settings);
     // Break the mixed settings row into task-based navigation. Reparenting
     // retains original buttons, preferences and save handlers.
-    move(sidebar.querySelector('[data-bao-open="memory"]'), targets.story);
+    move(sidebar.querySelector('[data-bao-open="memory"]'), targets.settings);
     move(sidebar.querySelector('[data-bao-open="appearance"]'), targets.scene);
     // An explicit entry opens the existing narrative editor at instructions.
     // No second instruction store or competing Prompt pipeline is created.
@@ -238,7 +238,7 @@
     document.removeEventListener('keydown', drawerKeys);
     backgroundInert.forEach((wasInert, node) => { node.inert = wasInert; });
     backgroundInert.clear();
-    notifyControlCenter(false);
+    if (backdrop.dataset.baoDesktopComposerEnhanced !== 'true') notifyControlCenter(false);
     const target = drawerFocus;
     drawerFocus = null;
     if (target?.isConnected && !target.closest('[inert]')) target.focus({ preventScroll:true });
@@ -305,7 +305,70 @@
     destination.append(button);
   };
 
+  const mountDrawer = (backdrop, close) => {
+    document.body.append(backdrop);
+    [...document.body.children].filter(node => node !== backdrop && !node.matches('script, style, link'))
+      .forEach(node => { backgroundInert.set(node, node.inert); node.inert = true; });
+    if (backdrop.dataset.baoDesktopComposerEnhanced !== 'true') notifyControlCenter(true);
+    document.addEventListener('keydown', drawerKeys);
+    close.focus();
+  };
+
+  // Desktop composer is an input-action menu, not a second Control Center.
+  const openComposerDrawer = () => {
+    closeDrawer();
+    drawerFocus = document.activeElement;
+    const backdrop = document.createElement('div');
+    backdrop.id = 'bao-chat-tool-drawer';
+    backdrop.dataset.baoDesktopComposerEnhanced = 'true';
+    const dialog = document.createElement('section');
+    dialog.className = 'bao-chat-tool-dialog';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-label', '對話快捷操作');
+    const head = document.createElement('header');
+    const title = document.createElement('h2');
+    title.textContent = '對話快捷操作';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '關閉 ×';
+    close.addEventListener('click', closeDrawer);
+    head.append(title, close);
+    const body = document.createElement('div');
+    body.className = 'bao-chat-tool-dialog-body';
+    const quick = document.createElement('nav');
+    quick.className = 'bao-mobile-quick bao-desktop-quick';
+    quick.setAttribute('aria-label', '對話快捷操作');
+    for (const [id, label, route] of [
+      ['story-image-pick', '上傳圖片', 'story-image'],
+      ['yoru-voice-mic', '語音輸入', 'story-dictation']
+    ]) {
+      const source = document.getElementById(id);
+      if (!source || source.disabled) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.dataset.toolRoute = route;
+      button.addEventListener('click', () => {
+        closeDrawer();
+        if (source.isConnected && !source.disabled) source.click();
+      });
+      quick.append(button);
+    }
+    if (quick.childElementCount) body.append(quick);
+    else {
+      const empty = document.createElement('p');
+      empty.textContent = '目前沒有可用的附件或語音操作。';
+      body.append(empty);
+    }
+    dialog.append(head, body);
+    backdrop.append(dialog);
+    backdrop.addEventListener('click', event => { if (event.target === backdrop) closeDrawer(); });
+    mountDrawer(backdrop, close);
+  };
+
   const openDrawer = (options = {}) => {
+    if (options.composerOnly) return openComposerDrawer();
     sync();
     closeDrawer();
     const sidebar = aside();
@@ -545,14 +608,7 @@
     backdrop.addEventListener('bao:control-content-ready', filterTools);
     searchInput.addEventListener('input', filterTools);
     filterTools();
-    document.body.append(backdrop);
-    // Limit isolation to this modal's lifetime. Preserve any existing inert
-    // state, and release it before a proxy opens the original manager.
-    [...document.body.children].filter(node => node !== backdrop && !node.matches('script, style, link'))
-      .forEach(node => { backgroundInert.set(node, node.inert); node.inert = true; });
-    notifyControlCenter(true);
-    document.addEventListener('keydown', drawerKeys);
-    close.focus();
+    mountDrawer(backdrop, close);
   };
 
   window.addEventListener('yoru:experience-change', () => {
@@ -563,9 +619,10 @@
     });
     // Reopen on demand instead of leaving a drawer in a stale layout.
     if (document.getElementById('bao-chat-tool-drawer')) {
+      const composerOnly = document.getElementById('bao-chat-tool-drawer')?.dataset.baoDesktopComposerEnhanced === 'true';
       const overview = document.querySelector('#bao-chat-tool-drawer [role="dialog"]')?.dataset.controlView === 'overview';
       closeDrawer();
-      openDrawer({ overview });
+      if (!composerOnly) openDrawer({ overview });
     }
   });
 

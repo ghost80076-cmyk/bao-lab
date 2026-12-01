@@ -118,7 +118,9 @@ test('shows player-facing context health without pretending per-layer token prec
   await expect(page.locator('.context-health-layer').filter({ hasText: '人物／世界狀態' }))
     .toContainText('不代表時間或地點已確認為最新');
 
-  await dialog.getByRole('button', { name: /回到故事控制台/ }).click();
+  await expect(dialog.locator('[data-context-action="memory"]')).toHaveCount(0);
+  await expect(dialog).toContainText('控制中心的「故事記憶」');
+  await dialog.getByRole('button', { name: /回到控制中心/ }).click();
   const control = page.getByRole('dialog', { name: '故事總覽' });
   await expect(control).toBeVisible();
   await expect(control.locator('.story-control-head .eyebrow')).toBeHidden();
