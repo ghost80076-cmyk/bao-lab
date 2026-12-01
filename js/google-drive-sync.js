@@ -428,7 +428,142 @@
     note(CLIENT_ID ? '尚未連結 Google。第一次同步前建議先匯出一份故事備份。' : '站長尚未完成 Google OAuth 設定，因此連結與同步按鈕暫時停用。本機故事仍可照常遊玩。');
     refresh();
   }
-  window.BAOGoogleDriveSync = { connect, disconnect, sync, listRemote, restoreStableBundle, connected, filename, deleteCloudStory };
+
+  // P7a-2: a separate, manually invoked, create-only character transport.
+  // Keep disabled until data transfer and real OAuth acceptance are approved.
+  const PRIVATE_PREFIX = 'bao-lab-private-character-v1-';
+  const privateId = id => typeof id === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(id) &&
+    !['constructor','prototype','__proto__'].includes(id);
+  const privateFilename = id => PRIVATE_PREFIX + id + '.json';
+  const MAX_PRIVATE_BYTES = 104 * 1024 * 1024; // JSON representation of the existing P7a-1 media/JSON limits.
+  async function withPrivateSession(action) {
+    if (window.BAOGoogleDriveConfig?.privateCharacterSyncEnabled !== true)
+      throw new Error('私人角色同步尚未開放。');
+    if (busy || !connected()) throw new Error('請先連結 Google Drive，並等待目前操作完成。');
+    const expectedAccount = account, expectedToken = token;
+    const ensure = () => {
+      if (!connected() || account !== expectedAccount || token !== expectedToken)
+        throw new Error('Google Drive 帳號或授權已變更，本次私人角色同步停止。');
+    };
+    const scopedRequest = async (url, options) => {
+      ensure();
+      const response = await request(url, options);
+      ensure();
+      return response;
+    };
+    busy = true; refresh();
+    try {
+      const result = await action(scopedRequest, ensure);
+      ensure();
+      return result;
+    } finally { busy = false; refresh(); }
+  }
+  async function listPrivateFiles(scopedRequest, ensure, id) {
+    const files = [], pages = new Set();
+    let page = '';
+    do {
+      const query = new URLSearchParams({
+        spaces:'appDataFolder',
+        q:(id ? "name = '" + privateFilename(id) + "'" : "name contains '" + PRIVATE_PREFIX + "'") + " and trashed = false",
+        pageSize:'1000', fields:'nextPageToken,incompleteSearch,files(id,name,version,size)'
+      });
+      if (page) query.set('pageToken',page);
+      const data = await (await scopedRequest(DRIVE+'/files?'+query)).json();
+      ensure();
+      if (data.incompleteSearch || !Array.isArray(data.files)) throw new Error('私人角色雲端清單不完整。');
+      for (const file of data.files) {
+        if (typeof file.name !== 'string' || !file.name.startsWith(PRIVATE_PREFIX) || !file.name.endsWith('.json')) continue;
+        const characterId = file.name.slice(PRIVATE_PREFIX.length,-5);
+        if (!privateId(characterId) || (id && characterId!==id)) continue;
+        if (typeof file.id!=='string' || !file.id || file.version==null) throw new Error('私人角色雲端檔案識別無效。');
+        files.push({...file,characterId});
+      }
+      page = data.nextPageToken || '';
+      if (page && pages.has(page)) throw new Error('私人角色雲端清單分頁異常。');
+      if (page) pages.add(page);
+    } while(page);
+    return files;
+  }
+  // Listing exposes IDs only, not card content, account identifiers or credentials.
+  async function listPrivateCharacters() {
+    return withPrivateSession(async (scopedRequest, ensure)=>{
+      const files=await listPrivateFiles(scopedRequest,ensure);
+      const counts=new Map();
+      for(const file of files)counts.set(file.characterId,(counts.get(file.characterId)||0)+1);
+      return [...counts].map(([id,count])=>({id,conflict:count>1}));
+    });
+  }
+  async function readPrivateEnvelope(file, scopedRequest, ensure, core, options) {
+    const size=Number(file.size);
+    if (!Number.isSafeInteger(size)||size<=0||size>MAX_PRIVATE_BYTES) throw new Error('私人角色雲端檔案容量無效。');
+    const response=await scopedRequest(DRIVE+'/files/'+encodeURIComponent(file.id)+'?alt=media');
+    // Do not parse arbitrary unbounded remote JSON.
+    if (!response.body?.getReader) throw new Error('瀏覽器無法安全讀取私人角色備份。');
+    const reader=response.body.getReader(), decoder=new TextDecoder('utf-8',{fatal:true});
+    let bytes=0, text='';
+    try {
+      for (;;) {
+        const {done,value}=await reader.read(); ensure();
+        if(done)break;
+        bytes+=value.byteLength;
+        if(bytes>size||bytes>MAX_PRIVATE_BYTES)throw new Error('私人角色備份容量超出宣告值。');
+        text+=decoder.decode(value,{stream:true});
+      }
+      text+=decoder.decode();
+    } catch(error) { await reader.cancel().catch(()=>{}); throw error; }
+    if(bytes!==size)throw new Error('私人角色備份長度不符。');
+    const envelope=JSON.parse(text);
+    if(envelope.id!==file.characterId)throw new Error('私人角色檔名與內容不一致。');
+    const record=await core.restore(envelope,options);ensure();
+    return {envelope,record};
+  }
+  async function transferPrivateCharacter(input={}) {
+    if (!privateId(input.id) || input.selected!==true || !['upload','download'].includes(input.direction))
+      throw new Error('請明確選取一張私人角色及操作方向。');
+    const core=window.BAOPrivateCharacterSyncCore;
+    if (!core)throw new Error('私人角色資料核心尚未載入。');
+    const options={selected:true,rightsConfirmed:input.rightsConfirmed,localRecordVerified:input.localRecordVerified,
+      publicIds:input.publicIds};
+    return withPrivateSession(async(scopedRequest,ensure)=>{
+      // The caller must obtain this record from the existing local owner; never accept an imported card's own rights flag.
+      const envelope=input.direction==='upload' ? await core.prepare(input.record,options) : null;
+      ensure();
+      if(envelope && envelope.id!==input.id)throw new Error('選取的角色與資料不一致。');
+      const files=await listPrivateFiles(scopedRequest,ensure,input.id);
+      if(files.length>1)return {status:'conflict'};
+      if(files.length===1){
+        const remote=await readPrivateEnvelope(files[0],scopedRequest,ensure,core,options);
+        // Detect a change or duplicate introduced during the read; no local writes here.
+        const current=await listPrivateFiles(scopedRequest,ensure,input.id);
+        if(current.length!==1||current[0].id!==files[0].id||String(current[0].version)!==String(files[0].version))
+          return {status:'conflict'};
+        if(input.direction==='download')return {status:'download-candidate',record:remote.record,fingerprint:remote.envelope.fingerprint};
+        return {status:remote.envelope.fingerprint===envelope.fingerprint?'unchanged':'conflict'};
+      }
+      if(input.direction==='download')return {status:'not-found'};
+      const serialized=JSON.stringify(envelope);
+      if(new TextEncoder().encode(serialized).length>MAX_PRIVATE_BYTES)throw new Error('私人角色備份超過容量限制。');
+      const boundary='bao_'+crypto.randomUUID().replace(/-/g,'');
+      const body=new Blob([
+        '--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
+        JSON.stringify({name:privateFilename(input.id),parents:['appDataFolder'],mimeType:'application/json'}),
+        '\r\n--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
+        serialized,'\r\n--'+boundary+'--'
+      ]);
+      const created=await (await scopedRequest(UPLOAD+'/files?uploadType=multipart&fields=id,name,version',{method:'POST',
+        headers:{'Content-Type':'multipart/related; boundary='+boundary},body})).json();
+      ensure();
+      // Drive filenames are not unique. Simultaneous creates can leave duplicates.
+      // Preserve both; never PATCH/DELETE or retry an uncertain upload automatically.
+      const current=await listPrivateFiles(scopedRequest,ensure,input.id);
+      if(current.length!==1||current[0].id!==created.id||created.name!==privateFilename(input.id))
+        return {status:'conflict'};
+      const saved=await readPrivateEnvelope(current[0],scopedRequest,ensure,core,options);
+      return {status:saved.envelope.fingerprint===envelope.fingerprint?'uploaded':'conflict'};
+    });
+  }
+
+  window.BAOGoogleDriveSync = { connect, disconnect, sync, listRemote, restoreStableBundle, connected, filename, deleteCloudStory, listPrivateCharacters, transferPrivateCharacter };
   installUI();
   installSaveHook().catch(error => console.warn('BAO/LAB Google Drive save hook unavailable:', error));
 })();

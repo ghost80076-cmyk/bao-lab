@@ -237,3 +237,73 @@ async function run() {
   console.log('Google Drive sync core: upload, unchanged skip, conflict preservation and disconnect passed.');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });
+
+;
+// Private-character transport is deliberately tested with mock Drive and a separate account.
+async function privateTransportTest(){
+  const Core=require('../js/private-character-sync-core.js'),{webcrypto}=require('node:crypto');
+  const engine=vm.runInNewContext(fs.readFileSync('js/character.js','utf8')+';CharacterEngine',{structuredClone});
+  const record={id:'private-fixture',character:JSON.parse(JSON.stringify(engine.normalize({
+    id:'private-fixture',name:'Private',greeting:'Hello',system_prompt:'Author setting'}))),cover:null,assets:[],packageFiles:{}};
+  const store=new Map(),calls=[];
+  let token='a',revokeDuringRead=false,duplicate=false;
+  const response=(value,status=200)=>({ok:status<400,status,json:async()=>value});
+  const core={prepare:(r,o)=>Core.prepare(r,{...o,cryptoProvider:webcrypto}),restore:(e,o)=>Core.restore(e,{...o,cryptoProvider:webcrypto})};
+  const lib={open:async()=>true,install(){},refs:()=>({})};
+  const cfg={clientId:'fixture'};
+  const Storage={saveStory:()=>true};
+  const google={accounts:{oauth2:{initTokenClient:o=>({requestAccessToken(){o.callback({access_token:token,expires_in:3600});}})}}};
+  const window={BAOGoogleDriveConfig:cfg,BAOStoryLibrary:lib,BAOStoryBackup:{},Storage,google,BAOPrivateCharacterSyncCore:core};
+  const prefix='bao-lab-private-character-v1-';
+  const name=prefix+record.id+'.json';
+  const fetch=async(url,options={})=>{
+    calls.push({url,method:options.method||'GET',auth:options.headers.Authorization});
+    const account=options.headers.Authorization;
+    if(!store.has(account))store.set(account,[]);
+    const files=store.get(account);
+    if(url.includes('/about?'))return response({user:{permissionId:account}});
+    if(url.includes('/upload/drive/v3/files?')){
+      const body=await options.body.text(),parts=body.split('\r\n\r\n');
+      const envelope=JSON.parse(parts[2].split('\r\n--')[0]);
+      const bytes=Buffer.from(JSON.stringify(envelope));
+      const item={id:'file-'+files.length,name,version:'1',size:String(bytes.length),bytes};
+      files.push(item);
+      if(duplicate)files.push({...item,id:'duplicate'});
+      return response({id:item.id,name,version:'1'});
+    }
+    if(url.includes('?alt=media')){
+      const file=files.find(x=>url.includes('/files/'+x.id+'?'));
+      if(revokeDuringRead)window.BAOGoogleDriveSync.disconnect();
+      return {...response({}),body:new Response(file.bytes).body};
+    }
+    if(url.includes('/files?'))return response({files:files.map(({bytes,...meta})=>meta),incompleteSearch:false});
+    throw Error('Unexpected '+url);
+  };
+  vm.runInNewContext(source,{window,Storage,google,fetch,localStorage:{getItem:()=>null,setItem(){}},document:{querySelector:()=>null},URLSearchParams,Date,setTimeout,clearTimeout,console,Blob,TextEncoder,TextDecoder,crypto:{randomUUID:()=> '12345678-1234-1234-1234-123456789012'}});
+  const sync=window.BAOGoogleDriveSync,opts={id:record.id,direction:'upload',selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:[],record};
+  await assert.rejects(sync.listPrivateCharacters(),/尚未開放/);
+  assert.equal(calls.length,0);
+  cfg.privateCharacterSyncEnabled=true;await sync.connect();
+  const before=calls.length;
+  await assert.rejects(sync.transferPrivateCharacter({...opts,rightsConfirmed:false}));
+  assert.equal(calls.length,before);
+  assert.equal((await sync.transferPrivateCharacter(opts)).status,'uploaded');
+  assert.equal((await sync.transferPrivateCharacter(opts)).status,'unchanged');
+  assert.equal(calls.filter(x=>x.method==='POST').length,1);
+  const changed=structuredClone(record);changed.character.greeting='Different';
+  assert.equal((await sync.transferPrivateCharacter({...opts,record:changed})).status,'conflict');
+  const down=await sync.transferPrivateCharacter({...opts,direction:'download'});
+  assert.equal(down.status,'download-candidate');assert.deepEqual(down.record,record);
+  sync.disconnect();token='b';await sync.connect();
+  assert.equal((await sync.listPrivateCharacters()).length,0);
+  assert.equal((await sync.transferPrivateCharacter({...opts,direction:'download'})).status,'not-found');
+  duplicate=true;assert.equal((await sync.transferPrivateCharacter(opts)).status,'conflict');
+  assert.equal((await sync.listPrivateCharacters())[0].conflict,true);
+  assert.equal((await sync.transferPrivateCharacter(opts)).status,'conflict');
+  sync.disconnect();token='a';await sync.connect();revokeDuringRead=true;
+  await assert.rejects(sync.transferPrivateCharacter({...opts,direction:'download'}),/帳號或授權/);
+  assert.equal(calls.filter(x=>['PATCH','DELETE'].includes(x.method)).length,0);
+  assert.ok(calls.filter(x=>x.url.includes('/files?')&&!x.url.includes('/upload/')).every(x=>decodeURIComponent(x.url).includes(prefix)));
+  console.log('Private character mock Drive: opt-in gate, selected create/read, duplicate and account isolation passed');
+}
+privateTransportTest().catch(error=>{console.error(error);process.exitCode=1;});
