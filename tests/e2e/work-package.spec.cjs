@@ -71,8 +71,11 @@ test('P7a-1 private sync envelope round-trips actual local library records',asyn
     // Synthetic fixture only: use the existing importer on an empty target ID.
     // This does not make that importer safe for replacing a live synced card.
     CharacterEngine.removeCustom(id);await CharacterEngine.flushCustomLibrary();
-    await CharacterEngine.importCustomLibrary([restored]);
-    const saved=await getRecord();
+    await CharacterEngine.restorePrivateCharacter(envelope,[],()=>{});
+    let blocked=false;
+    try{await CharacterEngine.restorePrivateCharacter(envelope,[],()=>{});}catch{blocked=true;}
+    if(!blocked)throw new Error('Existing ID must not be overwritten');
+    const saved=await CharacterEngine.exportPrivateCharacter(id);
     const next=await BAOPrivateCharacterSyncCore.prepare(saved,opts);
     return {before:envelope.fingerprint,after:next.fingerprint,id,count:saved.assets.length,
       setting:saved.character.system_prompt,entries:saved.character.initial_state.worldbookLibrary.installed[0].entries.length,
