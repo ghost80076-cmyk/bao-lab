@@ -719,7 +719,7 @@
     if (start) {
       start.classList.add("bao-detail-primary");
       start.setAttribute("aria-describedby", "bao-detail-start-help");
-      if (start.getAttribute("onclick")?.trim() === "App.openBuilder()" &&
+      if (start.hasAttribute("data-bao-standard-start") &&
           !actions.querySelector("#bao-detail-custom-start") &&
           new URLSearchParams(location.search).get("rehearsal") !== "1") {
         const custom = document.createElement("button");

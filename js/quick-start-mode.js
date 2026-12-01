@@ -224,14 +224,5 @@
     App.openBuilder();
     queueMicrotask(() => { if (view.classList.contains('active')) setMode('advanced'); });
   }
-  document.addEventListener('click', event => {
-    const start = event.target?.closest?.('#detail-view #detail-start');
-    if (!start || !$('detail-view')?.classList.contains('active')) return;
-    // Custom card renderers retain ownership of their own start buttons.
-    if (start.getAttribute('onclick')?.trim() !== 'App.openBuilder()') return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    startFromDetail();
-  }, true);
   window.BAOQuickSetup = { setMode, updateTechnicalVisibility, startFromDetail, openCustom };
 })();

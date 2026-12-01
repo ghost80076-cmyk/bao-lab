@@ -14,7 +14,7 @@ assert(memoryWorkbenchSource.includes('data-summary-mode-notice'));
 assert(siteUI.includes('js/world-state-cost.js?v=14'));
 assert(siteUI.includes('js/provider-policy-guard.js?v=1'), 'policy circuit must load before hosted transport');
 assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=10'));
-assert(index.includes('src="js/site-ui.js?v=259"'), 'story lifecycle loader must use refreshed site UI');
+assert(index.includes('src="js/site-ui.js?v=260"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/google-drive-sync.js?v=7'), 'Drive reconnect identity guard must use refreshed sync script');
 assert(siteUI.includes('js/chat-tool-navigation.js?v=19'), 'tool search must use refreshed navigation');
 assert(siteUI.includes('js/mobile-reading-layout.js?v=30'), 'mobile tools must use refreshed shortcuts');
@@ -65,7 +65,7 @@ increasing(index, [
   'src="js/character.js?v=11"',
   'src="js/app.js',
   // Install the base prompt before chat-markup can asynchronously wrap it.
-  'src="js/character-ui.js?v=8"',
+  'src="js/character-ui.js?v=9"',
   'src="js/chat-markup.js?v=11"',
   'src="js/story-maintenance-lock.js?v=2"',
   'src="js/site-ui.js'
@@ -105,13 +105,13 @@ increasing(siteUI, [
   'loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"])',
   'loadBAOScript("js/reader-context.js?v=7")',
   'loadBAOScript("js/bao-visual-ui.js?v=23")',
-  'loadBAOScript("js/player-shell-v2.js?v=32")'
+  'loadBAOScript("js/player-shell-v2.js?v=33")'
 ], "stage capability extension");
 
 // Builder progressive disclosure must be active before readiness decorates the same surface.
 increasing(siteUI, [
   'loadBAOScript("js/player-builder-v2.js?v=12")',
-  'loadBAOScript("js/quick-start-mode.js?v=5")',
+  'loadBAOScript("js/quick-start-mode.js?v=6")',
   'loadBAOScript("js/story-start-readiness-core.js")',
   'loadBAOScript("js/story-start-readiness.js?v=4")'
 ], "builder progressive disclosure");
