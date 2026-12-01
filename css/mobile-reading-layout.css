@@ -711,3 +711,29 @@
     color:var(--yoru-story-text,var(--story-text,#eeeae4));
   }
 }
+
+
+/* Shared composer actions, wide view: use the same drawer and original media
+   handlers. A running dictation always retains its direct stop control. */
+#bao-desktop-composer-tools,#bao-desktop-composer-inspire{display:none}
+@media(min-width:821px){
+  #chat-view.active .composer :is(#bao-desktop-composer-tools,#bao-desktop-composer-inspire){
+    display:inline-flex;align-items:center;justify-content:center;align-self:flex-end;
+    flex:0 0 44px;min-width:44px;min-height:44px;width:44px;padding:0;
+    font-size:20px;color:var(--yoru-story-text,var(--story-text));
+    background:var(--yoru-control,var(--yoru-tool-raised));border:1px solid var(--story-border);border-radius:12px;
+  }
+  #chat-view.active .composer #bao-desktop-composer-inspire{color:var(--yoru-primary,var(--primary2))}
+  #chat-view.active .composer #bao-desktop-composer-inspire:disabled{opacity:.45;cursor:not-allowed}
+  #chat-view.active .composer:has(#bao-desktop-composer-tools) #story-image-pick,
+  #chat-view.active .composer:has(#bao-desktop-composer-tools) #yoru-voice-mic:not([aria-pressed="true"]),
+  #chat-view.active .composer.story-request-pending :is(#bao-desktop-composer-tools,#bao-desktop-composer-inspire){display:none!important}
+  #chat-view.active .composer:has(#bao-desktop-composer-tools) #user-input{flex:1 1 0;min-width:0}
+  #bao-chat-tool-drawer .bao-desktop-quick{
+    display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--story-border);
+  }
+  #bao-chat-tool-drawer .bao-desktop-quick button{
+    min-width:44px;min-height:44px;padding:9px 12px;border-radius:9px;
+    color:var(--yoru-story-text,var(--story-text));background:var(--yoru-control,var(--yoru-tool-raised));border:1px solid var(--story-border);
+  }
+}

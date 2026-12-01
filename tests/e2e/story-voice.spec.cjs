@@ -1080,13 +1080,17 @@ test('Phone device playback shares the story actor profile and excludes player o
  await page.getByRole('button',{name:'關閉手機'}).click();
 });
 
+async function startDesktopDictation(page) {
+  await page.locator('#bao-desktop-composer-tools').click();
+  await page.locator('#bao-chat-tool-drawer [data-tool-route="story-dictation"]').click();
+}
 for(const width of [320,390,834,1440])test('voice shortcut preserves composer geometry at '+width+'px',async({page})=>{
  await setup(page,width,true);
  const input=page.locator('#user-input');
  await input.fill('保留草稿');
  const before=await page.evaluate(()=>JSON.stringify(Chat.messages));
  const rect=await input.boundingBox();
- expect(rect.width).toBeGreaterThan(95);
+ expect(rect.width).toBeGreaterThanOrEqual(width<=820 ? width*.45 : 200);
  const mic=page.locator('#yoru-voice-mic');
  if(width<=820){
    await expect(mic).toBeHidden();
@@ -1097,9 +1101,9 @@ for(const width of [320,390,834,1440])test('voice shortcut preserves composer ge
  }else{
    let confirmations=0;
    page.on('dialog',async dialog=>{confirmations++;await dialog.accept();});
-   await expect(mic).toBeVisible();await mic.click();
+   await expect(mic).toBeHidden();await startDesktopDictation(page);
    await expect(input).toHaveValue('保留草稿\n今天好累');
-   await mic.click();
+   await startDesktopDictation(page);
    await expect(input).toHaveValue('保留草稿\n今天好累\n今天好累');
    expect(confirmations).toBe(1);
  }
@@ -1114,7 +1118,7 @@ test('desktop dictation respects denied permission, cancellation and an edited d
  const before=await page.evaluate(()=>JSON.stringify(Chat.messages));
  await input.fill('原稿');
  page.once('dialog',dialog=>dialog.dismiss());
- await mic.click();expect(await page.evaluate(()=>window.__recognitions)).toBe(0);
+ await startDesktopDictation(page);expect(await page.evaluate(()=>window.__recognitions)).toBe(0);
  // setup installs a configurable but non-writable property. Redefine it rather
  // than assigning to it, which silently retains the auto-finishing mock.
  await page.evaluate(()=>{
@@ -1126,17 +1130,17 @@ test('desktop dictation respects denied permission, cancellation and an edited d
    }});
  });
  page.once('dialog',dialog=>dialog.accept());
- await mic.click();await expect.poll(()=>page.evaluate(()=>!!window.__inlineRecognition)).toBe(true);
+ await startDesktopDictation(page);await expect.poll(()=>page.evaluate(()=>!!window.__inlineRecognition)).toBe(true);
  await expect(mic).toHaveAttribute('aria-pressed','true');
  await page.keyboard.press('Escape');
  await expect(mic).toHaveAttribute('aria-pressed','false');
  expect(await page.evaluate(()=>window.__inlineAborted)).toBe(true);
- await mic.click();await expect(mic).toHaveAttribute('aria-pressed','true');
+ await startDesktopDictation(page);await expect(mic).toHaveAttribute('aria-pressed','true');
  await input.fill('玩家修改');
  await expect(mic).toHaveAttribute('aria-pressed','false');
  await page.evaluate(()=>{window.__lateInlineResult?.({results:[{isFinal:true,0:{transcript:'不可覆蓋'}}]});window.__lateInlineEnd?.();});
  await expect(input).toHaveValue('玩家修改');
- await mic.click();await page.evaluate(()=>{window.__inlineRecognition.onerror?.({error:'not-allowed'});});
+ await startDesktopDictation(page);await page.evaluate(()=>{window.__inlineRecognition.onerror?.({error:'not-allowed'});});
  await expect(mic).toHaveAttribute('aria-pressed','false');
  await expect(input).toHaveValue('玩家修改');
  expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before);

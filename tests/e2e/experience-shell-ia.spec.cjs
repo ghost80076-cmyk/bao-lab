@@ -54,7 +54,10 @@ test('desktop exposes one Story / Stage / Control Center navigation without chan
   await expect(controls.locator('[data-bao-surface-role="story"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#chat-view [data-open-story-control]')).toHaveCount(1);
   await expect(page.locator('#chat-view .usage-bar')).toBeHidden();
-  await expect(page.locator('#chat-view #bao-chat-tool-groups')).toBeHidden();
+  const toolGroups = page.locator('#chat-view #bao-chat-tool-groups');
+  const toolsToggle = page.locator('#bao-story-tools-toggle');
+  await expect(toolGroups).toBeVisible();
+  await expect(toolsToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('#bao-chat-tool-shortcuts')).toHaveCount(0);
   await expect(page.locator('#chat-view #game-ui')).toBeHidden();
 
@@ -63,6 +66,13 @@ test('desktop exposes one Story / Stage / Control Center navigation without chan
     state: JSON.stringify(GameState.current),
     messages: JSON.stringify(Chat.messages)
   }));
+
+  await toolsToggle.click();
+  await expect(toolGroups).toBeHidden();
+  await expect(toolsToggle).toHaveAttribute('aria-expanded', 'false');
+  await toolsToggle.click();
+  await expect(toolGroups).toBeVisible();
+  await expect(toolsToggle).toHaveAttribute('aria-expanded', 'true');
 
   await controls.locator('[data-bao-surface-role="stage"]').click();
   await expect(page.locator('#chat-view')).toHaveAttribute('data-bao-experience-surface', 'stage');

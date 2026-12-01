@@ -264,6 +264,12 @@
     const quick = document.createElement('nav');
     quick.className = 'bao-mobile-quick';
     quick.setAttribute('aria-label', '手機常用功能');
+    // Keep the native input and existing image validation/consent pipeline.
+    // Dispatch the original button within this user gesture (no auto-send).
+    const imagePicker = document.getElementById('story-image-pick');
+    if (imagePicker) makeAction(quick, '上傳圖片', () => {
+      document.getElementById('story-image-pick')?.click();
+    }, { 'data-tool-route': 'story-image', 'data-search-keywords': '圖片 照片 附件 Vision' });
     makeAction(quick, '舞臺資訊', () => {
       if (window.BAOStorySurface?.openStatus) BAOStorySurface.openStatus();
       else togglePanels();
@@ -397,6 +403,7 @@
       tools.addEventListener('click', openTools);
       composer.insertBefore(tools, input);
     }
+    tools.toggleAttribute('data-image-shortcut-ready', Boolean(document.getElementById('story-image-pick')));
 
     let inspire = composer.querySelector('#bao-mobile-composer-inspire');
     if (!inspire) {
@@ -507,12 +514,67 @@
     });
   };
 
-  const sync = () => {
-    if (!isMobile() || !root.classList.contains('active')) {
-      syncMessageActions();
-      clearMobileChrome();
-      return;
+  // Desktop and mobile share the existing searchable tool drawer and original
+  // attachment/dictation handlers. No duplicate media, service or story state.
+  const clearDesktopChrome = () => {
+    ['bao-desktop-composer-tools','bao-desktop-composer-inspire'].forEach(id => document.getElementById(id)?.remove());
+    if (drawer()?.dataset.baoDesktopComposerEnhanced === 'true') nav.closeDrawer();
+  };
+  const openDesktopTools = () => {
+    if (isMobile() || !root.classList.contains('active') || App.__requestPending) return;
+    if (drawer()) { nav.closeDrawer(); return; }
+    nav.openDrawer();
+    const panel = drawer();
+    const body = panel?.querySelector('.bao-chat-tool-dialog-body');
+    if (!body) return;
+    panel.dataset.baoDesktopComposerEnhanced = 'true';
+    const quick = document.createElement('nav');
+    quick.className = 'bao-mobile-quick bao-desktop-quick';
+    quick.setAttribute('aria-label', '對話快捷操作');
+    if (document.getElementById('story-image-pick')) makeAction(quick, '上傳圖片', () => {
+      document.getElementById('story-image-pick')?.click();
+    }, { 'data-tool-route': 'story-image', 'data-search-keywords': '圖片 照片 附件 Vision' });
+    if (document.getElementById('yoru-voice-mic')) makeAction(quick, '語音輸入', () => {
+      document.getElementById('yoru-voice-mic')?.click();
+    }, { 'data-tool-route': 'story-dictation', 'data-search-keywords': '語音 麥克風 聽寫 STT' });
+    if (quick.childElementCount) body.prepend(quick);
+    panel.dispatchEvent(new CustomEvent('bao:control-content-ready'));
+  };
+  const ensureDesktopComposerTools = () => {
+    const composer = main.querySelector('.composer');
+    const input = document.getElementById('user-input');
+    const send = composer?.querySelector('[data-send-message],button.primary');
+    if (!composer || !input || !send) return;
+    let plus = composer.querySelector('#bao-desktop-composer-tools');
+    if (!plus) {
+      plus = document.createElement('button');
+      plus.type = 'button'; plus.id = 'bao-desktop-composer-tools';
+      plus.className = 'secondary'; plus.textContent = '＋';
+      plus.setAttribute('aria-label', '開啟對話快捷操作'); plus.title = '對話快捷操作';
+      plus.addEventListener('click', openDesktopTools); input.before(plus);
     }
+    let inspire = composer.querySelector('#bao-desktop-composer-inspire');
+    if (!inspire) {
+      inspire = document.createElement('button'); inspire.type = 'button';
+      inspire.id = 'bao-desktop-composer-inspire'; inspire.className = 'secondary';
+      inspire.textContent = '✦'; inspire.setAttribute('aria-label', 'AI 行動靈感');
+      inspire.addEventListener('click', () => {
+        if (!App.__requestPending) window.BAOStoryReader?.inspireLatest?.(inspire);
+      });
+      send.before(inspire);
+    }
+    const available = window.BAOStoryReader?.aiToolsAvailable?.() ?? false;
+    inspire.disabled = !available;
+    inspire.title = available ? '依目前故事提供下一步靈感，不會自動送出' : '連接 AI 後即可使用';
+  };
+  const sync = () => {
+    if (!root.classList.contains('active')) {
+      clearDesktopChrome(); clearMobileChrome(); syncMessageActions(); return;
+    }
+    if (!isMobile()) {
+      syncMessageActions(); clearMobileChrome(); ensureDesktopComposerTools(); return;
+    }
+    clearDesktopChrome();
     removeDuplicateHeaderActions();
     ensureExit();
     ensurePanelClose();
@@ -543,6 +605,7 @@
     if (mutations.some(m => [...m.addedNodes, ...m.removedNodes].some(node =>
       node.nodeType === 1 && (
         node.id === 'bao-chat-tool-drawer' || node.id === 'bao-mobile-tools-tab' ||
+        node.id === 'story-image-pick' || node.id === 'yoru-voice-mic' ||
         node.matches?.('.story-message-tools,.story-message-tools button') ||
         node.querySelector?.('.story-message-tools')
       )))) schedule();
@@ -567,7 +630,7 @@
     focusScrollTop = null;
     schedule();
   });
-  window.BAOMobileReadingLayout = { version: 23, sync, syncMessageActions, openTools, enhanceDrawer, togglePanels, openMemory, closePanels, ensureComposerTools, fitComposerInput };
+  window.BAOMobileReadingLayout = { version: 24, sync, syncMessageActions, openTools, enhanceDrawer, togglePanels, openMemory, closePanels, ensureComposerTools, fitComposerInput };
   // The stylesheet is render-blocking in index.html for the initial story
   // frame. Move that same link to the END of the cascade once deferred
   // enhancements are mounted: this restores its original precedence over
@@ -577,7 +640,7 @@
   if (!style) {
     style = document.createElement('link');
     style.rel = 'stylesheet';
-    style.href = 'css/mobile-reading-layout.css?v=27';
+    style.href = 'css/mobile-reading-layout.css?v=28';
   }
   if (document.head.lastElementChild !== style) document.head.append(style);
   sync();

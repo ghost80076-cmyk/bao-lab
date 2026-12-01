@@ -38,7 +38,7 @@
   function ensure() {
     const composer = document.querySelector('#chat-view .composer');
     if (!composer || document.getElementById('story-image-pick')) { sync(); return; }
-    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'css/story-images.css?v=1'; document.head.append(css);
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'css/story-images.css?v=2'; document.head.append(css);
     const pick = document.createElement('button');
     pick.id = 'story-image-pick'; pick.type = 'button'; pick.className = 'secondary';
     pick.textContent = '＋圖'; pick.setAttribute('aria-label', '選擇圖片附件');

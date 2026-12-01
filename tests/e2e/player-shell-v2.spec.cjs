@@ -123,7 +123,15 @@ test.describe('Player 2.0 shell', () => {
     await expect(page.locator('#chat-view')).toHaveAttribute('data-bao-surface', 'play');
     await expect(page.locator('#bao-surface-mode-toggle')).toHaveText('控制中心');
     await expect(page.locator('#chat-view .usage-bar')).toBeHidden();
-    await expect(page.locator('#chat-view .chat-layout > aside').first()).toBeHidden();
+    const toolsRail = page.locator('#bao-story-workspace-tools');
+    const toolsToggle = page.locator('#bao-story-tools-toggle');
+    await expect(toolsRail).toBeVisible();
+    await expect(toolsToggle).toHaveAttribute('aria-expanded', 'true');
+    await toolsToggle.click();
+    await expect(toolsRail).toBeHidden();
+    await expect(toolsToggle).toHaveAttribute('aria-expanded', 'false');
+    await toolsToggle.click();
+    await expect(toolsRail).toBeVisible();
     await expect(page.locator('#chat-stream')).toHaveAttribute('aria-label', '故事內容');
     const assistant = page.locator('#chat-view .message.assistant .bubble').first();
     await expect(assistant).toBeVisible();

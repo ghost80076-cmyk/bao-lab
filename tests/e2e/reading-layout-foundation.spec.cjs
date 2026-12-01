@@ -21,13 +21,17 @@ async function openDemoStory(page, width, height = 900) {
 }
 
 for (const width of [1440, 1920]) {
-  test(`desktop Play has an aligned frame and a single story scrollbar at ${width}px`, async ({ page }) => {
+  test(`desktop Play uses the viewport and independent workspace rails at ${width}px`, async ({ page }) => {
     await openDemoStory(page, width);
     const measure = await page.evaluate(() => {
       const header = document.querySelector('.topbar').getBoundingClientRect();
       const main = document.querySelector('#chat-view .chat-main').getBoundingClientRect();
       const story = document.getElementById('chat-stream');
+      const sidebar = document.querySelector('#chat-view .chat-layout>aside:not(.bao-status-rail)');
+      const shell = document.querySelector('.app-shell').getBoundingClientRect();
       return {
+        shellWidth: shell.width, right: sidebar.getBoundingClientRect().width, rightOverflow:getComputedStyle(sidebar).overflowY,
+        sidebarVisible:sidebar.getClientRects().length>0,
         headerLeft: header.left, headerWidth: header.width,
         readerLeft: main.left, readerWidth: main.width,
         documentHeight: document.scrollingElement.scrollHeight,
@@ -37,10 +41,28 @@ for (const width of [1440, 1920]) {
         footerHidden: getComputedStyle(document.querySelector('.app-shell>footer')).display === 'none',
       };
     });
-    expect(Math.abs(measure.headerLeft - measure.readerLeft)).toBeLessThanOrEqual(2);
-    expect(Math.abs(measure.headerWidth - measure.readerWidth)).toBeLessThanOrEqual(2);
-    expect(measure.readerWidth).toBeGreaterThan(1080);
-    expect(measure.readerWidth).toBeLessThanOrEqual(1280);
+    expect(measure.shellWidth).toBeGreaterThanOrEqual(width - 32);
+    expect(measure.readerWidth).toBeGreaterThan(760);
+    expect(measure.headerLeft + measure.headerWidth).toBeLessThanOrEqual(measure.readerLeft + 2);
+    expect(measure.sidebarVisible).toBe(true);
+    expect(measure.right).toBeGreaterThanOrEqual(220);
+    expect(measure.rightOverflow).toBe('auto');
+    const draft = page.locator('#user-input');
+    await draft.fill('保留原本草稿');
+    const rightToggle = page.locator('#bao-story-tools-toggle');
+    const leftToggle = page.locator('#bao-story-nav-toggle');
+    await expect(rightToggle).toHaveAttribute('aria-expanded','true');
+    await rightToggle.click();
+    await expect(page.locator('#bao-story-workspace-tools')).toBeHidden();
+    await expect(rightToggle).toHaveAttribute('aria-expanded','false');
+    await leftToggle.click();
+    await expect(page.locator('#bao-story-platform-nav')).toBeHidden();
+    await expect(leftToggle).toHaveAttribute('aria-expanded','false');
+    await expect(draft).toHaveValue('保留原本草稿');
+    await leftToggle.click(); await rightToggle.click();
+    await expect(page.locator('#bao-story-workspace-tools')).toBeVisible();
+    await expect(page.locator('#bao-story-platform-nav')).toBeVisible();
+    await test.info().attach('story-workspace-'+width,{body:await page.screenshot(),contentType:'image/png'});
     expect(measure.documentHeight).toBeLessThanOrEqual(measure.viewportHeight + 2);
     expect(measure.storyHeight).toBeGreaterThan(300);
     expect(measure.storyOverflow).toBe('auto');

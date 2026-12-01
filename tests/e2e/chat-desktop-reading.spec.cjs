@@ -15,6 +15,7 @@ test('desktop story uses a readable viewport and honors the default text size', 
       fontSize: parseFloat(getComputedStyle(bubble).fontSize),
       lineHeight: parseFloat(getComputedStyle(bubble).lineHeight),
       streamHeight: stream.getBoundingClientRect().height,
+      frameWidth: root.querySelector('.chat-main').getBoundingClientRect().width,
       streamClientWidth: stream.clientWidth,
       scrollWidth: stream.scrollWidth,
       bubbleWidth: bubble.getBoundingClientRect().width
@@ -26,6 +27,7 @@ test('desktop story uses a readable viewport and honors the default text size', 
   expect(measure.streamHeight).toBeLessThanOrEqual(900);
   expect(measure.scrollWidth).toBeLessThanOrEqual(measure.streamClientWidth + 1);
   expect(measure.bubbleWidth).toBeLessThanOrEqual(850);
+  expect(measure.frameWidth).toBeGreaterThanOrEqual(760);
 });
 
 test('phone retains its existing compact text and viewport layout', async ({ page }) => {
