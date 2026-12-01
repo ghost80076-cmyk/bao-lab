@@ -14,6 +14,20 @@
   class ImageError extends Error {}
   const fail = text => { throw new ImageError(text); };
   const txt = (v, n = 160) => typeof v === 'string' ? v.slice(0,n).trim() : '';
+  // Use the existing RP turn/offer; never request another text model here.
+  function composePrompt({kind='scene',visual='',context='',focus='',person='',appearance='',shot='',continuity='',negative=''}={}) {
+    const parts=[
+      '生成單張故事圖片；只呈現可見的場景，不要把故事文字畫在圖片上。',
+      txt(visual,6000)?'畫面描述：'+txt(visual,6000):'指定故事場景：'+txt(focus||context,6000),
+      !visual&&focus&&context?'此前場景連續性（不重演舊事件）：'+txt(context,9000):'',
+      kind==='selfie'?'角色自拍／生活照：'+txt(person,160)+'\n固定外貌與服裝參考：'+txt(appearance,7000)+'\n以該角色實際拍攝視角為準；優先遵循本張照片已明確描述的服裝、動作及環境。':'',
+      txt(shot,2000)?'本次拍攝要求：'+txt(shot,2000):'',
+      txt(continuity,6000)?'作品視覺一致性參考：'+txt(continuity,6000):'',
+      txt(negative,2000)?'避免：'+txt(negative,2000):'',
+      '保留已知外貌、場景、光線與構圖；不增加未出現人物、不可見資訊或新的劇情事實。'
+    ];
+    return parts.filter(Boolean).join('\n\n').slice(0,24000);
+  }
   function endpoint(value) {
     let url; try { url = new URL(value); } catch { fail('請填寫完整 HTTPS 生圖端點。'); }
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
@@ -167,5 +181,5 @@
       }
     });
   }
-  return Object.freeze({MAX_BYTES,MAX_JSON,OPENAI,GEMINI,txt,capability,request,readBounded,imageType,base64,createClient});
+  return Object.freeze({MAX_BYTES,MAX_JSON,OPENAI,GEMINI,txt,composePrompt,capability,request,readBounded,imageType,base64,createClient});
 });
