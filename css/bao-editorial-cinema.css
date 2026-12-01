@@ -1095,3 +1095,65 @@ html:is([data-yoru-theme="mist"],[data-yoru-theme="dawn"],[data-yoru-theme="dusk
   #detail-view.active .detail-copy .quote{order:-1}
   #detail-view.active .detail-copy .tags{order:1;margin-top:12px}
 }
+
+
+/* Story workspace: use the existing site navigation and story tool owner.
+   Standard readers only; authored embedded Stage layouts keep their own grid. */
+#bao-story-nav-toggle,#bao-story-tools-toggle{display:none}
+@media(min-width:1280px){
+  body:has(#chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"])) .app-shell{
+    --bao-workspace-nav-width:180px;
+    display:grid!important;grid-template-columns:var(--bao-workspace-nav-width) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr);gap:12px;
+    padding-block:12px;box-sizing:border-box;
+  }
+  body:has(#chat-view.active.bao-workspace-nav-collapsed[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"])) .app-shell{
+    --bao-workspace-nav-width:64px;
+  }
+  body:has(#chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"])) .app-shell>.topbar{
+    grid-column:1;grid-row:1;position:relative;inset:auto;
+    display:flex!important;flex-direction:column;align-items:stretch;justify-content:flex-start;
+    width:100%;height:100%;min-width:0;min-height:0;margin:0;padding:12px 9px;gap:10px;
+    overflow:auto;overscroll-behavior:contain;border:1px solid var(--story-border);border-radius:16px;
+    background:var(--yoru-tool,#101116);
+  }
+  body:has(#chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"])) .topbar>.brand{
+    margin:0;justify-content:center;flex-shrink:0;
+  }
+  body:has(#chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"])) .topbar>nav{
+    display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0;width:100%;flex:1 0 auto;
+  }
+  body:has(#chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"])) .topbar>nav :is(button,a){
+    min-height:40px;max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;
+  }
+  body:has(#chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"])) .app-shell>main{
+    grid-column:2;grid-row:1;min-width:0;height:100%;
+  }
+  body:has(#chat-view.active.bao-workspace-nav-collapsed[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"])) .topbar>:not(.brand):not(#bao-story-nav-toggle),
+  body:has(#chat-view.active.bao-workspace-nav-collapsed[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"])) .topbar .brand-wordmark{display:none!important}
+  body:has(#chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"])) #bao-story-nav-toggle,
+  #chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]) #bao-story-tools-toggle{
+    display:inline-flex;align-items:center;justify-content:center;min-height:40px;min-width:40px;padding:6px 9px;
+    color:var(--yoru-story-text,var(--story-text));background:var(--yoru-control,var(--yoru-tool-raised));
+    border:1px solid var(--story-border);border-radius:9px;font-size:13px;cursor:pointer;flex-shrink:0;
+  }
+  #chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]){padding-block:0}
+  #chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]) .chat-layout{
+    grid-template-columns:minmax(0,1fr) clamp(228px,17vw,300px)!important;grid-template-rows:minmax(0,1fr);
+    align-items:stretch;gap:12px;
+  }
+  #chat-view.active.bao-workspace-tools-collapsed[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]) .chat-layout{
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+  #chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]) .chat-main{
+    grid-column:1;grid-row:1;min-width:0;width:100%;
+  }
+  #chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]) .chat-layout>aside:not(.bao-status-rail){
+    grid-column:2;grid-row:1;display:flex!important;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;
+    overscroll-behavior:contain;align-self:stretch;min-width:0;
+  }
+  #chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]) .chat-layout>aside:not(.bao-status-rail)>*{flex-shrink:0}
+  #chat-view.active[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]) .chat-layout>aside:not(.bao-status-rail) #bao-chat-tool-groups{display:grid!important}
+  #chat-view.active.bao-workspace-tools-collapsed[data-bao-surface="play"]:is([data-bao-stage-shell="reader"],[data-bao-stage-shell="gameplay"]) .chat-layout>aside:not(.bao-status-rail){display:none!important}
+  #bao-story-nav-toggle:focus-visible,#bao-story-tools-toggle:focus-visible{outline:2px solid var(--yoru-lantern,#d6aa73);outline-offset:2px}
+}
