@@ -226,7 +226,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => window.BAOEnsureStoryLibrary())
     .then(() => loadBAOScript("js/context-pack-resume.js?v=5"))
     .then(() => loadBAOScript("js/story-backup.js?v=5"))
-    .then(() => loadBAOOptionalGroup("google-drive", ["js/google-drive-config.js", "js/google-drive-sync.js?v=7"]))
+    .then(() => loadBAOOptionalGroup("google-drive", ["js/google-drive-config.js?v=2", "js/google-drive-sync.js?v=7"]))
     .then(() => loadBAOScript("js/prompt-cache.js?v=14"))
     .then(() => loadBAOScript("js/prompt-orchestrator.js?v=8"))
     .then(() => loadBAOScript("js/episodic-memory.js?v=6"))
