@@ -264,6 +264,12 @@
     const quick = document.createElement('nav');
     quick.className = 'bao-mobile-quick';
     quick.setAttribute('aria-label', '手機常用功能');
+    // Keep the native input and existing image validation/consent pipeline.
+    // Dispatch the original button within this user gesture (no auto-send).
+    const imagePicker = document.getElementById('story-image-pick');
+    if (imagePicker) makeAction(quick, '上傳圖片', () => {
+      document.getElementById('story-image-pick')?.click();
+    }, { 'data-tool-route': 'story-image', 'data-search-keywords': '圖片 照片 附件 Vision' });
     makeAction(quick, '舞臺資訊', () => {
       if (window.BAOStorySurface?.openStatus) BAOStorySurface.openStatus();
       else togglePanels();
@@ -397,6 +403,7 @@
       tools.addEventListener('click', openTools);
       composer.insertBefore(tools, input);
     }
+    tools.dataset.imageShortcutReady = 'true';
 
     let inspire = composer.querySelector('#bao-mobile-composer-inspire');
     if (!inspire) {
