@@ -65,6 +65,11 @@ assert.equal(gemini38Router.model, 'google/gemini-3.8-flash');
 assert.equal(gemini38Router.worker.binding, 'MODELS_JSON_EXTRA');
 assert.equal(gemini38Router.worker.aws_openrouter_relay, true);
 
+for (const route of [gemini38Official, gemini38Router]) {
+  assert.equal(route.pricing.next.effective_from, "2027-01-01T00:00:00Z");
+  assert.deepEqual([route.pricing.next.input, route.pricing.next.output, route.pricing.next.cache], [1.5, 7.5, .15]);
+}
+
 const gemma4 = requireRoute('gemma-4-31b-it', 'openrouter');
 assert.equal(gemma4.model, 'google/gemma-4-31b-it');
 assert.deepEqual([gemma4.pricing.input, gemma4.pricing.output, gemma4.pricing.cache], [0.09, 0.34, 0.05]);

@@ -776,7 +776,8 @@ const WorkerProviderTransport = (() => {
     player = null,
     sessionId = "",
     requestKind = "chat",
-    responseFormat = undefined
+    responseFormat = undefined,
+    pricingSnapshot = undefined
   ) {
     let attemptCount = 0;
     const fetchGeneration = (...args) => { attemptCount += 1; return fetch(...args); };
@@ -786,7 +787,7 @@ const WorkerProviderTransport = (() => {
       false;
   
     const configuredModel =
-      modelConfig(
+      pricingSnapshot ?? modelConfig(
         env,
         provider,
         model
