@@ -113,6 +113,7 @@
   const bindPublicNotices = section => {
     const launcher = section.querySelector('[data-bao-player-action="notices"]');
     const modal = $("bao-public-notices");
+    window.BAOOfficialInbox?.mount(modal.querySelector("[data-official-inbox]"));
     const status = modal.querySelector("[data-notice-status]");
     const list = modal.querySelector("[data-notice-list]");
     let generation = 0, pending = null;
@@ -222,6 +223,7 @@
             <h2 id="bao-public-notices-title">夜灣官方公告</h2>
             <p>平台公開消息，與故事手機及 NPC 通知分開。不需登入。</p>
             <p role="status" data-notice-status></p><dl data-notice-list></dl>
+            <section data-official-inbox aria-label="官方通知與客服"></section>
             <div class="bao-player-actions"><button class="secondary" type="button" data-notice-reload>重新整理公告</button><button class="secondary" type="button" data-notice-close>返回我的桌面</button></div>
           </dialog>
           <dialog id="bao-personal-services" class="bao-personal-services" aria-labelledby="bao-personal-services-title">

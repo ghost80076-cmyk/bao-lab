@@ -1,4 +1,5 @@
 import { WorkerUsageSignals } from "./usage-signals.js";
+import { officialAccountRoute } from "./official-inbox.js";
 
 import {
   adminAuthorized,
@@ -73,6 +74,8 @@ async function adminRoute(
   if (path === "/admin/usage-signals" && request.method === "GET") {
     return WorkerUsageSignals.report(db, env);
   }
+
+  if(path==="/admin/official-inbox")return officialAccountRoute(request,url,env,db,true);
 
   const publicationResponse =
     await adminPublicationRoute(

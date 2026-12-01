@@ -27,6 +27,7 @@
     "modules/legacy-chat-settlement.js",
     "modules/model-pricing.js",
     "modules/number-utils.js",
+    "modules/official-inbox.js",
     "modules/provider-control.js",
     "modules/provider-routing.js",
     "modules/provider-transport.js",
