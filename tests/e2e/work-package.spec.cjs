@@ -199,6 +199,7 @@ test('private role Drive panel moves one selected card between separate browser 
     await source.getByRole('button',{name:'確認備份自己有權儲存的角色'}).click();
     await expect(source.getByRole('status')).toContainText('私人角色已備份');
     await expect.poll(()=>cloud.length).toBe(1);
+    expect(JSON.parse(cloud[0].text).record.character.system_prompt).toBe('更新後的私人設定');
     await target.getByRole('button',{name:'下載雲端角色'}).click();
     phone.once('dialog',dialog=>dialog.accept());
     await target.getByRole('button',{name:'下載到本機'}).click();

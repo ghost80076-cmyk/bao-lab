@@ -448,7 +448,7 @@
           if(entry.conflict)label.textContent+='｜雲端版本衝突，保留資料待確認';
           else if(entry.deleted)label.textContent+='｜已刪除雲端備份（本機角色保留）';
           action.onclick=async()=>{
-            action.disabled=true;
+            action.disabled=true;note('正在檢查私人角色…');
             try{
               ensure();
               const ids=await publicIds();ensure();
@@ -463,13 +463,14 @@
                 const confirm=document.createElement('button');confirm.type='button';confirm.textContent='確認備份自己有權儲存的角色';
                 row.append(preview,confirm);
                 confirm.onclick=async()=>{
-                  confirm.disabled=true;
+                  confirm.disabled=true;note('正在檢查私人角色…');
                   try{
                     ensure();
                     const current=await engine.exportPrivateCharacter(entry.id);ensure();
                     const checked=await window.BAOPrivateCharacterSyncCore.prepare(current,{selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:ids});
                     if(checked.fingerprint!==prior.fingerprint)throw new Error('角色內容已變更，請重新選取。');
                     ensure();
+                    note('正在備份私人角色…');
                     const input={id:entry.id,direction:'upload',selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:ids,record:current,ensureSelection:ensure};
                     let result=await transferPrivateCharacter(input);
                     if(result.status==='deleted'&&window.confirm('此角色的雲端備份先前已刪除。確定重新建立備份？')){
@@ -481,6 +482,7 @@
               }else{
                 if(!window.confirm('將選取的私人角色下載到本機？若本機有未同步修改，將保留兩端資料，不會覆寫。'))return;
                 ensure();
+                note('正在下載私人角色…');
                 const result=await transferPrivateCharacter({id:entry.id,direction:'download',selected:true,publicIds:ids,ensureSelection:ensure,
                   restoreLocal:async(envelope,sessionEnsure,baseline)=>{
                     const guard=()=>{ensure();sessionEnsure();};
@@ -505,7 +507,7 @@
             const remove=document.createElement('button');remove.type='button';remove.textContent='刪除雲端角色備份';
             remove.onclick=async()=>{
               if(!window.confirm('刪除選取角色的 Google Drive 備份？本機角色及故事不會刪除。'))return;
-              remove.disabled=true;
+              remove.disabled=true;note('正在刪除雲端角色備份…');
               try{
                 ensure();const ids=await publicIds();ensure();
                 const result=await transferPrivateCharacter({id:entry.id,direction:'delete',selected:true,deleteConfirmed:true,publicIds:ids,ensureSelection:ensure});

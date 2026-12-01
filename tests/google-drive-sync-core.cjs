@@ -315,6 +315,13 @@ async function privateTransportTest(){
   duplicate=true;assert.equal((await sync.transferPrivateCharacter(opts)).status,'conflict');
   assert.equal((await sync.listPrivateCharacters())[0].conflict,true);
   assert.equal((await sync.transferPrivateCharacter(opts)).status,'conflict');
+  sync.disconnect();token='c';await sync.connect();duplicate=false;
+  assert.equal((await sync.transferPrivateCharacter(opts)).status,'uploaded');
+  duplicate=true;
+  assert.equal((await sync.transferPrivateCharacter({...opts,record:changed})).status,'conflict');
+  const preserved=store.get('Bearer c');
+  assert.equal(preserved.length,3,'concurrent duplicate replacement must retain the original and new copies');
+  assert.ok(preserved.some(file=>JSON.parse(file.bytes.toString()).record.character.greeting==='Hello'));
   sync.disconnect();token='a';await sync.connect();revokeDuringRead=true;
   await assert.rejects(sync.transferPrivateCharacter({...opts,direction:'download'}),/帳號或授權/);
   assert.equal(calls.filter(x=>x.method==='PATCH').length,0);
