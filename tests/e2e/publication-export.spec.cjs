@@ -115,11 +115,14 @@ test('official admin sends to one explicit account, not the public announcement 
     return route.fulfill({headers,json:url.pathname==='/admin/players'?{players:[]}:{providers:[],routes:[]}});
   });
   await page.goto('/admin-wallet.html');const panel=page.locator('[data-official-admin]');
-  await panel.getByRole('button',{name:'讀取帳號通知與客服'}).click();await expect(panel.getByRole('status')).toContainText('結果未確認');
+  await expect(panel).toBeHidden();
+  await expect(page.locator('#admin-dashboard a[href="#admin-official-notifications"]')).toBeVisible();
   await page.locator('#admin-token').fill('fixture-admin');await page.locator('#connect').click();
   await expect(page.locator('#connect-message')).toContainText('管理員驗證成功');
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button',{name:'讀取通知'}).click();
   await panel.getByLabel('收件玩家公開編號（也可用於篩選）').fill('public-fixture');
-  await panel.getByLabel('訊息類型').selectOption('notice');
+  await expect(panel.locator('select')).toHaveCount(0);
   await panel.getByLabel('主旨',{exact:true}).fill('指定通知');
   await panel.getByLabel('內文',{exact:true}).fill('合成通知內容');
   page.once('dialog',d=>d.dismiss());await panel.getByRole('button',{name:'送出',exact:true}).click();expect(writes).toHaveLength(0);

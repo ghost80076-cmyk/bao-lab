@@ -4,7 +4,7 @@ import { adminAuthorized } from "./admin-auth.js";
 import { accountAuthAllowed, authNetworkIdentity } from "./account-rate-limit.js";
 
 // Official account communications only. No story, model, media or billing data.
-const OFFICIAL_LIMITS = Object.freeze({total:1000, owner:20, messages:30, text:2000, subject:120, retentionDays:90, page:20});
+const OFFICIAL_LIMITS = Object.freeze({total:1000, owner:20, text:2000, subject:120, retentionDays:90, page:20});
 const officialId = value => typeof value==="string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const officialText = (value,limit) => typeof value==="string" && value.trim().length>0 && value.length<=limit;
 const officialMissing = error => /no such table: (?:main\.)?official_cases\b/i.test(String(error?.message));
@@ -69,11 +69,12 @@ async function officialAccountRoute(request,url,env,db,admin=false){
     if(!body||Array.isArray(body)||typeof body!=="object")return fail("invalid_official_request",400);
     const {action,id,revision}=body;
     if(!officialId(id))return fail("invalid_official_id",400);
-    const allowed={create:["action","id","kind","subject","text","player","confirmed"],reply:["action","id","revision","message_id","text","confirmed"],read:["action","id","revision"],close:["action","id","revision"],delete:["action","id","revision","confirmed"]};
+    const allowed={create:["action","id","kind","subject","text","player","confirmed"],read:["action","id","revision"],delete:["action","id","revision","confirmed"]};
+    if(action==="reply"||action==="close"||(!admin&&action==="create")||(action==="create"&&body.kind!=="notice"))return fail("official_support_removed",410);
     if(!Object.hasOwn(allowed,action)||Object.keys(body).some(key=>!allowed[action].includes(key)))return fail("invalid_official_request",400);
     if(action==="create"){
       const {kind,subject,text,confirmed}=body;
-      if(!["notice","support"].includes(kind)||(!admin&&kind!=="support")||(!admin&&body.player!==undefined)||!officialText(subject,120)||!officialText(text,2000)||confirmed!==true)return fail("invalid_official_message",400);
+      if(!admin||kind!=="notice"||!officialText(subject,120)||!officialText(text,2000)||confirmed!==true)return fail("invalid_official_message",400);
       if(admin){
         if(typeof body.player!=="string"||!body.player.trim()||body.player.length>80)return fail("invalid_official_player",400);
         owner=await db.prepare("SELECT p.id,p.public_id FROM players p JOIN accounts a ON a.player_id=p.id WHERE p.public_id=? AND p.enabled=1 AND a.enabled=1 LIMIT 1").bind(body.player.trim()).first();
@@ -93,12 +94,6 @@ async function officialAccountRoute(request,url,env,db,admin=false){
     if(!Number.isSafeInteger(revision)||revision<1)return fail("invalid_official_revision",400);
     const row=await load(id);
     if(!row)return fail("official_not_found",404);
-    const messages=JSON.parse(row.messages_json);
-    if(action==="reply"){
-      if(body.confirmed!==true||!officialId(body.message_id)||!officialText(body.text,2000))return fail("invalid_official_message",400);
-      const prior=messages.find(m=>m.id===body.message_id);
-      if(prior)return prior.actor===actor&&prior.text===body.text.trim()?json({item:officialView(row,admin,true)}):fail("official_conflict",409);
-    }
     if(row.revision!==revision)return fail("official_conflict",409);
     if(action==="read"){
       const seen=admin?"admin_seen":"player_seen";
@@ -110,17 +105,7 @@ async function officialAccountRoute(request,url,env,db,admin=false){
       const result=await db.prepare("DELETE FROM official_cases WHERE id=? AND player_id=? AND revision=?").bind(id,row.player_id,revision).run();
       return result.meta?.changes===1?json({deleted:true}):fail("official_conflict",409);
     }
-    if(row.kind!=="support"||row.closed_at)return fail("official_case_closed",409);
-    let result;
-    if(action==="close"){
-      result=await db.prepare("UPDATE official_cases SET closed_at=?,expires_at=?,updated_at=?,revision=revision+1 WHERE id=? AND player_id=? AND revision=? AND closed_at IS NULL").bind(now,officialExpiry(),now,id,row.player_id,revision).run();
-    }else{
-      if(messages.length>=OFFICIAL_LIMITS.messages)return fail("official_case_limit",409);
-      messages.push({id:body.message_id,actor,text:body.text.trim(),at:now});
-      const seen=admin?"admin_seen":"player_seen";
-      result=await db.prepare("UPDATE official_cases SET messages_json=?,updated_at=?,revision=revision+1,"+seen+"=revision+1 WHERE id=? AND player_id=? AND revision=? AND closed_at IS NULL").bind(JSON.stringify(messages),now,id,row.player_id,revision).run();
-    }
-    return result.meta?.changes===1?json({item:officialView(await load(id),admin,true)}):fail("official_conflict",409);
+    return fail("invalid_official_request",400);
   }catch(error){
     if(["empty_body","invalid_json","request_too_large"].includes(error?.message))return fail("invalid_official_request",error.message==="request_too_large"?413:400);
     // Avoid dumping message contents, account identifiers or SQL bindings.

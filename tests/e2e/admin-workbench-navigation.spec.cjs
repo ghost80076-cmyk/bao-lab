@@ -44,6 +44,7 @@ for (const width of [320, 390, 1280]) {
       ['點數加值','admin-topup'],
       ['作品上架','character-publish-admin'],
       ['官方公告','admin-public-notices'],
+      ['玩家通知','admin-official-notifications'],
       ['使用統計','admin-usage-signals']
     ]) {
       await expect(nav.getByRole('link', { name: label })).toHaveAttribute('href', '#' + target);
@@ -58,15 +59,27 @@ for (const width of [320, 390, 1280]) {
     expect(initialWidth).toBeLessThanOrEqual(width + 1);
     const shortcuts = await nav.evaluate(node => ({
       client:node.clientWidth, scroll:node.scrollWidth,
-      linkHeight:node.querySelector('a').getBoundingClientRect().height
+      columns:getComputedStyle(node).gridTemplateColumns.split(' ').length,
+      links:[...node.querySelectorAll('a:not([hidden])')].map(link=>({height:link.getBoundingClientRect().height,left:link.getBoundingClientRect().left,right:link.getBoundingClientRect().right})),
+      left:node.getBoundingClientRect().left,right:node.getBoundingClientRect().right
     }));
-    expect(shortcuts.linkHeight).toBeGreaterThanOrEqual(44);
-    if (width <= 390) expect(shortcuts.scroll).toBeGreaterThan(shortcuts.client);
+    expect(shortcuts.columns).toBe(width <= 390 ? 2 : 4);
+    expect(shortcuts.scroll).toBeLessThanOrEqual(shortcuts.client + 1);
+    for (const link of shortcuts.links) {
+      expect(link.height).toBeGreaterThanOrEqual(44);
+      expect(link.left).toBeGreaterThanOrEqual(shortcuts.left);
+      expect(link.right).toBeLessThanOrEqual(shortcuts.right);
+    }
 
     await nav.getByRole('link', { name:'作品上架' }).click();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#character-publish-admin');
     await expect(page.locator('#character-publish-admin')).toBeVisible();
     await expect(page.locator('#character-publish-admin > p.note').first()).toContainText('角色卡創作室');
+    await page.locator('#character-publish-admin').getByRole('link',{name:'返回管理導覽'}).click();
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#admin-dashboard');
+    await nav.getByRole('link',{name:'玩家通知'}).click();
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#admin-official-notifications');
+    await expect(page.locator('[data-official-admin]')).toBeHidden();
     await page.locator('#admin-token').fill('synthetic-token-not-a-secret');
     await page.getByRole('button', { name:'驗證並載入玩家' }).click();
     await expect(page.locator('#connect-message')).toContainText('驗證成功');
