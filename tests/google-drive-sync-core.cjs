@@ -248,7 +248,7 @@ async function privateTransportTest(){
   const store=new Map(),calls=[];
   let token='a',revokeDuringRead=false,duplicate=false;
   const response=(value,status=200)=>({ok:status<400,status,json:async()=>value});
-  const core={prepare:(r,o)=>Core.prepare(r,{...o,cryptoProvider:webcrypto}),restore:(e,o)=>Core.restore(e,{...o,cryptoProvider:webcrypto})};
+  const core={prepare:(r,o)=>Core.prepare(r,{...o,cryptoProvider:webcrypto}),restore:(e,o)=>Core.restore(JSON.parse(JSON.stringify(e)),{...o,cryptoProvider:webcrypto})};
   const lib={open:async()=>true,install(){},refs:()=>({})};
   const cfg={clientId:'fixture'};
   const Storage={saveStory:()=>true};
