@@ -183,7 +183,7 @@ const App = {
       use_case:route.use_case||model.use_case||"",
       cache:route.cache||model.cache||"unknown",
       explicit_cache:route.explicit_cache??model.explicit_cache,
-      pricing:route.pricing??model.pricing??null,
+      get pricing(){const p=route.pricing??model.pricing??null;const next=p?.next;return next&&Date.now()>=Date.parse(next.effective_from)?{...p,...next}:p},
       docs_url:route.docs_url||model.docs_url||null,
       capabilities:route.capabilities??model.capabilities??null,
       memory_policy:route.memory_policy??model.memory_policy??null,
