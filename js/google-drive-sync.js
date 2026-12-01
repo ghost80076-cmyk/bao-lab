@@ -13,6 +13,7 @@
   let token = '';
   let expiresAt = 0;
   let account = '';
+  let connectionEpoch = 0;
   let busy = false;
   let timer = null;
   let scriptPromise = null;
@@ -170,6 +171,7 @@
     if (!CLIENT_ID) throw new Error('站長尚未設定 Google OAuth Client ID；Google 登入目前未開放。');
     if (busy) throw new Error('Google Drive 正在處理其他操作，請稍後再試。');
     busy = true;
+    connectionEpoch++;
     // Never associate a newly granted token with the previous Drive identity.
     token = ''; expiresAt = 0; account = '';
     if (timer) { clearTimeout(timer); timer = null; }
@@ -200,6 +202,7 @@
     }
   }
   function disconnect() {
+    connectionEpoch++;
     token = ''; expiresAt = 0; account = '';
     if (timer) clearTimeout(timer);
     note('已在這個頁面中中斷連結；本機故事不受影響。'); refresh();
@@ -401,11 +404,108 @@
       } catch (error) { note(errorText(error)); }
       finally { busy = false; refresh(); }
     };
-    panel.append(title, description, autoLabel, actions, status, listing);
+    const privateSection = document.createElement('section');
+    privateSection.hidden = window.BAOGoogleDriveConfig?.privateCharacterSyncEnabled !== true;
+    const privateTitle=document.createElement('h3');privateTitle.textContent='私人角色庫';
+    const privateHint=document.createElement('p');privateHint.textContent='選擇自己的角色，手動備份到同一 Google 帳號。角色不公開，與故事同步分開；雲端 JSON 沒有端對端加密。';
+    const privateActions=document.createElement('div');
+    privateActions.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
+    const privateLocal=document.createElement('button');privateLocal.type='button';privateLocal.textContent='備份本機角色';
+    const privateCloud=document.createElement('button');privateCloud.type='button';privateCloud.textContent='下載雲端角色';
+    const privateListing=document.createElement('div');
+    privateActions.append(privateLocal,privateCloud);
+    privateSection.append(privateTitle,privateHint,privateActions,privateListing);
+    let selectionEpoch=0;
+    const clearPrivate=()=>{selectionEpoch++;privateListing.replaceChildren();};
+    const publicIds=async()=>{
+      const response=await fetch('data/characters.json',{cache:'no-store'});
+      if(!response.ok)throw new Error('無法確認公開角色目錄，已停止。');
+      const data=await response.json();
+      if(!Array.isArray(data)||data.some(x=>typeof x.id!=='string'))throw new Error('公開角色目錄無效。');
+      return data.map(x=>x.id);
+    };
+    const showPrivate=async direction=>{
+      clearPrivate();
+      const selection=selectionEpoch,epoch=connectionEpoch;
+      const ensure=()=>{
+        if(selection!==selectionEpoch||epoch!==connectionEpoch||!connected()||!panel.hasAttribute('open'))
+          throw new Error('角色選取已失效，請重新選擇。');
+      };
+      const engine=window.CharacterEngine || (typeof CharacterEngine!=='undefined'?CharacterEngine:null);
+      try{
+        ensure();
+        if(!engine?.exportPrivateCharacter||!engine?.restorePrivateCharacter||!window.BAOPrivateCharacterSyncCore)
+          throw new Error('角色庫尚未準備完成，請稍後重試。');
+        await engine.readyCustomLibrary();ensure();
+        const local=await engine.loadCustomAsync();ensure();
+        const entries=direction==='upload'?local.map(x=>({id:x.id,name:x.name})):await listPrivateCharacters();
+        ensure();
+        for(const entry of entries){
+          const row=document.createElement('div');row.style.cssText='margin:10px 0;overflow-wrap:anywhere';
+          const label=document.createElement('p');label.textContent=entry.name||entry.id;
+          const action=document.createElement('button');action.type='button';action.textContent=direction==='upload'?'選取備份':'下載到本機';
+          action.disabled=Boolean(entry.conflict);
+          if(entry.conflict)label.textContent+='｜有重複雲端版本，保留資料待確認';
+          action.onclick=async()=>{
+            action.disabled=true;
+            try{
+              ensure();
+              const ids=await publicIds();ensure();
+              if(direction==='upload'){
+                const record=await engine.exportPrivateCharacter(entry.id);ensure();
+                if(!record)throw new Error('找不到本機角色。');
+                const prior=await window.BAOPrivateCharacterSyncCore.prepare(record,{selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:ids});
+                const preview=document.createElement('details');const summary=document.createElement('summary');summary.textContent='檢視將上傳的角色設定（含世界書及正則）';
+                const pre=document.createElement('pre');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto';pre.textContent=JSON.stringify(prior.record.character,null,2);
+                const media=document.createElement('p');media.textContent='本機素材：'+prior.record.assets.length+' 張圖片'+(prior.record.cover?'及封面':'')+'。不含聊天、API Key；作者文字請自行確認沒有秘密。';
+                preview.append(summary,pre,media);preview.open=true;
+                const confirm=document.createElement('button');confirm.type='button';confirm.textContent='確認備份自己有權儲存的角色';
+                row.append(preview,confirm);
+                confirm.onclick=async()=>{
+                  confirm.disabled=true;
+                  try{
+                    ensure();
+                    const current=await engine.exportPrivateCharacter(entry.id);ensure();
+                    const checked=await window.BAOPrivateCharacterSyncCore.prepare(current,{selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:ids});
+                    if(checked.fingerprint!==prior.fingerprint)throw new Error('角色內容已變更，請重新選取。');
+                    ensure();
+                    const result=await transferPrivateCharacter({id:entry.id,direction:'upload',selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:ids,record:current,ensureSelection:ensure});
+                    note(result.status==='uploaded'?'私人角色已備份。':result.status==='unchanged'?'雲端已有相同角色。':'雲端已有不同或重複版本，已保留資料，未覆寫。');
+                  }catch(error){note(errorText(error));}finally{confirm.disabled=false;}
+                };
+              }else{
+                if(!window.confirm('將選取的私人角色下載到本機？若已有同 ID 角色，不會覆寫。'))return;
+                ensure();
+                const result=await transferPrivateCharacter({id:entry.id,direction:'download',selected:true,publicIds:ids,ensureSelection:ensure,
+                  restoreLocal:async(envelope,sessionEnsure)=>{
+                    const guard=()=>{ensure();sessionEnsure();};
+                    guard();
+                    const existing=await engine.exportPrivateCharacter(entry.id);guard();
+                    if(existing){
+                      const prepared=await window.BAOPrivateCharacterSyncCore.prepare(existing,{selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:ids});
+                      return prepared.fingerprint===envelope.fingerprint?'unchanged':'conflict';
+                    }
+                    await engine.restorePrivateCharacter(envelope,ids,guard);
+                    return 'downloaded';
+                  }});
+                note(result.status==='downloaded'?'已下載私人角色，可從原角色庫開啟。':result.status==='unchanged'?'本機已有相同角色。':'未下載：找不到備份或有版本衝突，原資料保留。');
+              }
+            }catch(error){note(errorText(error));}finally{action.disabled=direction==='upload'&&Boolean(row.querySelector('details'));}
+          };
+          row.append(label,action);privateListing.append(row);
+        }
+        if(!entries.length)privateListing.textContent=direction==='upload'?'沒有本機私人角色。':'沒有私人角色雲端備份。';
+      }catch(error){note(errorText(error));}
+    };
+    privateLocal.onclick=()=>showPrivate('upload');
+    privateCloud.onclick=()=>showPrivate('download');
+    panel.addEventListener('close',clearPrivate);
+    panel.append(title, description, autoLabel, actions, status, listing,privateSection);
     document.body.append(panel);
     note = message => { status.textContent = message; };
     refresh = () => {
       manageButton.disabled = busy || !connected();
+      privateLocal.disabled=busy||!connected();privateCloud.disabled=busy||!connected();
       connectButton.textContent = connected() ? '重新連結' : '連結 Google';
       connectButton.disabled = busy || !CLIENT_ID;
       syncButton.disabled = busy || !connected();
@@ -418,9 +518,9 @@
       if (CLIENT_ID && !window.google?.accounts?.oauth2) ensureGIS().catch(error => note(errorText(error)));
     };
     closeButton.onclick = () => panel.close ? panel.close() : panel.removeAttribute('open');
-    connectButton.onclick = async () => { try { await connect(); } catch (error) { note(errorText(error)); refresh(); } };
+    connectButton.onclick = async () => { clearPrivate(); try { await connect(); } catch (error) { note(errorText(error)); refresh(); } };
     syncButton.onclick = () => sync().catch(error => note(errorText(error)));
-    disconnectButton.onclick = disconnect;
+    disconnectButton.onclick = () => { clearPrivate(); disconnect(); };
     auto.onchange = () => {
       localStorage.setItem(autoKey, auto.checked ? 'yes' : 'no');
       if (auto.checked) schedule(); else clearTimeout(timer);
@@ -428,7 +528,147 @@
     note(CLIENT_ID ? '尚未連結 Google。第一次同步前建議先匯出一份故事備份。' : '站長尚未完成 Google OAuth 設定，因此連結與同步按鈕暫時停用。本機故事仍可照常遊玩。');
     refresh();
   }
-  window.BAOGoogleDriveSync = { connect, disconnect, sync, listRemote, restoreStableBundle, connected, filename, deleteCloudStory };
+
+  // P7a-2: a separate, manually invoked, create-only character transport.
+  // Keep disabled until data transfer and real OAuth acceptance are approved.
+  const PRIVATE_PREFIX = 'bao-lab-private-character-v1-';
+  const privateId = id => typeof id === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(id) &&
+    !['constructor','prototype','__proto__'].includes(id);
+  const privateFilename = id => PRIVATE_PREFIX + id + '.json';
+  const MAX_PRIVATE_BYTES = 104 * 1024 * 1024; // JSON representation of the existing P7a-1 media/JSON limits.
+  async function withPrivateSession(action) {
+    if (window.BAOGoogleDriveConfig?.privateCharacterSyncEnabled !== true)
+      throw new Error('私人角色同步尚未開放。');
+    if (busy || !connected()) throw new Error('請先連結 Google Drive，並等待目前操作完成。');
+    const expectedAccount = account, expectedToken = token, expectedEpoch=connectionEpoch;
+    const ensure = () => {
+      if (!connected() || account !== expectedAccount || token !== expectedToken || connectionEpoch!==expectedEpoch)
+        throw new Error('Google Drive 帳號或授權已變更，本次私人角色同步停止。');
+    };
+    const scopedRequest = async (url, options) => {
+      ensure();
+      const response = await request(url, options);
+      ensure();
+      return response;
+    };
+    busy = true; refresh();
+    try {
+      const result = await action(scopedRequest, ensure);
+      ensure();
+      return result;
+    } finally { busy = false; refresh(); }
+  }
+  async function listPrivateFiles(scopedRequest, ensure, id) {
+    const files = [], pages = new Set();
+    let page = '';
+    do {
+      const query = new URLSearchParams({
+        spaces:'appDataFolder',
+        q:(id ? "name = '" + privateFilename(id) + "'" : "name contains '" + PRIVATE_PREFIX + "'") + " and trashed = false",
+        pageSize:'1000', fields:'nextPageToken,incompleteSearch,files(id,name,version,size)'
+      });
+      if (page) query.set('pageToken',page);
+      const data = await (await scopedRequest(DRIVE+'/files?'+query)).json();
+      ensure();
+      if (data.incompleteSearch || !Array.isArray(data.files)) throw new Error('私人角色雲端清單不完整。');
+      for (const file of data.files) {
+        if (typeof file.name !== 'string' || !file.name.startsWith(PRIVATE_PREFIX) || !file.name.endsWith('.json')) continue;
+        const characterId = file.name.slice(PRIVATE_PREFIX.length,-5);
+        if (!privateId(characterId) || (id && characterId!==id)) continue;
+        if (typeof file.id!=='string' || !file.id || file.version==null) throw new Error('私人角色雲端檔案識別無效。');
+        files.push({...file,characterId});
+      }
+      page = data.nextPageToken || '';
+      if (page && pages.has(page)) throw new Error('私人角色雲端清單分頁異常。');
+      if (page) pages.add(page);
+    } while(page);
+    return files;
+  }
+  // Listing exposes IDs only, not card content, account identifiers or credentials.
+  async function listPrivateCharacters() {
+    return withPrivateSession(async (scopedRequest, ensure)=>{
+      const files=await listPrivateFiles(scopedRequest,ensure);
+      const counts=new Map();
+      for(const file of files)counts.set(file.characterId,(counts.get(file.characterId)||0)+1);
+      return [...counts].map(([id,count])=>({id,conflict:count>1}));
+    });
+  }
+  async function readPrivateEnvelope(file, scopedRequest, ensure, core, options) {
+    const size=Number(file.size);
+    if (!Number.isSafeInteger(size)||size<=0||size>MAX_PRIVATE_BYTES) throw new Error('私人角色雲端檔案容量無效。');
+    const response=await scopedRequest(DRIVE+'/files/'+encodeURIComponent(file.id)+'?alt=media');
+    // Do not parse arbitrary unbounded remote JSON.
+    if (!response.body?.getReader) throw new Error('瀏覽器無法安全讀取私人角色備份。');
+    const reader=response.body.getReader(), decoder=new TextDecoder('utf-8',{fatal:true});
+    let bytes=0, text='';
+    try {
+      for (;;) {
+        const {done,value}=await reader.read(); ensure();
+        if(done)break;
+        bytes+=value.byteLength;
+        if(bytes>size||bytes>MAX_PRIVATE_BYTES)throw new Error('私人角色備份容量超出宣告值。');
+        text+=decoder.decode(value,{stream:true});
+      }
+      text+=decoder.decode();
+    } catch(error) { await reader.cancel().catch(()=>{}); throw error; }
+    if(bytes!==size)throw new Error('私人角色備份長度不符。');
+    const envelope=JSON.parse(text);
+    if(envelope.id!==file.characterId)throw new Error('私人角色檔名與內容不一致。');
+    const record=await core.restore(envelope,options);ensure();
+    return {envelope,record};
+  }
+  async function transferPrivateCharacter(input={}) {
+    if (!privateId(input.id) || input.selected!==true || !['upload','download'].includes(input.direction))
+      throw new Error('請明確選取一張私人角色及操作方向。');
+    const core=window.BAOPrivateCharacterSyncCore;
+    if (!core)throw new Error('私人角色資料核心尚未載入。');
+    const options={selected:true,rightsConfirmed:input.rightsConfirmed,localRecordVerified:input.localRecordVerified,
+      publicIds:input.publicIds};
+    return withPrivateSession(async(scopedRequest,sessionEnsure)=>{
+      const ensure=()=>{sessionEnsure();input.ensureSelection?.();};
+      ensure();
+      // The caller must obtain this record from the existing local owner; never accept an imported card's own rights flag.
+      const envelope=input.direction==='upload' ? await core.prepare(input.record,options) : null;
+      ensure();
+      if(envelope && envelope.id!==input.id)throw new Error('選取的角色與資料不一致。');
+      const files=await listPrivateFiles(scopedRequest,ensure,input.id);
+      if(files.length>1)return {status:'conflict'};
+      if(files.length===1){
+        const remote=await readPrivateEnvelope(files[0],scopedRequest,ensure,core,options);
+        // Detect a change or duplicate introduced during the read; no local writes here.
+        const current=await listPrivateFiles(scopedRequest,ensure,input.id);
+        if(current.length!==1||current[0].id!==files[0].id||String(current[0].version)!==String(files[0].version))
+          return {status:'conflict'};
+        if(input.direction==='download'){
+          if(typeof input.restoreLocal==='function')return {status:await input.restoreLocal(remote.envelope,ensure)};
+          return {status:'download-candidate',record:remote.record,fingerprint:remote.envelope.fingerprint};
+        }
+        return {status:remote.envelope.fingerprint===envelope.fingerprint?'unchanged':'conflict'};
+      }
+      if(input.direction==='download')return {status:'not-found'};
+      const serialized=JSON.stringify(envelope);
+      if(new TextEncoder().encode(serialized).length>MAX_PRIVATE_BYTES)throw new Error('私人角色備份超過容量限制。');
+      const boundary='bao_'+crypto.randomUUID().replace(/-/g,'');
+      const body=new Blob([
+        '--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
+        JSON.stringify({name:privateFilename(input.id),parents:['appDataFolder'],mimeType:'application/json'}),
+        '\r\n--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
+        serialized,'\r\n--'+boundary+'--'
+      ]);
+      const created=await (await scopedRequest(UPLOAD+'/files?uploadType=multipart&fields=id,name,version',{method:'POST',
+        headers:{'Content-Type':'multipart/related; boundary='+boundary},body})).json();
+      ensure();
+      // Drive filenames are not unique. Simultaneous creates can leave duplicates.
+      // Preserve both; never PATCH/DELETE or retry an uncertain upload automatically.
+      const current=await listPrivateFiles(scopedRequest,ensure,input.id);
+      if(current.length!==1||current[0].id!==created.id||created.name!==privateFilename(input.id))
+        return {status:'conflict'};
+      const saved=await readPrivateEnvelope(current[0],scopedRequest,ensure,core,options);
+      return {status:saved.envelope.fingerprint===envelope.fingerprint?'uploaded':'conflict'};
+    });
+  }
+
+  window.BAOGoogleDriveSync = { connect, disconnect, sync, listRemote, restoreStableBundle, connected, filename, deleteCloudStory, listPrivateCharacters, transferPrivateCharacter };
   installUI();
   installSaveHook().catch(error => console.warn('BAO/LAB Google Drive save hook unavailable:', error));
 })();

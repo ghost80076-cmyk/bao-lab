@@ -71,8 +71,11 @@ test('P7a-1 private sync envelope round-trips actual local library records',asyn
     // Synthetic fixture only: use the existing importer on an empty target ID.
     // This does not make that importer safe for replacing a live synced card.
     CharacterEngine.removeCustom(id);await CharacterEngine.flushCustomLibrary();
-    await CharacterEngine.importCustomLibrary([restored]);
-    const saved=await getRecord();
+    await CharacterEngine.restorePrivateCharacter(envelope,[],()=>{});
+    let blocked=false;
+    try{await CharacterEngine.restorePrivateCharacter(envelope,[],()=>{});}catch{blocked=true;}
+    if(!blocked)throw new Error('Existing ID must not be overwritten');
+    const saved=await CharacterEngine.exportPrivateCharacter(id);
     const next=await BAOPrivateCharacterSyncCore.prepare(saved,opts);
     return {before:envelope.fingerprint,after:next.fingerprint,id,count:saved.assets.length,
       setting:saved.character.system_prompt,entries:saved.character.initial_state.worldbookLibrary.installed[0].entries.length,
@@ -91,4 +94,95 @@ test('P7a-1 private sync envelope round-trips actual local library records',asyn
     return (await BAOPrivateCharacterSyncCore.prepare(record,{selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:[]})).fingerprint;
   },result.id);
   expect(persisted).toBe(result.before);
+});
+
+
+test('private role Drive panel moves one selected card between separate browser contexts (mock OAuth)',async({browser})=>{
+  test.setTimeout(90000);
+  const cloud=[], requests=[];
+  const contexts=[];
+  const id='private-drive-panel-fixture';
+  const setup=async()=>{
+    const context=await browser.newContext({baseURL:'http://127.0.0.1:4173',serviceWorkers:'block'});contexts.push(context);
+    await context.addInitScript(()=>{
+      window.google={accounts:{oauth2:{initTokenClient:o=>({requestAccessToken(){
+        o.callback({access_token:'fixture-token',expires_in:3600});
+      }})}}};
+    });
+    const page=await context.newPage();
+    page.setDefaultTimeout(8000);
+    page.setDefaultNavigationTimeout(15000);
+    await page.route(/\/js\/google-drive-config\.js(?:\?.*)?$/,route=>route.fulfill({
+      contentType:'application/javascript',body:"window.BAOGoogleDriveConfig=Object.freeze({clientId:'mock-client',privateCharacterSyncEnabled:true});"
+    }));
+    await page.route(/^https:\/\/www\.googleapis\.com\/(?:upload\/)?drive\/v3\//,async route=>{
+      const req=route.request(),url=new URL(req.url()),method=req.method();
+      const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'authorization,content-type'};
+      if(method==='OPTIONS')return route.fulfill({status:204,headers:cors});
+      const reply=options=>route.fulfill({...options,headers:{...cors,...options.headers}});
+      requests.push({path:url.pathname,method});
+      if(req.headers().authorization!=='Bearer fixture-token')return reply({status:401,json:{}});
+      if(url.pathname.endsWith('/about'))return reply({json:{user:{permissionId:'same-mock-account'}}});
+      if(method==='POST'&&url.pathname==='/upload/drive/v3/files'){
+        const parts=req.postData().split('\r\n\r\n');
+        const meta=JSON.parse(parts[1].split('\r\n--')[0]);
+        const text=parts[2].split('\r\n--')[0];
+        const file={id:'private-file-'+cloud.length,name:meta.name,version:'1',size:String(Buffer.byteLength(text)),text};
+        cloud.push(file);
+        return reply({json:{id:file.id,name:file.name,version:file.version}});
+      }
+      if(method==='GET'&&url.pathname==='/drive/v3/files'){
+        return reply({json:{files:cloud.map(({text,...meta})=>meta),incompleteSearch:false}});
+      }
+      if(method==='GET'&&url.searchParams.get('alt')==='media'){
+        const file=cloud.find(x=>url.pathname.endsWith('/'+x.id));
+        return file?reply({contentType:'application/json',body:file.text}):reply({status:404,json:{}});
+      }
+      return reply({status:400,json:{error:{message:'unexpected mock route'}}});
+    });
+    await page.goto('./',{waitUntil:'domcontentloaded'});
+    await expect.poll(()=>page.evaluate(()=>({drive:Boolean(window.BAOGoogleDriveSync),core:Boolean(window.BAOPrivateCharacterSyncCore),library:typeof CharacterEngine!=='undefined'&&typeof CharacterEngine.exportPrivateCharacter==='function'})),{timeout:12000,message:'Drive and character library loader readiness'}).toEqual({drive:true,core:true,library:true});
+    return page;
+  };
+  const openPanel=async page=>{
+    await page.locator('#bao-drive-button').evaluate(el=>el.click());
+    const dialog=page.locator('#bao-drive-panel');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button',{name:'連結 Google',exact:true}).click();
+    await expect(dialog.getByRole('button',{name:'備份本機角色'})).toBeEnabled();
+    return dialog;
+  };
+  try{
+    const pc=await test.step('initialize desktop fixture',setup);
+    await pc.evaluate(async id=>{
+      await CharacterEngine.saveCustomAsync({id,name:'私人角色測試',greeting:'私人開場',system_prompt:'私人設定'});
+      await CharacterEngine.saveCustomAsync({id:'private-unselected-fixture',name:'不選取角色',greeting:'其他開場',system_prompt:'其他設定'});
+    },id);
+    const source=await openPanel(pc);
+    await source.getByRole('button',{name:'備份本機角色'}).click();
+    const selectedLabel=source.getByText('私人角色測試',{exact:true});
+    await expect(selectedLabel).toBeVisible();
+    await expect(source.getByText('不選取角色',{exact:true})).toBeVisible();
+    // A locator used by filter({has}) must be relative to its candidate, not rooted at the outer dialog.
+    const row=selectedLabel.locator('..');
+    await row.getByRole('button',{name:'選取備份',exact:true}).click();
+    await expect(source.getByText('檢視將上傳的角色設定（含世界書及正則）')).toBeVisible();
+    expect(cloud.length).toBe(0);
+    await source.getByRole('button',{name:'確認備份自己有權儲存的角色'}).click();
+    await expect(source.getByRole('status')).toContainText('私人角色已備份');
+    expect(cloud.length).toBe(1);
+    expect(cloud[0].name).toBe('bao-lab-private-character-v1-'+id+'.json');
+    const phone=await test.step('initialize independent phone fixture',setup);await phone.setViewportSize({width:390,height:844});
+    const target=await openPanel(phone);
+    await target.getByRole('button',{name:'下載雲端角色'}).click();
+    phone.once('dialog',dialog=>dialog.accept());
+    await target.getByRole('button',{name:'下載到本機'}).click();
+    await expect(target.getByRole('status')).toContainText('已下載私人角色');
+    const restored=await phone.evaluate(async id=>(await CharacterEngine.exportPrivateCharacter(id)).character,id);
+    expect(restored.system_prompt).toBe('私人設定');
+    expect(restored.greeting).toBe('私人開場');
+    expect(await phone.evaluate(()=>CharacterEngine.loadCustom().some(x=>x.id==='private-unselected-fixture'))).toBe(false);
+    expect(requests.filter(x=>x.method==='POST')).toHaveLength(1);
+    expect(requests.some(x=>['PATCH','DELETE'].includes(x.method))).toBe(false);
+  }finally{await Promise.allSettled(contexts.map(c=>c.close()));}
 });
