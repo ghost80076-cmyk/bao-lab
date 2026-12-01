@@ -13,6 +13,10 @@
 @media(max-width:820px) {
   #chat-view .composer:has(#story-image-pick) { flex-wrap:wrap!important; }
   #chat-view .composer:has(#story-image-pick) textarea { flex-basis:0!important; min-width:40px!important; }
+  /* The existing mobile Control Center owns the image entry. Keep the original
+     picker as a fallback until the mobile shortcut handler has mounted. */
+  #chat-view .composer:has(#bao-mobile-composer-tools[data-image-shortcut-ready]) #story-image-pick { display:none!important; }
+  #chat-view .composer:has(#bao-mobile-composer-tools[data-image-shortcut-ready]) textarea { flex-basis:0!important; min-width:0!important; }
   #chat-view .composer:has(#story-image-panel:not([hidden])) { max-height:none!important; }
   #chat-view #story-image-panel { max-height:85px; }
   #chat-view .composer:has(#story-image-panel:not([hidden])) #bao-mobile-composer-inspire { display:none!important; }
