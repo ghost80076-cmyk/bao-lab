@@ -367,3 +367,63 @@ test('author world setup is not bypassed by ordinary detail start', async ({page
   await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','advanced');
   await expect(page.locator('#chat-view')).not.toHaveClass(/active/);
 });
+
+// One-click entry must not reuse another work's player identity.
+const name='常用身分測試名', other='作品草稿測試名';
+async function arrange(page, {preferred=true,draft=false,startup=false}={}) {
+  await page.setViewportSize({width:390,height:844});
+  const posts=[];
+  await page.route('**/*', route=>{
+    const req=route.request();
+    if(req.method()==='POST') {posts.push(new URL(req.url()).origin);return route.abort();}
+    if(new URL(req.url()).origin!=='http://127.0.0.1:4173') return route.abort();
+    return route.continue();
+  });
+  await page.goto('/');
+  await page.waitForFunction(()=>window.BAOStoryActors && window.BAOQuickSetup && App.characters.length && window.BAOExtensionLoadHealth?.snapshot().story==='ready' && window.BAOExtensionLoadHealth?.snapshot().world==='ready' && !!document.querySelector('#api-type option[value="bao-credits"]'));
+  await page.evaluate(async ({name,other,preferred,draft,startup})=>{
+    localStorage.setItem('yorubay:session:active','1');
+    BAOStoryActors.importPeople({schema:'yorubay-person-library',version:1,players:[{id:'preferred-fixture',label:name,persona:{name,background:'常用背景'}}],actors:[]},{copy:false});
+    if(preferred&&!BAOStoryActors.setPreferredPersona('preferred-fixture')) throw Error('No preferred identity');
+    if(draft) localStorage.setItem('bao-lab:persona-builder-draft-v1:linchenfeng',JSON.stringify({version:1,characterId:'linchenfeng',persona:{name:other,background:'草稿背景'}}));
+    await App.openCharacter('linchenfeng');
+    if(startup) App.activeCharacter={...App.activeCharacter,story_startup:{version:1,selector_path:'modules.setup.choice'}};
+    const provider=document.getElementById('api-type');
+    provider.value='bao-credits';
+    provider.dispatchEvent(new Event('change',{bubbles:true}));
+  },{name,other,preferred,draft,startup});
+  return posts;
+}
+test('explicitly preferred player identity applies to ordinary no-draft story only',async({page})=>{
+  const posts=await arrange(page);
+  await page.locator('#detail-start').click();
+  await expect(page.locator('#chat-view')).toHaveClass(/active/);
+  expect(await page.evaluate(()=>[App.config.persona.name,App.config.persona.background,BAOStoryActors.readBuilderDraft()])).toEqual([name,'常用背景',null]);
+  expect(posts).toEqual([]);
+});
+test('work-specific player draft outranks preferred identity',async({page})=>{
+  const posts=await arrange(page,{draft:true});
+  await page.locator('#detail-start').click();
+  await expect(page.locator('#chat-view')).toHaveClass(/active/);
+  expect(await page.evaluate(()=>[App.config.persona.name,App.config.persona.background,BAOStoryActors.preferredPersona().persona.name])).toEqual([other,'草稿背景',name]);
+  expect(posts).toEqual([]);
+});
+test('author startup does not skip step 3 despite ready route and preferred identity',async({page})=>{
+  const posts=await arrange(page,{startup:true});
+  await page.locator('#detail-start').click();
+  await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','advanced');
+  await expect(page.locator('.builder-step[data-step-panel="3"]')).toBeVisible();
+  await expect(page.locator('#chat-view')).not.toHaveClass(/active/);
+  expect(posts).toEqual([]);
+});
+test('per-work draft never carries into a different ordinary work without a chosen default',async({page})=>{
+  const posts=await arrange(page,{preferred:false,draft:true});
+  await page.locator('#detail-start').click();
+  await expect(page.locator('#chat-view')).toHaveClass(/active/);
+  expect(await page.evaluate(()=>App.config.persona.name)).toBe(other);
+  await page.evaluate(()=>App.openCharacter('unhealed-bonds'));
+  await page.locator('#detail-start').click();
+  await expect(page.locator('#chat-view')).toHaveClass(/active/);
+  expect(await page.evaluate(()=>({id:App.activeCharacter.id,name:App.config.persona.name,background:App.config.persona.background}))).toEqual({id:'unhealed-bonds',name:'未命名玩家',background:''});
+  expect(posts).toEqual([]);
+});

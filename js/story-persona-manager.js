@@ -39,6 +39,7 @@
   const actorAllowed = actor => actor?.portable?.rating !== 'adult' || adultEnabled();
   const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
   let builderActors = [];
+  let builderPersonaOwner = null;
   let dialog = null;
   let draftTimer = null;
   // Filter the visible local library; query state never enters prompts or saved stories.
@@ -456,7 +457,10 @@
     const result = openBuilder(...args);
     installBuilder();
     bindBuilderDraft();
-    restoreBuilderDraft();
+    const owner = draftCharacterId();
+    const changedWork = builderPersonaOwner !== null && builderPersonaOwner !== owner;
+    builderPersonaOwner = owner;
+    if (!restoreBuilderDraft() && changedWork) fillBuilder({gender:'未指定'});
     refreshPreferredButton();
     refreshBuilderActors();
     return result;
