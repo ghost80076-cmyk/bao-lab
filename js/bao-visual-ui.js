@@ -74,7 +74,7 @@
     if (!document.querySelector('script[data-bao-gallery-focus]')) {
       const gallery = document.createElement('script');
       gallery.dataset.baoGalleryFocus = '1';
-      gallery.src = 'js/bao-gallery-focus.js?v=4';
+      gallery.src = 'js/bao-gallery-focus.js?v=5';
       document.head.appendChild(gallery);
     }
   };
@@ -368,9 +368,42 @@
     syncSurfaceNavigation();
   };
 
+  // Both rails reuse the original navigation and story tools. Collapse is
+  // presentation-only and never changes the current story or its Stage.
+  const ensureWorkspaceRails = header => {
+    const topbar = document.querySelector('.app-shell>.topbar');
+    const nav = topbar?.querySelector('nav');
+    const aside = layout.querySelector(':scope > aside:not(.bao-status-rail)');
+    if (!topbar || !nav || !aside) return;
+    if (!nav.id) nav.id = 'bao-story-platform-nav';
+    if (!aside.id) aside.id = 'bao-story-workspace-tools';
+    const toggle = (host, id, target, className, label) => {
+      let button = document.getElementById(id);
+      const update = () => {
+        const expanded = !root.classList.contains(className);
+        button.setAttribute('aria-expanded', String(expanded));
+        button.setAttribute('aria-label', (expanded ? '收合' : '展開') + label);
+        button.title = (expanded ? '收合' : '展開') + label;
+        button.textContent = id === 'bao-story-nav-toggle' ? (expanded ? '收合導覽' : '☰') : (expanded ? '收合工具' : '故事工具');
+      };
+      if (!button) {
+        button = document.createElement('button');
+        button.type = 'button'; button.id = id;
+        button.setAttribute('aria-controls', target.id);
+        button.addEventListener('click', () => { root.classList.toggle(className); update(); });
+        if (id === 'bao-story-nav-toggle') topbar.insertBefore(button, nav);
+        else host.append(button);
+      }
+      update();
+    };
+    toggle(topbar, 'bao-story-nav-toggle', nav, 'bao-workspace-nav-collapsed', '平台導覽');
+    toggle(header, 'bao-story-tools-toggle', aside, 'bao-workspace-tools-collapsed', '故事工具');
+  };
+
   const ensure = () => {
     const header = main.querySelector('.chat-topline');
     if (!header) return;
+    ensureWorkspaceRails(header);
     // The legacy reader used a second pair of header buttons. Remove any stale
     // controls so the reading/tool switch remains the only mode control.
     root.classList.remove('bao-immersive-on');
