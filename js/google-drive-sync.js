@@ -444,8 +444,9 @@
           const row=document.createElement('div');row.style.cssText='margin:10px 0;overflow-wrap:anywhere';
           const label=document.createElement('p');label.textContent=entry.name||entry.id;
           const action=document.createElement('button');action.type='button';action.textContent=direction==='upload'?'選取備份':'下載到本機';
-          action.disabled=Boolean(entry.conflict);
-          if(entry.conflict)label.textContent+='｜有重複雲端版本，保留資料待確認';
+          action.disabled=Boolean(entry.conflict||entry.deleted);
+          if(entry.conflict)label.textContent+='｜雲端版本衝突，保留資料待確認';
+          else if(entry.deleted)label.textContent+='｜已刪除雲端備份（本機角色保留）';
           action.onclick=async()=>{
             action.disabled=true;
             try{
@@ -469,21 +470,28 @@
                     const checked=await window.BAOPrivateCharacterSyncCore.prepare(current,{selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:ids});
                     if(checked.fingerprint!==prior.fingerprint)throw new Error('角色內容已變更，請重新選取。');
                     ensure();
-                    const result=await transferPrivateCharacter({id:entry.id,direction:'upload',selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:ids,record:current,ensureSelection:ensure});
-                    note(result.status==='uploaded'?'私人角色已備份。':result.status==='unchanged'?'雲端已有相同角色。':'雲端已有不同或重複版本，已保留資料，未覆寫。');
+                    const input={id:entry.id,direction:'upload',selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:ids,record:current,ensureSelection:ensure};
+                    let result=await transferPrivateCharacter(input);
+                    if(result.status==='deleted'&&window.confirm('此角色的雲端備份先前已刪除。確定重新建立備份？')){
+                      ensure();result=await transferPrivateCharacter({...input,restartConfirmed:true});
+                    }
+                    note(result.status==='uploaded'?'私人角色已備份。':result.status==='unchanged'?'雲端已有相同角色。':result.status==='deleted'?'雲端備份已刪除，本機保留。':'兩端有不同或重複版本，已保留資料，未覆寫。');
                   }catch(error){note(errorText(error));}finally{confirm.disabled=false;}
                 };
               }else{
-                if(!window.confirm('將選取的私人角色下載到本機？若已有同 ID 角色，不會覆寫。'))return;
+                if(!window.confirm('將選取的私人角色下載到本機？若本機有未同步修改，將保留兩端資料，不會覆寫。'))return;
                 ensure();
                 const result=await transferPrivateCharacter({id:entry.id,direction:'download',selected:true,publicIds:ids,ensureSelection:ensure,
-                  restoreLocal:async(envelope,sessionEnsure)=>{
+                  restoreLocal:async(envelope,sessionEnsure,baseline)=>{
                     const guard=()=>{ensure();sessionEnsure();};
                     guard();
                     const existing=await engine.exportPrivateCharacter(entry.id);guard();
                     if(existing){
                       const prepared=await window.BAOPrivateCharacterSyncCore.prepare(existing,{selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:ids});
-                      return prepared.fingerprint===envelope.fingerprint?'unchanged':'conflict';
+                      if(prepared.fingerprint===envelope.fingerprint)return 'unchanged';
+                      if(!baseline||prepared.fingerprint!==baseline)return 'conflict';
+                      await engine.restorePrivateCharacter(envelope,ids,guard,baseline);
+                      return 'downloaded';
                     }
                     await engine.restorePrivateCharacter(envelope,ids,guard);
                     return 'downloaded';
@@ -492,7 +500,22 @@
               }
             }catch(error){note(errorText(error));}finally{action.disabled=direction==='upload'&&Boolean(row.querySelector('details'));}
           };
-          row.append(label,action);privateListing.append(row);
+          row.append(label,action);
+          if(direction==='download'&&!entry.conflict&&!entry.deleted){
+            const remove=document.createElement('button');remove.type='button';remove.textContent='刪除雲端角色備份';
+            remove.onclick=async()=>{
+              if(!window.confirm('刪除選取角色的 Google Drive 備份？本機角色及故事不會刪除。'))return;
+              remove.disabled=true;
+              try{
+                ensure();const ids=await publicIds();ensure();
+                const result=await transferPrivateCharacter({id:entry.id,direction:'delete',selected:true,deleteConfirmed:true,publicIds:ids,ensureSelection:ensure});
+                note(result.status==='deleted'?'雲端角色備份已刪除，本機保留。':'雲端有變動，已保留資料待確認。');
+                if(result.status==='deleted'){action.disabled=true;remove.remove();label.textContent+='｜已刪除雲端備份';}
+              }catch(error){note(errorText(error));}finally{remove.disabled=false;}
+            };
+            row.append(remove);
+          }
+          privateListing.append(row);
         }
         if(!entries.length)privateListing.textContent=direction==='upload'?'沒有本機私人角色。':'沒有私人角色雲端備份。';
       }catch(error){note(errorText(error));}
@@ -529,12 +552,22 @@
     refresh();
   }
 
-  // P7a-2: a separate, manually invoked, create-only character transport.
+  // Private character transfer: explicit selection, account-scoped baseline and copy-on-write.
   // Keep disabled until data transfer and real OAuth acceptance are approved.
   const PRIVATE_PREFIX = 'bao-lab-private-character-v1-';
+  const PRIVATE_DELETED_PREFIX = 'bao-lab-private-character-deleted-v1-';
   const privateId = id => typeof id === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(id) &&
     !['constructor','prototype','__proto__'].includes(id);
   const privateFilename = id => PRIVATE_PREFIX + id + '.json';
+  const privateDeletedFilename = id => PRIVATE_DELETED_PREFIX + id + '.json';
+  const privateBaselineKey=(id)=>'bao-lab:gdrive:private-v1:'+encodeURIComponent(account)+':'+id;
+  const privateBaseline=id=>{
+    try{const v=localStorage.getItem(privateBaselineKey(id));return /^[a-f0-9]{64}$/.test(v||'')?v:null;}catch{return null;}
+  };
+  const savePrivateBaseline=(id,value)=>{
+    try{if(value)localStorage.setItem(privateBaselineKey(id),value);else localStorage.removeItem(privateBaselineKey(id));}
+    catch{/* No baseline means no future replacement; do not claim local data was lost. */}
+  };
   const MAX_PRIVATE_BYTES = 104 * 1024 * 1024; // JSON representation of the existing P7a-1 media/JSON limits.
   async function withPrivateSession(action) {
     if (window.BAOGoogleDriveConfig?.privateCharacterSyncEnabled !== true)
@@ -564,7 +597,7 @@
     do {
       const query = new URLSearchParams({
         spaces:'appDataFolder',
-        q:(id ? "name = '" + privateFilename(id) + "'" : "name contains '" + PRIVATE_PREFIX + "'") + " and trashed = false",
+        q:(id ? "(name = '" + privateFilename(id) + "' or name = '" + privateDeletedFilename(id) + "')" : "(name contains '" + PRIVATE_PREFIX + "' or name contains '" + PRIVATE_DELETED_PREFIX + "')") + " and trashed = false",
         pageSize:'1000', fields:'nextPageToken,incompleteSearch,files(id,name,version,size)'
       });
       if (page) query.set('pageToken',page);
@@ -572,11 +605,13 @@
       ensure();
       if (data.incompleteSearch || !Array.isArray(data.files)) throw new Error('私人角色雲端清單不完整。');
       for (const file of data.files) {
-        if (typeof file.name !== 'string' || !file.name.startsWith(PRIVATE_PREFIX) || !file.name.endsWith('.json')) continue;
-        const characterId = file.name.slice(PRIVATE_PREFIX.length,-5);
+        if (typeof file.name !== 'string' || !file.name.endsWith('.json')) continue;
+        const deleted=file.name.startsWith(PRIVATE_DELETED_PREFIX);
+        if(!deleted&&!file.name.startsWith(PRIVATE_PREFIX))continue;
+        const characterId = file.name.slice((deleted?PRIVATE_DELETED_PREFIX:PRIVATE_PREFIX).length,-5);
         if (!privateId(characterId) || (id && characterId!==id)) continue;
         if (typeof file.id!=='string' || !file.id || file.version==null) throw new Error('私人角色雲端檔案識別無效。');
-        files.push({...file,characterId});
+        files.push({...file,characterId,deleted});
       }
       page = data.nextPageToken || '';
       if (page && pages.has(page)) throw new Error('私人角色雲端清單分頁異常。');
@@ -588,9 +623,13 @@
   async function listPrivateCharacters() {
     return withPrivateSession(async (scopedRequest, ensure)=>{
       const files=await listPrivateFiles(scopedRequest,ensure);
-      const counts=new Map();
-      for(const file of files)counts.set(file.characterId,(counts.get(file.characterId)||0)+1);
-      return [...counts].map(([id,count])=>({id,conflict:count>1}));
+      const groups=new Map();
+      for(const file of files){
+        const group=groups.get(file.characterId)||{id:file.characterId,count:0,deleted:false};
+        if(file.deleted)group.deleted=true;else group.count++;
+        groups.set(file.characterId,group);
+      }
+      return [...groups.values()].map(({id,count,deleted})=>({id,conflict:count>1||deleted&&count>0,deleted}));
     });
   }
   async function readPrivateEnvelope(file, scopedRequest, ensure, core, options) {
@@ -617,9 +656,28 @@
     const record=await core.restore(envelope,options);ensure();
     return {envelope,record};
   }
+  const samePrivateFile=(a,b)=>a?.id===b?.id&&String(a?.version)===String(b?.version);
+  async function createPrivateFile(name,payload,scopedRequest,ensure){
+    const serialized=JSON.stringify(payload);
+    if(new TextEncoder().encode(serialized).length>MAX_PRIVATE_BYTES)throw new Error('私人角色備份超過容量限制。');
+    const boundary='bao_'+crypto.randomUUID().replace(/-/g,'');
+    const body=new Blob([
+      '--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
+      JSON.stringify({name,parents:['appDataFolder'],mimeType:'application/json'}),
+      '\r\n--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
+      serialized,'\r\n--'+boundary+'--'
+    ]);
+    ensure();
+    const created=await (await scopedRequest(UPLOAD+'/files?uploadType=multipart&fields=id,name,version',{method:'POST',
+      headers:{'Content-Type':'multipart/related; boundary='+boundary},body})).json();
+    ensure();
+    if(!created.id||created.name!==name)throw new Error('雲端私人角色寫入識別不符。');
+    return created;
+  }
   async function transferPrivateCharacter(input={}) {
-    if (!privateId(input.id) || input.selected!==true || !['upload','download'].includes(input.direction))
+    if (!privateId(input.id) || input.selected!==true || !['upload','download','delete'].includes(input.direction))
       throw new Error('請明確選取一張私人角色及操作方向。');
+    if(input.direction==='delete'&&input.deleteConfirmed!==true)throw new Error('請先確認刪除雲端備份。');
     const core=window.BAOPrivateCharacterSyncCore;
     if (!core)throw new Error('私人角色資料核心尚未載入。');
     const options={selected:true,rightsConfirmed:input.rightsConfirmed,localRecordVerified:input.localRecordVerified,
@@ -627,44 +685,78 @@
     return withPrivateSession(async(scopedRequest,sessionEnsure)=>{
       const ensure=()=>{sessionEnsure();input.ensureSelection?.();};
       ensure();
-      // The caller must obtain this record from the existing local owner; never accept an imported card's own rights flag.
       const envelope=input.direction==='upload' ? await core.prepare(input.record,options) : null;
       ensure();
       if(envelope && envelope.id!==input.id)throw new Error('選取的角色與資料不一致。');
-      const files=await listPrivateFiles(scopedRequest,ensure,input.id);
+      const list=()=>listPrivateFiles(scopedRequest,ensure,input.id);
+      const all=await list();
+      const markers=all.filter(x=>x.deleted),files=all.filter(x=>!x.deleted);
+      const baseline=privateBaseline(input.id);
+      const done=(status,hash)=>{ensure();if(hash)savePrivateBaseline(input.id,hash);return {status};};
+      if(markers.length){
+        // Keep a deletion marker so an offline copy cannot silently recreate the backup.
+        if(input.direction==='upload'&&input.restartConfirmed===true&&files.length===0&&markers.length===1){
+          const created=await createPrivateFile(privateFilename(input.id),envelope,scopedRequest,ensure);
+          const current=await list();
+          const next=current.filter(x=>!x.deleted),tombs=current.filter(x=>x.deleted);
+          if(next.length!==1||next[0].id!==created.id||tombs.length!==1||!samePrivateFile(tombs[0],markers[0]))return {status:'conflict'};
+          const saved=await readPrivateEnvelope(next[0],scopedRequest,ensure,core,options);
+          if(saved.envelope.fingerprint!==envelope.fingerprint)return {status:'conflict'};
+          ensure();await scopedRequest(DRIVE+'/files/'+encodeURIComponent(markers[0].id),{method:'DELETE'});
+          const final=await list();
+          return final.length===1&&final[0].id===created.id?done('uploaded',envelope.fingerprint):{status:'conflict'};
+        }
+        return {status:files.length?'conflict':'deleted'};
+      }
       if(files.length>1)return {status:'conflict'};
+      let old=null,remote=null;
       if(files.length===1){
-        const remote=await readPrivateEnvelope(files[0],scopedRequest,ensure,core,options);
-        // Detect a change or duplicate introduced during the read; no local writes here.
-        const current=await listPrivateFiles(scopedRequest,ensure,input.id);
-        if(current.length!==1||current[0].id!==files[0].id||String(current[0].version)!==String(files[0].version))
-          return {status:'conflict'};
+        old=files[0];
+        remote=await readPrivateEnvelope(old,scopedRequest,ensure,core,options);
+        const current=await list();
+        if(current.length!==1||!samePrivateFile(current[0],old)||current[0].deleted)return {status:'conflict'};
         if(input.direction==='download'){
-          if(typeof input.restoreLocal==='function')return {status:await input.restoreLocal(remote.envelope,ensure)};
+          if(typeof input.restoreLocal==='function'){
+            const status=await input.restoreLocal(remote.envelope,ensure,baseline);
+            return done(status,['downloaded','unchanged'].includes(status)?remote.envelope.fingerprint:null);
+          }
           return {status:'download-candidate',record:remote.record,fingerprint:remote.envelope.fingerprint};
         }
-        return {status:remote.envelope.fingerprint===envelope.fingerprint?'unchanged':'conflict'};
+        if(input.direction==='delete'){
+          // The selected file is immutable to this client. First persist a tombstone, then
+          // remove only that verified ID, never any concurrent new copy. Local data is untouched.
+          const marker=await createPrivateFile(privateDeletedFilename(input.id),
+            {schema:'yorubay-private-character-deleted',version:1,id:input.id},scopedRequest,ensure);
+          const after=await list();
+          const remaining=after.filter(x=>!x.deleted),tombs=after.filter(x=>x.deleted);
+          if(remaining.length!==1||!samePrivateFile(remaining[0],old)||tombs.length!==1||tombs[0].id!==marker.id)
+            return {status:'conflict'};
+          ensure();await scopedRequest(DRIVE+'/files/'+encodeURIComponent(old.id),{method:'DELETE'});
+          const final=await list();
+          if(final.some(x=>!x.deleted)||!final.some(x=>x.id===marker.id))return {status:'conflict'};
+          savePrivateBaseline(input.id,null);return {status:'deleted'};
+        }
+        if(remote.envelope.fingerprint===envelope.fingerprint)return done('unchanged',envelope.fingerprint);
+        if(!baseline||remote.envelope.fingerprint!==baseline)return {status:'conflict'};
+      }else{
+        if(input.direction!=='upload')return {status:'not-found'};
+        if(baseline)return {status:'conflict'}; // missing remote is not an invitation to resurrect a known backup
       }
-      if(input.direction==='download')return {status:'not-found'};
-      const serialized=JSON.stringify(envelope);
-      if(new TextEncoder().encode(serialized).length>MAX_PRIVATE_BYTES)throw new Error('私人角色備份超過容量限制。');
-      const boundary='bao_'+crypto.randomUUID().replace(/-/g,'');
-      const body=new Blob([
-        '--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
-        JSON.stringify({name:privateFilename(input.id),parents:['appDataFolder'],mimeType:'application/json'}),
-        '\r\n--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
-        serialized,'\r\n--'+boundary+'--'
-      ]);
-      const created=await (await scopedRequest(UPLOAD+'/files?uploadType=multipart&fields=id,name,version',{method:'POST',
-        headers:{'Content-Type':'multipart/related; boundary='+boundary},body})).json();
-      ensure();
-      // Drive filenames are not unique. Simultaneous creates can leave duplicates.
-      // Preserve both; never PATCH/DELETE or retry an uncertain upload automatically.
-      const current=await listPrivateFiles(scopedRequest,ensure,input.id);
-      if(current.length!==1||current[0].id!==created.id||created.name!==privateFilename(input.id))
-        return {status:'conflict'};
-      const saved=await readPrivateEnvelope(current[0],scopedRequest,ensure,core,options);
-      return {status:saved.envelope.fingerprint===envelope.fingerprint?'uploaded':'conflict'};
+      // Create the replacement before touching the previous file. Never overwrite with PATCH.
+      const created=await createPrivateFile(privateFilename(input.id),envelope,scopedRequest,ensure);
+      const current=await list();
+      const next=current.find(x=>!x.deleted&&x.id===created.id);
+      if(!next||current.length!==(old?2:1)||current.some(x=>x.deleted)||
+          (old&&!current.some(x=>samePrivateFile(x,old))))return {status:'conflict'};
+      const saved=await readPrivateEnvelope(next,scopedRequest,ensure,core,options);
+      if(saved.envelope.fingerprint!==envelope.fingerprint)return {status:'conflict'};
+      if(old){
+        const again=await list();
+        if(again.length!==2||again.some(x=>x.deleted)||!again.some(x=>samePrivateFile(x,old))||!again.some(x=>samePrivateFile(x,next)))return {status:'conflict'};
+        ensure();await scopedRequest(DRIVE+'/files/'+encodeURIComponent(old.id),{method:'DELETE'});
+      }
+      const final=await list();
+      return final.length===1&&!final[0].deleted&&samePrivateFile(final[0],next)?done('uploaded',envelope.fingerprint):{status:'conflict'};
     });
   }
 

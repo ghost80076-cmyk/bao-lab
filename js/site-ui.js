@@ -226,7 +226,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => window.BAOEnsureStoryLibrary())
     .then(() => loadBAOScript("js/context-pack-resume.js?v=5"))
     .then(() => loadBAOScript("js/story-backup.js?v=5"))
-    .then(() => loadBAOOptionalGroup("google-drive", ["js/google-drive-config.js", "js/google-drive-sync.js?v=6"]))
+    .then(() => loadBAOOptionalGroup("google-drive", ["js/google-drive-config.js", "js/google-drive-sync.js?v=7"]))
     .then(() => loadBAOScript("js/prompt-cache.js?v=14"))
     .then(() => loadBAOScript("js/prompt-orchestrator.js?v=8"))
     .then(() => loadBAOScript("js/episodic-memory.js?v=6"))
@@ -279,7 +279,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => { baoExtensionHealth.story = "ready"; })
     .catch(reportStoryFailure);
   loadBAOScript("js/work-package-core.js?v=2")
-    .then(() => loadBAOScript("js/character-library.js?v=6"))
+    .then(() => loadBAOScript("js/character-library.js?v=7"))
     .then(() => loadBAOScript("js/private-character-sync-core.js?v=1"))
     .then(() => loadBAOScript("js/character-readiness.js"))
     .then(() => loadBAOScript("js/character-import-upgrade.js?v=3"))
