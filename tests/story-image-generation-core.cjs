@@ -93,3 +93,10 @@ test('temporary URLs are copied locally without authorization, cookies, referrer
  assert.equal(requests[1].options.headers,undefined);assert.equal(requests[1].options.credentials,'omit');assert.equal(requests[1].options.redirect,'error');
  const bad=C.createClient(async()=>response({data:[{url:'http://localhost/private'}]}));await assert.rejects(bad.generate(config,'x'),/不安全/);
 });
+
+test('RP visual compiler uses the existing turn or photo offer without later context',()=>{
+ const photo=C.composePrompt({kind:'selfie',visual:'窗邊夜雨，手機半身自拍，白色上衣',context:'無關的故事文字',person:'A',appearance:'黑髮、眼鏡',continuity:'自然攝影'});
+ assert.match(photo,/窗邊夜雨/);assert.match(photo,/黑髮、眼鏡/);assert.match(photo,/自然攝影/);assert.doesNotMatch(photo,/無關的故事文字/);
+ const scene=C.composePrompt({focus:'當前幕：咖啡館',context:'先前故事：公園'});assert.match(scene,/指定故事場景：當前幕：咖啡館/);assert.match(scene,/不重演舊事件/);
+ assert(C.composePrompt({visual:'x'.repeat(20000),appearance:'x'.repeat(20000),kind:'selfie',continuity:'x'.repeat(20000)}).length<=24000);
+});

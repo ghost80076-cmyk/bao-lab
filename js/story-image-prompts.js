@@ -69,7 +69,7 @@
     const selected = position >= 0 ? list[position] : null;
     const context = selected ? list.slice(Math.max(0, position - 7), position + 1)
       .map(message => `${message.role === 'user' ? '玩家' : '敘事'}：${plain(message.content).slice(0, 1400)}`).join('\n').slice(0, 9000) : '';
-    return { index: position, id: String(selected?.id || ''), context };
+    return { index: position, id: String(selected?.id || ''), context, focus:plain(selected?.content).slice(0,6000) };
   };
   const extractJson = raw => {
     const text = plain(raw).trim();

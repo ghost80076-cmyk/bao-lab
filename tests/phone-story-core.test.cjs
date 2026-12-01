@@ -330,3 +330,15 @@ test('reviewed realtime recap uses exact one-to-one identity and remains distinc
   assert.equal(Core.callIntent({...user,content:marker+'甲'.repeat(1201)}),null);
   assert.equal(Core.isRecap({role:'user',content:Core.callPrefix('private-a','a')+'晚安'}),false);
 });
+
+test('ordinary story NPC group photo offer requires matching members and sender',()=>{
+  const target=Core.groupPhotoTarget({id:'g',participants:['a','b']},'AB');
+  const user={role:'user',content:'我在辦公室繼續工作。'};
+  const reply={role:'assistant',id:'ordinary-reply',phonePatch:{threads:[{id:'g',participants:['a','b'],messages:[{from:'them',senderId:'b',text:'給你看窗外。'}]}],photoOffer:{threadId:'g',senderId:'b',kind:'scene',description:'窗外夜景'}}};
+  assert.equal(Core.groupPhotoExchanges([user,reply],target).length,1);
+  const other=Core.groupPhotoTarget({id:'g',participants:['a','c']},'AC');
+  assert.deepEqual(Core.groupPhotoExchanges([user,reply],other),[]);
+  assert.deepEqual(Core.groupPhotoExchanges([{...user,content:'【KakaoTalk｜對 C 發送訊息】你好'},reply],target),[]);
+  const missing={...reply,phonePatch:{...reply.phonePatch,threads:[{id:'g',messages:reply.phonePatch.threads[0].messages}]}};
+  assert.deepEqual(Core.groupPhotoExchanges([user,missing],target),[]);
+});

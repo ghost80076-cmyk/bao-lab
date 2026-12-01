@@ -303,13 +303,14 @@
   }
   function groupPhotoExchanges(messages,target) {
     if(!target?.group)return [];
-    const rows=[];let addressed=false,sent=null;
+    const rows=[];let addressed=false,ordinary=false,sent=null;
     for(const message of messages || []){
       if(message.role==='user'){
         addressed=typeof message.content==='string' && message.content.startsWith(target.prefix);
+        ordinary=!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(message.content||'').trim());
         sent=addressed && message.storyImage ? {message,image:message.storyImage} : null;
         if(sent)rows.push(sent);
-      }else if(message.role==='assistant' && addressed){
+      }else if(message.role==='assistant' && (addressed||ordinary)){
         const selected=message.variants?.[message.activeVariant || 0];
         const patch=normalizePatch(selected ? selected.phonePatch : message.phonePatch);
         const thread=patch?.threads?.find(t=>t.id===target.threadId);
@@ -319,9 +320,9 @@
         if(sent)sent.anchor=anchor(replies.at(-1));
         const offer=patch?.photoOffer;
         const reply=offer?.threadId===target.threadId && replies.findLast(m=>m.senderId===offer.senderId);
-        if(reply)rows.push({message,offer,anchor:anchor(reply),senderId:offer.senderId,
+        if(reply && (addressed || (ordinary && Array.isArray(thread?.participants) && validMembership)))rows.push({message,offer,anchor:anchor(reply),senderId:offer.senderId,
           signature:JSON.stringify([offer.senderId,offer.kind,offer.description])});
-        addressed=false;sent=null;
+        addressed=false;ordinary=false;sent=null;
       }
     }
     return rows;
@@ -409,8 +410,8 @@
     CLOSE,
     '可選擴充：contacts:[{id,name,avatar}]；threads:[{id,name,participants:[聯絡人ID],messages:[{from,senderId,time,text}]}]；photos:[{id,src,title,caption}]；notes:[{id,title,text}]；storyTime、storyDate 為故事內顯示時間與日期。',
     '以上欄位同樣放進該 JSON 區塊。沿用人物覆寫中的 ID；多人或群聊請用 threads，勿混入主要聯絡人的 chat。新聊天室須提供 name 與 participants；既有聊天室只附新訊息。照片與筆記依 ID 更新，照片只能使用故事已提供的真實圖片網址，不得編造網址。照片與筆記只屬於手機主人可取得的資料。',
-    '收到一對一 KakaoTalk 私訊時，角色若以私訊回覆，將回覆文字放在同一個 chat 或 threads 的 messages。偶爾可隨角色意願在同一區塊附 photoOffer:{threadId:"聊天室 ID（主要聯絡人填空字串）",kind:"scene 或 selfie",description:"角色想分享的具體畫面"}。只在玩家正在私訊該角色且自然適合時提議，不必每輪提供。提議尚未傳送照片，不得描寫已收到、看到或分享；玩家傳來的私訊圖片只有該私訊對象可見。',
-    '收到含「群聊成員 ID」的 KakaoTalk 群聊訊息時，附件只屬於該聊天室及所列成員，不可透露給其他聊天室、X 或未列出的 NPC。若群內某成員自然想分享照片，photoOffer 必須填同一 threadId、senderId（必須是列出的成員 ID）、kind、description，並在該 threads.messages 中提供同一 senderId 的實際回覆。最多一個提議，不需每輪提供；未確認送達前不可敘述已分享。群組成員變更不代表新成員已看到先前照片。',
+    '收到一對一 KakaoTalk 私訊時，角色若以私訊回覆，將回覆文字放在同一個 chat 或 threads 的 messages。偶爾可隨角色意願在同一區塊附 photoOffer:{threadId:"聊天室 ID（主要聯絡人填空字串）",kind:"scene 或 selfie",description:"角色想分享的具體畫面"}。自然適合才提議，不必每輪提供。一般故事回合也可主動提出：同一區塊須含該聊天室的 NPC 新訊息及 photoOffer.senderId（主要聯絡人填手機聯絡人名稱，其他單人聊天室填成員 ID），不得在其他手機私訊或通話回合跨聊天室提出。提議尚未傳送照片，不得描寫已收到、看到或分享；玩家傳來的私訊圖片只有該私訊對象可見。',
+    '收到含「群聊成員 ID」的 KakaoTalk 群聊訊息時，附件只屬於該聊天室及所列成員，不可透露給其他聊天室、X 或未列出的 NPC。若群內某成員自然想分享照片，photoOffer 必須填同一 threadId、senderId（必須是列出的成員 ID）、kind、description，並在該 threads.messages 中提供同一 senderId 的實際回覆。一般故事回合可自然主動提出，並在同一 threads 項明確列出既有完整 participants；不得更改成員來提出照片。最多一個提議，不需每輪提供；未確認送達前不可敘述已分享。群組成員變更不代表新成員已看到先前照片。',
     '收到【KakaoTalk 已結束即時通話紀錄｜對象：...】時，後文是玩家確認的過去通話紀錄，不是當前正在說的台詞。只讓該通話雙方合理知道紀錄，不重演通話、不虛構其他角色知情、不另發手機訊息、不輸出手機動態區塊。依故事自然延續；不把轉錄當成絕對客觀事實。',
     '收到【KakaoTalk 語音通話｜對象：[聊天室ID,角色ID]】開頭的玩家逐字稿時，這是已接通的一對一輪流通話。只將該角色直接說出口的簡短回覆放入原 chat（空聊天室 ID）或原 threads.messages，from:"them"、明確 senderId、kind:"voice"、text；不得代玩家說話、換對象、加入其他手機動態或敘述已播放音訊。區塊外可保留簡短故事情境。不要自行開始下一輪通話。',
     '只有本輪另有「可引用的日程手機活動」清單時，才可在一般故事回合附 scheduledMessages:[{scheduleId,threadId,senderId,text,quote,time}]，最多兩則。必須完全使用清單中的 ID，quote 逐字引用本輪正文中含該角色姓名及實際已送達的 text，不能只是計畫、假設或私人日程。不要在 chat/threads 重複同一訊息，不必為日程補造聯絡；此欄不會結案日程。',
@@ -419,6 +420,7 @@
     'X 的 tweets 使用 id 指向貼文，replyTo 引用已存在的貼文 ID 即為留言；每個 NPC 可有各自的 authorId、authorName、authorHandle。eventId 僅引用故事已確認的事件 ID；sourceKind 可用 witness/media/hearsay/unknown，沒有根據就省略。不可讓角色知道沒接觸過的私密事件、不可把傳聞當成事實，也不必讓所有貼文圍繞玩家。舊版只有 text/date/replies 數字的貼文仍有效。',
     '收到【X｜公開發佈｜貼文 ID：…｜回覆 ID：…】時，這是玩家明確選擇故事內公開的貼文或留言，只有這次傳送的附件可作為公開照片。玩家貼文 ID、文字與 replyTo 由夜灣記錄；模型只需提供其他 NPC 的合理反應，不要再代玩家發文。不要把私訊、群聊、收藏相簿或未公開的照片帶入 X。',
     'NPC 可偶爾提出公開照片：同一區塊的 tweets 必須含明確 id、authorId、文字及必要 replyTo；另填 xPhotoOffer:{postId:"該貼文 ID",senderId:"相同 authorId",kind:"scene 或 selfie",description:"公開照片的具體畫面"}。只限公開、來源合理的貼文，不在私訊／群聊／視訊回合提出，不每輪提出，未經玩家確認生成及發布前不能敘述照片已公開或被看見。不得使用相簿 ID、私訊 ID 或編造照片網址。每輪最多一張提議。',
+    'photoOffer／xPhotoOffer 的 description 就是本輪直接供圖片模型使用的畫面描述（最多 600 字），不是一句模糊標題。依照片用途描述實際可見人物、當下服裝、姿勢／表情、地點、光線、拍攝視角與構圖；只取該 NPC 合理知道且願意分享的內容。沒有照片意願就不輸出，不另呼叫文字模型，也不虛構已生成圖片。',
     '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
   return Object.freeze({OPEN,CLOSE,extract,normalizePatch,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,xPhotoRows});

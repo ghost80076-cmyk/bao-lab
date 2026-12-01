@@ -12,13 +12,14 @@
   function exchanges(target) {
     if(target.group)return window.BAOPhoneStoryCore.groupPhotoExchanges(Chat.messages,target);
     const rows = [];
-    let addressed = false, sent = null;
+    let addressed = false, ordinary = false, sent = null;
     for (const message of Chat.messages) {
       if (message.role === 'user') {
         addressed = typeof message.content === 'string' && message.content.startsWith(target.prefix);
+        ordinary = !/^【(?:KakaoTalk|Instagram|X｜)/.test(String(message.content||'').trim());
         sent = addressed && message.storyImage ? {message,image:message.storyImage} : null;
         if (sent) rows.push(sent);
-      } else if (addressed && message.role === 'assistant') {
+      } else if (message.role === 'assistant' && (addressed || ordinary)) {
         const selected = message.variants?.[message.activeVariant || 0];
         const patch = selected ? selected.phonePatch : message.phonePatch;
         const messages = target.threadId ? patch?.threads?.find(t=>t.id===target.threadId)?.messages : patch?.chat;
@@ -26,10 +27,13 @@
         const anchor = reply && {messageId:message.id,text:reply.text};
         if(sent)sent.anchor=anchor;
         const offer = patch?.photoOffer;
-        if (offer?.threadId === target.threadId && typeof offer.description === 'string') {
+        const autonomous = ordinary && offer?.senderId === target.senderId && !!reply &&
+          (!reply.senderId || reply.senderId === target.senderId);
+        if (offer?.threadId === target.threadId && typeof offer.description === 'string' &&
+          (addressed || autonomous) && (!offer.senderId || offer.senderId === target.senderId)) {
           rows.push({message,offer,anchor,signature:offer.kind+'|'+offer.description});
         }
-        addressed = false;
+        addressed = false; ordinary = false; sent = null;
       }
     }
     return rows;
@@ -158,7 +162,7 @@
             action.onclick=()=>{
               const valid=()=>current() && exchanges(target).some(r=>r.message.id===row.message.id && r.signature===row.signature);
               if(!valid())return;
-              const view=BAOStoryImagePrompts.dialog(senderName+' 想傳一張照片',target.group?'確認費用後才生成。預覽後選擇傳送，照片才會出現在 '+target.name+'（'+target.audience+'）。':'確認費用後才生成。預覽後選擇傳送，照片才會出現在這段私訊。');
+              const view=BAOStoryImagePrompts.dialog(senderName+' 想傳一張照片',target.group?'確認費用後才生成，成功後直接顯示在 '+target.name+'（'+target.audience+'）。':'確認費用後才生成，成功後直接顯示在這段私訊。');
               view.overlay.style.zIndex='2147482100';
               generation.attach(view,{scene:{id:row.message.id,context:row.offer.description},card:App.activeCharacter,
                 output:()=>({image_prompt:row.offer.description}),profile:{value:BAOStoryImagePrompts.profileOf(App.activeCharacter)},

@@ -23,7 +23,7 @@ async function setup(page,width=390){
 }
 async function open(page){await page.locator('[data-bao-scene-prompt]').first().click();await expect(page.getByRole('dialog',{name:'將此刻化成畫面'})).toBeVisible();}
 const consent=page=>page.getByLabel('我確認本次圖片請求可能收費，並同意將以下完整提示詞及已選參考圖送給此供應商。');
-async function generate(page){await page.getByLabel('圖片 API Key（只留在本頁，重載後需重填）').fill('IMAGE-KEY-PRIVATE');await consent(page).check();await page.getByRole('button',{name:'確認並生成 1 張圖片'}).click();await expect(page.getByText('圖片已生成，尚未保存。重新生成需再次勾選費用確認。')).toBeVisible();}
+async function generate(page,{delivers=false}={}){await page.getByLabel('圖片 API Key（只留在本頁，重載後需重填）').fill('IMAGE-KEY-PRIVATE');await consent(page).check();await page.getByRole('button',{name:'確認並生成 1 張圖片'}).click();if(!delivers)await expect(page.getByText('圖片已生成，尚未保存。重新生成需再次勾選費用確認。')).toBeVisible();}
 for(const width of [320,390,834,1440])test(`scene generate save reload portable backup and Phone at ${width}px`,async({page})=>{
  const calls=await setup(page,width);
  const before=await page.evaluate(()=>({state:JSON.stringify(GameState.current),messages:JSON.stringify(Chat.messages),card:JSON.stringify(App.activeCharacter),api:JSON.stringify(App.config.api)}));
@@ -161,10 +161,8 @@ test('private photo exchange sends vision once and delivers only on confirmation
  const offer=page.getByRole('button',{name:'查看照片提議'});
  await offer.click();await page.keyboard.press('Escape');await expect(offer).toBeVisible();
  expect(imageCalls).toHaveLength(0);
- await offer.click();await generate(page);expect(imageCalls).toHaveLength(1);
- expect(await page.evaluate(async()=>(await BAOImageAssets.list(BAOImageAssets.scope().storyId)).length)).toBe(0);
- await page.getByRole('button',{name:'傳送至這段私訊'}).click();
- await expect(page.getByText('A 已傳送照片',{exact:true})).toBeVisible();
+ await offer.click();await generate(page,{delivers:true});
+ await expect(page.getByText('A 已傳送照片',{exact:true})).toBeVisible();expect(imageCalls).toHaveLength(1);
  await page.getByRole('button',{name:'收藏至 Phone 相簿'}).click();
  await expect.poll(()=>page.evaluate(async()=>(await BAOImageAssets.list(BAOImageAssets.scope().storyId))[0]?.inPhone)).toBe(true);
  await page.evaluate(()=>BAOPhoneUI.close());await enter();await expect(offer).toHaveCount(0);
@@ -209,11 +207,8 @@ test('group photo exchange isolates recipients and requires explicit delivery',a
  await expect(page.getByText('B 提議分享照片',{exact:true})).toBeVisible();
  expect(vision.filter(body=>body.messages?.some(m=>Array.isArray(m.content)&&m.content.some(p=>p.type==='image_url')))).toHaveLength(1);
  expect(await page.evaluate(()=>Chat.messages.findLast(m=>m.role==='user').content)).toContain('群聊成員 ID：["a","b"]');
- await page.getByRole('button',{name:'查看照片提議'}).click();await generate(page);
- expect(imageCalls).toHaveLength(1);
- expect(await page.evaluate(async()=>(await BAOImageAssets.list(BAOImageAssets.scope().storyId)).length)).toBe(0);
- await page.getByRole('button',{name:'傳送至這段群聊'}).click();
- await expect(page.getByText('B 已傳送照片',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'查看照片提議'}).click();await generate(page,{delivers:true});
+ await expect(page.getByText('B 已傳送照片',{exact:true})).toBeVisible();expect(imageCalls).toHaveLength(1);
  await page.evaluate(()=>BAOPhoneUI.close());await enter('AC 群組');
  await expect(page.locator('.bp-dm-photo')).toHaveCount(0);
  await page.evaluate(()=>BAOPhoneUI.close());await enter('AB 群組');
@@ -520,4 +515,33 @@ test('YoruOS P3e: one story keeps its text route after clearing its same-provide
   await send('我再往前走。', '第3次回覆');
   expect(calls).toEqual([textCall, imageCall, textCall]);
   expect(await page.evaluate(() => BAOStoryLibrary.refs())).toEqual(refs);
+});
+
+test('ordinary story NPC photo uses saved image service and unlocks on one generation',async({page})=>{
+ const calls=await setup(page);
+ await page.waitForFunction(()=>window.BAOPlayerShellV2&&BAOImageGeneration.openPersonal);
+ await page.evaluate(()=>App.showView('me'));
+ await page.locator('#me-view [data-bao-player-action="services"]').click();
+ await page.locator('[data-bao-personal-image]').click();
+ await page.locator('#bao-personal-image-settings').getByLabel('圖片 API Key（只留在本頁，重載後需重填）').fill('SYNTHETIC_IMAGE_SHARED');
+ await page.locator('#bao-personal-image-settings').getByRole('button',{name:'保存本頁設定'}).click();
+ await page.evaluate(()=>{
+   App.activeCharacter.phone_ui.contactName='A';
+   App.showView('chat');
+   Chat.add('user','我在辦公室繼續工作。');
+   Chat.add('assistant','手機震動了一下。[[YORUBAY_PHONE_V1]]'+JSON.stringify({chat:[{from:'them',text:'給你看窗外。'}],photoOffer:{threadId:'',senderId:'A',kind:'scene',description:'窗外夜景'}})+'[[/YORUBAY_PHONE_V1]]');
+   App.renderChatShell(false);App.saveStory(false);
+ });
+ await page.evaluate(()=>BAOStorageWriteGuard.whenIdle());
+ await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+ await page.locator('[data-phone-action="app:kakao"]').first().click();await page.locator('[data-phone-action="kakao-chat"]').click();
+ await expect(page.getByText('A 提議分享照片',{exact:true})).toBeVisible();
+ expect(calls).toHaveLength(0);
+ await page.getByRole('button',{name:'查看照片提議'}).click();
+ await expect(page.getByLabel('圖片 API Key（只留在本頁，重載後需重填）')).not.toBeVisible();
+ await page.getByRole('button',{name:'確認並生成 1 張圖片'}).click();expect(calls).toHaveLength(0);
+ await consent(page).check();await page.getByRole('button',{name:'確認並生成 1 張圖片'}).click();
+ await expect(page.getByText('A 已傳送照片',{exact:true})).toBeVisible();
+ expect(calls).toHaveLength(1);
+ await expect(page.getByRole('button',{name:'查看照片提議'})).toHaveCount(0);
 });
