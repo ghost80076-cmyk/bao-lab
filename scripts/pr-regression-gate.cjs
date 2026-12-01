@@ -140,6 +140,16 @@ const GROUPS = [
     'tests/worker-provider-transport-core.cjs',
     'tests/provider-policy-guard-core.cjs'
   ] },
+  { id: 'private-character-sync', patterns: [
+    /^js\/private-character-sync-core\.js$/,
+    /^tests\/private-character-sync-core\.cjs$/
+  ], tests: [
+    'tests/private-character-sync-core.cjs',
+    'tests/work-package-core.cjs',
+    'tests/device-transfer-core.cjs',
+    'tests/story-bundle-secret-core.cjs',
+    'tests/google-drive-sync-core.cjs'
+  ] },
   { id: 'author-content', patterns: [
     /^(?:works\/|data\/|js\/(?:character-import|character-studio|author-|work-package|worldbook))/,
     /^tests\/(?:character-import|character-readiness|work-package|admin-work-package|author-)/
