@@ -11,7 +11,6 @@
   const RECORD = new Set(['id','character','cover','assets','packageFiles']);
   const ASSET = new Set(['id','path','role','name','source_uri','when','mime','base64','blob','bytes']);
   const SECRET = /^(?:apikey|accesstoken|refreshtoken|oauthtoken|oauth|authorization|bearer|clientsecret|password|credentials?|privatekey|sessiontoken|sessioncookie|cookie|secretkey|apitoken|apisecret|token|accountid|chatmessages|chat history|chathistory|storysave|storysnapshot)$/i;
-  const own = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
   const object = x => x !== null && typeof x === 'object' && !Array.isArray(x) &&
     (Object.getPrototypeOf(x) === Object.prototype || Object.getPrototypeOf(x) === null);
   const fail = code => { throw new Error(code); };
@@ -80,7 +79,7 @@
       const expected=declared.find(x=>x?.id===meta.id);
       if (!expected || canonicalJSON(expected)!==canonicalJSON(meta)) fail('asset-metadata-mismatch');
       const data=decodeImage(base64,meta.mime);
-      total+=data.length;ids.add(meta.id);paths.add(meta.path);files[meta.path]=data;
+      total+=data.length;if (total>Work.LIMITS.total) fail('media-limit');ids.add(meta.id);paths.add(meta.path);files[meta.path]=data;
       assets.push(canonical({...meta,base64}));
     }
     // Reuse the existing work-package manifest and image condition validation.

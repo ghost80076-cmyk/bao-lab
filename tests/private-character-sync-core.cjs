@@ -21,6 +21,9 @@ async function main(){
   const original=copy(record),env=await Core.prepare(record,options);
   assert.deepEqual(await Core.restore(JSON.parse(JSON.stringify(env)),options),original);
   assert.deepEqual(record,original);
+  // exportCustomLibrary omits runtime blob/bytes when serialized, but may retain undefined placeholders in memory.
+  const liveExport={...record,assets:record.assets.map(x=>({...x,blob:undefined,bytes:undefined}))};
+  assert.equal((await Core.prepare(liveExport,options)).fingerprint,env.fingerprint);
   const reordered={...record,character:Object.fromEntries(Object.entries(card).reverse())};
   assert.equal((await Core.prepare(reordered,options)).fingerprint,env.fingerprint);
   const changed=copy(record);changed.character.greeting='New';
