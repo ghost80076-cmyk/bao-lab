@@ -49,3 +49,46 @@ for(const width of [390,1280])test('work package survives cancel, import, reload
   await expect.poll(()=>page.getByRole('dialog',{name:'作品圖片'}).locator('img').first().evaluate(x=>x.naturalWidth)).toBeGreaterThan(0);
   await page.screenshot({path:test.info().outputPath('package-gallery.png')});
 });
+
+test('P7a-1 private sync envelope round-trips actual local library records',async({page})=>{
+  await page.goto('./');
+  await page.waitForFunction(()=>Boolean(window.BAOWorkPackageCore&&typeof CharacterEngine.exportCustomLibrary==='function'));
+  await page.addScriptTag({url:new URL('js/private-character-sync-core.js',page.url()).href});
+  const result=await page.evaluate(async({card,assets,png})=>{
+    await CharacterEngine.readyCustomLibrary();
+    const input=structuredClone(card);input.meta.id='private-sync-owner-fixture';
+    const packageData=BAOWorkPackageCore.build({character:input,assets,
+      files:Object.fromEntries(assets.map(x=>[x.path,Uint8Array.from(png)])),
+      regex:{rules:[{pattern:'測試',replacement:'原文'}]}});
+    await CharacterEngine.saveCustomAsync(packageData.character,{
+      assets:packageData.assets.map(({bytes,...meta})=>({...meta,blob:new Blob([bytes],{type:meta.mime})})),packageFiles:{}});
+    const id=input.meta.id;
+    const getRecord=async()=> (await CharacterEngine.exportCustomLibrary()).find(x=>x.id===id);
+    const opts={selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:[]};
+    const original=await getRecord();
+    const envelope=await BAOPrivateCharacterSyncCore.prepare(original,opts);
+    const restored=await BAOPrivateCharacterSyncCore.restore(JSON.parse(JSON.stringify(envelope)),opts);
+    // Synthetic fixture only: use the existing importer on an empty target ID.
+    // This does not make that importer safe for replacing a live synced card.
+    CharacterEngine.removeCustom(id);await CharacterEngine.flushCustomLibrary();
+    await CharacterEngine.importCustomLibrary([restored]);
+    const saved=await getRecord();
+    const next=await BAOPrivateCharacterSyncCore.prepare(saved,opts);
+    return {before:envelope.fingerprint,after:next.fingerprint,id,count:saved.assets.length,
+      setting:saved.character.system_prompt,entries:saved.character.initial_state.worldbookLibrary.installed[0].entries.length,
+      regex:saved.character.import_metadata.work_package_regex};
+  },{card,assets,png:Array.from(png)});
+  expect(result.after).toBe(result.before);
+  expect(result.count).toBe(4);
+  expect(result.setting).toBe(card.content.system_prompt);
+  expect(result.entries).toBe(100);
+  expect(result.regex).toEqual({rules:[{pattern:'測試',replacement:'原文'}]});
+  await page.reload();
+  await page.waitForFunction(()=>Boolean(window.BAOWorkPackageCore&&typeof CharacterEngine.exportCustomLibrary==='function'));
+  await page.addScriptTag({url:new URL('js/private-character-sync-core.js',page.url()).href});
+  const persisted=await page.evaluate(async id=>{
+    const record=(await CharacterEngine.exportCustomLibrary()).find(x=>x.id===id);
+    return (await BAOPrivateCharacterSyncCore.prepare(record,{selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:[]})).fingerprint;
+  },result.id);
+  expect(persisted).toBe(result.before);
+});

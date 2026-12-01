@@ -55,3 +55,15 @@
 ## 服務架構對齊
 
 依 [總綱](yorubay-service-commercial-roadmap.md)、[AGENTS](../AGENTS.md) 與 [回歸契約](pr-regression-contract.md)：現況本機、選配 Drive；候選僅瀏覽器至玩家 Drive，無新後端、模型請求、Wallet/AWS/Worker 路由、憑證保存或代付。Drive 配額、玩家儲存用量、OAuth 驗證及流量成本未知，待量測與審核；不承諾零成本。資料來源、帳號、授權與刪除隔離如上。此次 PR 僅規劃文件，未實作、未測試 runtime、未部署；可單獨回退文件。維持當前 YoruOS P5/P6 路線，P7a 不搶先執行。
+
+## P7a-1 實作切口（2026-12-01）
+
+基準 main `2f43e700c7a591a93e00ac68ae214b54d3b5bc2b`。新增獨立純資料核心 `js/private-character-sync-core.js`，不載入網站、不寫入角色庫、不接 Drive。使用現有角色庫 exportCustomLibrary 記錄格式；只接受可辨識的平面角色欄位、明確選取、由本機 owner 核對來源與權利、已核對公開 ID。這些條件由未來入口提供，不信任卡內聲明。來源 custom/local-import 本身不證明權利。
+
+版本 1 envelope 保留角色 ID，對規範化 JSON（物件鍵排序、陣列順序保留）以 SHA-256 比對內容；不是簽章或身分證明。指紋不依時間戳。候選同步決策不執行任何寫入；有共同基準才建議單端更新，雙端變更、ID 碰撞、重複遠端檔案、刪除/更新競態為衝突；刪除需確認。未來帳號與遠端 revision 必須由 Drive owner 核對。
+
+使用現有作品包大小與圖片格式契約，保留標準角色、世界書、正則、已驗證的圖片及 PNG 封面；不抓取外部圖片。角色庫的 packageFiles 是未被作品包標準欄位消耗的附加檔（可能是未審核原始來源），本切口拒絕整筆而非默默丟棄。非標準 provenance、未知欄位、結構化敏感欄位、無法轉移的 blob URL 同樣停止；一般作者文字內的秘密仍須上傳前人工檢視。實際正規化及 IndexedDB 寫入後的完整保真、額外附件的安全可攜策略、權利確認入口、競態與 fallback 寫入均尚未驗收；不能將此切口宣稱為完整 P7a-1 或可上傳功能。未審核資料傳輸、成本與加密前不開啟 P7a-2 的真實傳輸。
+
+新增合成資料 round-trip、指紋、權利、ID、素材與衝突測試，接入 Core tests 及 regression-impact gate；CI 結果待查。回退僅撤回核心、測試、CI 與文件，無資料遷移。
+
+P7a-1 補驗：原純資料核心的 12 個 CI workflows 已成功（head `1bab64281690092123ccfd0938e3dd5f6d0b0e9a`），新增現有 work-package 瀏覽器測試的獨立合成案例，使用真正的 CharacterEngine / IndexedDB 匯出、envelope、空 ID 還原、重新載入後指紋與 100 筆世界書／正則／4 張圖片比對。測試只針對合成資料，不變更 runtime 的角色庫 owner、不使用既有玩家資料或真實 Drive。此新增測試尚待 CI；空 ID 匯入不代表已有角色覆寫或並發安全。媒體容量改為累計超限即停止，未新增玩家設定或容量政策。
