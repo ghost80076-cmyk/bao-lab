@@ -872,3 +872,49 @@ test('P5a public notices are plain text, on-demand and device-local',async({page
   expect(posts).toEqual([]);expect(reads).toBe(3);
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay:public-notices-read-v1')))).toEqual(['fixture-notice']);
 });
+
+test('official account inbox is on demand, retries a single case and clears private DOM on close',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const calls=[],writes=[];let item=null,loseResponse=true;
+  const session='yb_s_'+'a'.repeat(40);
+  await page.addInitScript(token=>localStorage.setItem('yorubay:session',token),session);
+  await page.route('https://api.yorubay.com/public/notices',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{version:1,items:[]}}));
+  await page.route('https://api.yorubay.com/me/official-inbox**',async route=>{
+    const req=route.request(),url=new URL(req.url());
+    const headers={'access-control-allow-origin':req.headers().origin||'https://yorubay.com','access-control-allow-credentials':'true','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,POST,OPTIONS'};
+    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+    expect(req.headers().authorization).toBe('Bearer '+session);calls.push(req.method());
+    if(req.method()==='GET')return route.fulfill({headers,json:url.searchParams.has('id')?{item}:{items:item?[item]:[],more:false}});
+    const data=req.postDataJSON();writes.push(data);
+    expect(data).not.toHaveProperty('player');expect(JSON.stringify(data)).not.toContain(session);
+    if(data.action==='create'){
+      if(item)expect(data.id).toBe(item.id);
+      else item={id:data.id,kind:'support',subject:data.subject,revision:1,unread:false,created_at:'2026-12-01T00:00:00Z',updated_at:'2026-12-01T00:00:00Z',closed_at:null,messages:[{id:data.id,actor:'player',text:data.text,at:'2026-12-01T00:00:00Z'}]};
+      if(loseResponse){loseResponse=false;return route.fulfill({status:503,headers,json:{error:'unknown'}});}
+      return route.fulfill({headers,json:{item}});
+    }
+    throw Error('unexpected mutation');
+  });
+  await page.goto('/');await page.waitForFunction(()=>window.BAOPlayerShellV2&&window.BAOOfficialInbox);
+  await page.evaluate(()=>App.showView('me'));
+  const modal=page.locator('#bao-public-notices'),panel=modal.locator('[data-official-inbox]');
+  await page.locator('#me-view [data-bao-player-action="notices"]').click();
+  await expect(panel.getByRole('heading',{name:'帳號通知與客服'})).toBeVisible();
+  expect(calls).toHaveLength(0);
+  await panel.getByRole('button',{name:'讀取帳號通知與客服'}).click();
+  await expect(panel.getByRole('status')).toContainText('目前沒有訊息');
+  await panel.getByLabel('主旨',{exact:true}).fill('測試客服');
+  await panel.getByLabel('內文',{exact:true}).fill('<img src=x onerror=alert(1)> 合成資料');
+  page.once('dialog',d=>d.dismiss());await panel.getByRole('button',{name:'送出',exact:true}).click();expect(writes).toHaveLength(0);
+  page.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'送出',exact:true}).click();
+  await expect(panel.getByRole('status')).toContainText('結果未確認');
+  page.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'送出',exact:true}).click();
+  await expect(panel.getByRole('heading',{name:'測試客服'})).toBeVisible();
+  expect(writes).toHaveLength(2);expect(writes[0].id).toBe(writes[1].id);
+  await expect(panel.getByText('<img src=x onerror=alert(1)> 合成資料',{exact:false})).toBeVisible();
+  await expect(panel.locator('img')).toHaveCount(0);
+  expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('合成資料');
+  await modal.locator('[data-notice-close]').click();await expect(modal).toBeHidden();
+  await expect(panel.getByRole('heading',{name:'測試客服'})).toHaveCount(0);
+  await expect(panel.getByLabel('內文',{exact:true})).toHaveValue('');
+});

@@ -94,3 +94,35 @@ test('Official center direct announcement publication and conflict handling',asy
  page.once('dialog',d=>d.accept());await publish.click();await expect(status).toContainText('公告已儲存');expect(feed.items).toHaveLength(0);expect(revision).toBe(2);
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 });
+
+test('official admin sends to one explicit account, not the public announcement feed',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const writes=[];
+  let item=null;
+  await page.context().route('https://api.yorubay.com/**',route=>{
+    const req=route.request(),url=new URL(req.url());
+    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,POST,OPTIONS'};
+    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+    if(url.pathname==='/admin/official-inbox'){
+      expect(req.headers().authorization).toBe('Bearer fixture-admin');
+      if(req.method()==='GET')return route.fulfill({headers,json:url.searchParams.has('id')?{item}:{items:item?[item]:[],more:false}});
+      const body=req.postDataJSON();writes.push(body);
+      expect(body.player).toBe('public-fixture');expect(body.kind).toBe('notice');
+      item={id:body.id,kind:body.kind,subject:body.subject,public_id:body.player,revision:1,unread:false,closed_at:'2026-12-01T00:00:00Z',updated_at:'2026-12-01T00:00:00Z',messages:[{actor:'official',text:body.text,at:'2026-12-01T00:00:00Z'}]};
+      return route.fulfill({headers,json:{item}});
+    }
+    expect(req.method()).toBe('GET');
+    return route.fulfill({headers,json:url.pathname==='/admin/players'?{players:[]}:{providers:[],routes:[]}});
+  });
+  await page.goto('/admin-wallet.html');const panel=page.locator('[data-official-admin]');
+  await panel.getByRole('button',{name:'讀取帳號通知與客服'}).click();await expect(panel.getByRole('status')).toContainText('結果未確認');
+  await page.locator('#admin-token').fill('fixture-admin');await page.locator('#connect').click();
+  await expect(page.locator('#connect-message')).toContainText('管理員驗證成功');
+  await panel.getByLabel('收件玩家公開編號（也可用於篩選）').fill('public-fixture');
+  await panel.getByLabel('訊息類型').selectOption('notice');
+  await panel.getByLabel('主旨',{exact:true}).fill('指定通知');
+  await panel.getByLabel('內文',{exact:true}).fill('合成通知內容');
+  page.once('dialog',d=>d.dismiss());await panel.getByRole('button',{name:'送出',exact:true}).click();expect(writes).toHaveLength(0);
+  page.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'送出',exact:true}).click();
+  await expect(panel.getByRole('heading',{name:'指定通知'})).toBeVisible();expect(writes).toHaveLength(1);
+});

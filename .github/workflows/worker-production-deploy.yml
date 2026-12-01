@@ -67,6 +67,8 @@ jobs:
           node --check workers/bao-lab-credits-api/modules/runtime-config.js
           node --check workers/bao-lab-credits-api/modules/session-auth.js
           node --check workers/bao-lab-credits-api/modules/usage-diagnostics.js
+          node --check workers/bao-lab-credits-api/modules/official-inbox.js
+          node tests/worker-official-inbox-core.cjs
           node tests/worker-content-deploy-core.cjs
           node tests/worker-health-route-core.cjs
           node tests/worker-number-utils-core.cjs
