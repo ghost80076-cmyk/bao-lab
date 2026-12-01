@@ -248,7 +248,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOScript("js/chat-tool-navigation.js?v=18"))
     .then(() => loadBAOScript("js/chat-experience-repairs.js?v=6"))
     .then(() => loadBAOOptionalGroup("story-quick-commands", ["js/story-quick-commands-core.js?v=4", "js/story-quick-commands.js?v=10"]))
-    .then(() => loadBAOOptionalGroup("mobile-reading-layout", ["js/mobile-reading-layout.js?v=28"]))
+    .then(() => loadBAOOptionalGroup("mobile-reading-layout", ["js/mobile-reading-layout.js?v=29"]))
     .then(() => loadBAOScript("js/story-actor-pack-core.js?v=3"))
     .then(() => loadBAOScript("js/story-actors-general-pack.js?v=1"))
     .then(() => loadBAOScript("js/three-realms-story-actor-pack.js?v=1"))
@@ -293,7 +293,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOScript("js/brand-ui.js?v=12"))
     .then(() => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]))
     .then(() => loadBAOScript("js/reader-context.js?v=7"))
-    .then(() => loadBAOScript("js/bao-visual-ui.js?v=22"))
+    .then(() => loadBAOScript("js/bao-visual-ui.js?v=23"))
     .then(() => loadBAOScript("js/player-shell-v2.js?v=31"))
     .then(() => loadBAOScript("js/player-builder-v2.js?v=12"));
   playerPresentationReady
