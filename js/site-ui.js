@@ -174,7 +174,7 @@ window.addEventListener("DOMContentLoaded", () => {
   loadBAOScript("js/experience-preferences-core.js?v=2")
     .then(() => loadBAOScript("js/experience-preferences.js?v=5"))
     .catch(err => console.warn("YoruBay experience preferences unavailable:", err));
-  loadBAOScript("js/chat-api-settings.js?v=9")
+  loadBAOScript("js/chat-api-settings.js?v=10")
     .then(() => loadBAOScript("js/model-discovery.js?v=4"))
     .catch(err => console.warn("BAO/LAB chat API settings or model discovery failed to load:", err));
   loadBAOScript("js/autonomous-world-workbench.js?v=1")
@@ -226,7 +226,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => window.BAOEnsureStoryLibrary())
     .then(() => loadBAOScript("js/context-pack-resume.js?v=5"))
     .then(() => loadBAOScript("js/story-backup.js?v=5"))
-    .then(() => loadBAOOptionalGroup("google-drive", ["js/google-drive-config.js", "js/google-drive-sync.js?v=5"]))
+    .then(() => loadBAOOptionalGroup("google-drive", ["js/google-drive-config.js", "js/google-drive-sync.js?v=7"]))
     .then(() => loadBAOScript("js/prompt-cache.js?v=14"))
     .then(() => loadBAOScript("js/prompt-orchestrator.js?v=8"))
     .then(() => loadBAOScript("js/episodic-memory.js?v=6"))
@@ -279,7 +279,8 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => { baoExtensionHealth.story = "ready"; })
     .catch(reportStoryFailure);
   loadBAOScript("js/work-package-core.js?v=2")
-    .then(() => loadBAOScript("js/character-library.js?v=5"))
+    .then(() => loadBAOScript("js/character-library.js?v=7"))
+    .then(() => loadBAOScript("js/private-character-sync-core.js?v=1"))
     .then(() => loadBAOScript("js/character-readiness.js"))
     .then(() => loadBAOScript("js/character-import-upgrade.js?v=3"))
     .then(() => loadBAOScript("js/work-package.js?v=2"))
@@ -293,13 +294,13 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]))
     .then(() => loadBAOScript("js/reader-context.js?v=7"))
     .then(() => loadBAOScript("js/bao-visual-ui.js?v=22"))
-    .then(() => loadBAOScript("js/player-shell-v2.js?v=28"))
-    .then(() => loadBAOScript("js/player-builder-v2.js?v=11"));
+    .then(() => loadBAOScript("js/player-shell-v2.js?v=31"))
+    .then(() => loadBAOScript("js/player-builder-v2.js?v=12"));
   playerPresentationReady
     .then(() => new Promise(resolve => setTimeout(resolve, 100)))
     .then(() => loadBAOScript("js/bao-guide.js?v=4"))
     .then(() => loadBAOScript("js/bao-mascot.js?v=6"))
-    .then(() => loadBAOScript("js/quick-start-mode.js?v=3"))
+    .then(() => loadBAOScript("js/quick-start-mode.js?v=4"))
     .then(() => loadBAOScript("js/story-start-readiness-core.js"))
     .then(() => loadBAOScript("js/story-start-readiness.js?v=4"))
     .catch(err => console.warn("BAO/LAB brand, mascot, Player 2.0 UI or story-start readiness failed to load:", err));

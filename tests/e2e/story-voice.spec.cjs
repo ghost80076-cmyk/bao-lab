@@ -197,7 +197,7 @@ for(const personal of [false,true])test('custom STT is opt-in, cancel-safe and o
    await expect(d.getByLabel('STT 接口網址')).toHaveValue('https://stt.example.invalid/v1/audio/transcriptions');
    await expect(d.getByLabel('STT 模型 ID')).toHaveValue('player-model');
    const borrow=d.getByLabel('使用本頁 STT 金鑰');
-   await borrow.check();await expect(d.getByLabel('STT API Key（選填）')).toHaveValue('');
+   await expect(borrow).toBeChecked();await expect(d.getByLabel('STT API Key（選填）')).toHaveValue('');
    await d.getByLabel('STT 模型 ID').fill('other-model');
    await expect(borrow).not.toBeChecked();await expect(borrow).toBeHidden();
    await d.getByLabel('STT 模型 ID').fill('player-model');await borrow.check();
@@ -270,7 +270,7 @@ for(const personal of [false,true])test('custom TTS only sends confirmed line an
  await d.getByLabel('配音角色').selectOption('a');
  if(personal){
    const use=d.getByRole('button',{name:'使用我的 TTS 連線'});
-   await use.click();await expect(use).toHaveAttribute('aria-pressed','true');
+   await expect(use).toHaveAttribute('aria-pressed','true');
    await expect(d.getByLabel('TTS API Key（選填）')).toHaveValue('');
    await d.getByLabel('TTS 模型 ID').fill('other-model');await expect(use).toHaveAttribute('aria-pressed','false');
    await use.click();await expect(use).toHaveAttribute('aria-pressed','true');
@@ -1217,7 +1217,7 @@ for(const cache of [false,true])test('shared BYOK voice is authorized once and u
  const enable=d.getByRole('button',{name:'啟用共用自訂聲線'});
  await enable.click();expect(calls).toHaveLength(0);
  if(cache)await d.getByLabel('TTS API Key（選填）').fill('SHARED-PRIVATE');
- else{await d.getByLabel('使用本頁 TTS 金鑰').check();await expect(d.getByLabel('TTS API Key（選填）')).toHaveValue('');}
+ else{await expect(d.getByLabel('使用本頁 TTS 金鑰')).toBeChecked();await expect(d.getByLabel('TTS API Key（選填）')).toHaveValue('');}
  await d.getByLabel('我同意本章節故事及手機私訊／群聊的已選角色文字送至上述 TTS 接口，可能收費').check();
  if(cache)await d.getByLabel('本章節暫存已播放的自訂語音，重播不重新生成（最多 8 段／16 MiB，授權失效即清除）').check();
  await enable.click();await expect(d.locator('p[role="status"]')).toContainText('尚未送出請求');

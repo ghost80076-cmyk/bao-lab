@@ -89,6 +89,7 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
 .player-list-hint{display:none;margin:10px 0 4px}
 @media(max-width:700px){.grid,.provider-grid,.provider-form{grid-template-columns:1fr}.route-controls{grid-template-columns:1fr}.packages{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:17px}.player-list-hint{display:block}.admin-quick-nav{margin-bottom:14px}.top a{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box}}
 
+.admin-quick-nav{position:static;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;padding:12px;gap:10px}.admin-quick-nav a{min-width:0;white-space:normal;text-align:center;min-height:54px}.wrap section.card[id]{scroll-margin-top:16px}.admin-back-nav{display:inline-flex;margin-top:14px;min-height:44px;align-items:center;color:var(--yoru-lantern,#d6aa73)}@media(max-width:700px){.admin-quick-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -97,13 +98,14 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
     <div><div class="eyebrow">YORUBAY ADMIN</div><h1>YoruBay 管理員</h1></div>
     <a href="index.html" class="secondary">回首頁</a>
   </div>
-  <nav class="admin-quick-nav" aria-label="管理頁快速導覽">
+  <nav id="admin-dashboard" class="admin-quick-nav" aria-label="管理頁快速導覽">
     <a href="#admin-login">管理員登入</a>
     <a href="#admin-players">玩家查詢</a>
     <a href="#admin-topup">點數加值</a>
     <a href="#provider-control-card" id="admin-jump-provider" hidden>上游路由</a>
     <a href="#character-publish-admin">作品上架</a>
     <a href="#admin-public-notices">官方公告</a>
+    <a href="#admin-official-notifications">玩家通知</a>
     <a href="#admin-usage-signals">使用統計</a>
   </nav>
 
@@ -419,8 +421,8 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
   </section>
 
 <section class="card" id="admin-public-notices">
-  <h2>6. 官方公告草稿</h2>
-  <p class="note">只編輯公開公告，不輸入玩家個資、私訊或金鑰。草稿留在本頁，可由管理員建立 GitHub 審核 PR 或下載手動發布；不會直接送出公告。</p>
+  <h2>6. 官方通訊中心 · 公開公告</h2>
+  <p class="note">管理員驗證後讀取及編輯公開公告，確認發布即可直接更新玩家端，不需 GitHub PR。不要輸入玩家個資、私訊或金鑰。</p>
   <div class="actions"><button id="notice-load" type="button" class="secondary">讀取目前公開公告</button></div>
   <p id="notice-status" class="note" role="status" aria-live="polite">請先讀取目前公告。</p>
   <div id="notice-draft-list"></div>
@@ -431,10 +433,14 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
     <div class="actions"><button type="submit" class="secondary" disabled>加入公告草稿</button></div>
   </form>
   <div class="actions"><button id="notice-export" type="button" class="primary" disabled>下載完整公告 JSON</button>
-    <button id="notice-publish-pr" type="button" class="primary" disabled>建立公告審核 PR</button>
-    <a href="https://github.com/ghost80076-cmyk/bao-lab/edit/main/data/platform-notices.json" target="_blank" rel="noopener noreferrer">前往 GitHub 審核發布</a></div>
+    <button id="notice-publish-direct" type="button" class="primary" disabled>發布公告變更</button></div>
   <div id="notice-publish-result" role="status"></div>
-  <p class="note">下載的是完整公告清單，不是追加檔。請比對最新 main 與 PR diff，避免覆蓋其他更新。撤下只會從新清單移除；已公開的 Git 歷史不會因此消失。</p>
+  <p class="note">下載為本頁公告備份，不會發布。更新內容請撤下原公告後新增；撤下不代表已被玩家閱讀或截圖的內容消失。</p>
+  </section>
+<section class="card" id="admin-official-notifications">
+  <h2>指定玩家通知</h2>
+  <p class="note">驗證管理員後，讀取通知並指定收件玩家；客服請使用既有社群管道。</p>
+  <section data-official-inbox data-official-admin aria-label="指定玩家通知" hidden></section>
 </section>
 <section class="card" id="admin-usage-signals">
 <h2>遊玩使用訊號</h2><p class="note">近 30 天，自願回報的分頁每日里程碑；不含私人聊天與作品資訊，也不是精確玩家數。BYOK 與燈火合計。每日最多接收 500 批，達上限後不再計入。</p>
@@ -851,7 +857,9 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
       " ｜ 加入點數 "+(Number.isFinite(credit)?credit.toLocaleString("zh-TW",{maximumFractionDigits:1})+" 點":"—");
   }
 
+  let adminVerified=false;
   $("connect").onclick=async function(){
+    adminVerified=false;window.dispatchEvent(new Event("yorubay:admin-auth"));
     setMessage("connect-message","");
     adminToken=$("admin-token").value.trim();
     if(!adminToken){setMessage("connect-message","請貼上 ADMIN_TOKEN。");return;}
@@ -860,6 +868,7 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
       var data=await api("/admin/players",{method:"GET"});
       players=Array.isArray(data.players)?data.players:[];
       renderPlayerList();
+      adminVerified=true;window.dispatchEvent(new Event("yorubay:admin-auth"));
       setMessage("connect-message","管理員驗證成功，已載入 "+players.length+" 位玩家。",true);
       $("admin-token").value="";
       try{
@@ -1136,9 +1145,10 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
 
   window.YoruBayAdmin={
     api:api,
-    isAuthenticated:function(){return Boolean(adminToken);}
+    isAuthenticated:function(){return adminVerified&&Boolean(adminToken);}
   };
 
+  document.querySelectorAll(".wrap > section.card[id]").forEach(section=>{const link=document.createElement("a");link.className="admin-back-nav";link.href="#admin-dashboard";link.textContent="返回管理導覽";section.append(link);});
   updateSummary();
 })();
 </script>
@@ -1150,6 +1160,7 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
 <script src="js/admin-character-publish.js?v=4"></script>
 <script src="js/admin-publication-export.js?v=1"></script>
 <script src="js/admin-usage-signals.js?v=1"></script>
-<script src="js/admin-public-notice-composer.js?v=2"></script>
+<script src="js/admin-public-notice-composer.js?v=3"></script>
+<script src="js/official-inbox.js?v=3"></script>
 </body>
 </html>

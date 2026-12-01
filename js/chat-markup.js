@@ -163,7 +163,7 @@
   }
   if (!document.querySelector('script[src^="js/story-image-prompts.js"]')) {
     const script = document.createElement('script');
-    script.src = 'js/story-image-prompts.js?v=6';
+    script.src = 'js/story-image-prompts.js?v=7';
     script.onerror = () => console.warn('BAO/LAB story image prompt controls failed to load');
     document.head.appendChild(script);
   }

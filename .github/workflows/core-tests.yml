@@ -330,6 +330,8 @@ jobs:
           node tests/character-import-core.cjs
           node tests/yorubay-png-roundtrip-core.cjs
           node tests/work-package-core.cjs
+          node --check js/private-character-sync-core.js
+          node tests/private-character-sync-core.cjs
       - name: Admin character publication
         run: |
           node tests/admin-work-package-core.cjs
@@ -413,6 +415,7 @@ jobs:
           node tests/worker-admin-route-core.cjs
           node tests/worker-admin-provider-control-routes-core.cjs
           node tests/worker-admin-publication-routes-core.cjs
+          node tests/worker-official-inbox-core.cjs
           node tests/worker-admin-usage-routes-core.cjs
           node tests/worker-admin-player-directory-routes-core.cjs
           node tests/worker-admin-player-mutation-routes-core.cjs

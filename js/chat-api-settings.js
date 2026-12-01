@@ -42,6 +42,23 @@
   let personalApi = null;
   let personalReturnFocus = null;
   const hasPersonal = () => Boolean(personalApi);
+  // A configured personal connection is already authorized for this exact
+  // story route. Reuse its page-lifetime credential without replacing the
+  // story's model, destination, protocol, settings or a manually supplied key.
+  const inheritPersonalForStory = config => {
+    const api = config?.api, source = personalApi;
+    if (!api || !source?.key || api.key || config.demoMode || config.offlineWorldPreview ||
+        !api.model || api.model !== source.model || !api.type || api.type !== source.type ||
+        !api.route || api.route !== source.route || !api.protocol || api.protocol !== source.protocol ||
+        Boolean(api.local) !== Boolean(source.local) || !api.baseUrl || !source.baseUrl ||
+        !sameConnection(api, source) || isRetiredMiMo(api.model) ||
+        api.type === "bao-credits" || api.route === "bao-credits" ||
+        window.BAOCreditsPilot?.isAccountConnection?.(api) ||
+        source.key === "__YORUBAY_ACCOUNT__" || /^yb_s_/.test(source.key)) return false;
+    if (source.local ? !localEndpoint(api.baseUrl, api.protocol) : source.key === "BAO_LOCAL_NO_AUTH") return false;
+    api.key = source.key;
+    return true;
+  };
   // Only coarse local rule results leave the private personal connection owner.
   // Never inspect a previous story here, disclose a credential/model/URL, or probe a provider.
   const personalMediaCapabilities = () => {
@@ -470,6 +487,7 @@
       App.config.api.key = previous.key;
     }
     window.BAOCreditsPilot?.prepareAccountConfig?.(App.config.api);
+    inheritPersonalForStory(App.config);
     if (GameState.current) GameState.current.config = App.config;
     App.renderChatShell(false);
     App.showView("chat");
@@ -553,6 +571,11 @@
     App.renderChatShell = (...args) => chatApiShellWrapper.call(App, originalRender, ...args);
   }
   const sendGateWrapper = function(next, ...args) {
+    if (!hasKey() && inheritPersonalForStory(App.config)) {
+      if (GameState.current) GameState.current.config = App.config;
+      status();
+      window.BAOStoryReader?.refreshTools?.();
+    }
     if (App.config?.offlineWorldPreview || (!App.config?.demoMode && !hasKey())) {
       open();
       return Promise.resolve();

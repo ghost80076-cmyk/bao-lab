@@ -113,6 +113,7 @@
   const bindPublicNotices = section => {
     const launcher = section.querySelector('[data-bao-player-action="notices"]');
     const modal = $("bao-public-notices");
+    window.BAOOfficialInbox?.mount(modal.querySelector("[data-official-inbox]"));
     const status = modal.querySelector("[data-notice-status]");
     const list = modal.querySelector("[data-notice-list]");
     let generation = 0, pending = null;
@@ -126,7 +127,7 @@
       status.textContent = "正在載入公開公告…";
       const active = () => mine === generation && modal.open && section.classList.contains("active");
       try {
-        const response = await fetch("data/platform-notices.json",{credentials:"omit",cache:"no-store",redirect:"error",signal:controller.signal});
+        const response = await fetch("https://api.yorubay.com/public/notices",{credentials:"omit",cache:"no-store",redirect:"error",signal:controller.signal});
         if (!response.ok) throw Error("notice fetch failed");
         const raw = await response.text();
         if(raw.length > 250000) throw Error("notice feed too large");
@@ -156,6 +157,7 @@
     launcher.onclick = () => {
       if (!section.classList.contains("active") || modal.open) return;
       personalLaunchEpoch++;
+      modal.querySelector("[data-official-inbox]")?.dispatchEvent(new Event("official-inbox-refresh"));
       modal.showModal();
       modal.querySelector("[data-notice-close]").focus({preventScroll:true});
       void load();
@@ -222,6 +224,8 @@
             <h2 id="bao-public-notices-title">夜灣官方公告</h2>
             <p>平台公開消息，與故事手機及 NPC 通知分開。不需登入。</p>
             <p role="status" data-notice-status></p><dl data-notice-list></dl>
+            <section data-official-inbox aria-label="我的通知" hidden></section>
+            <div class="bao-player-actions"><a class="secondary" href="https://discord.gg/VcQVf5qdS5" target="_blank" rel="noopener noreferrer">官方 Discord</a><a class="secondary" href="https://line.me/ti/g2/MUhrfagH6_jr76izNfBK7FBUdYZY30Jh9ml24Q?utm_source=invitation&amp;utm_medium=link_copy&amp;utm_campaign=default" target="_blank" rel="noopener noreferrer">LINE 玩家社群</a></div>
             <div class="bao-player-actions"><button class="secondary" type="button" data-notice-reload>重新整理公告</button><button class="secondary" type="button" data-notice-close>返回我的桌面</button></div>
           </dialog>
           <dialog id="bao-personal-services" class="bao-personal-services" aria-labelledby="bao-personal-services-title">

@@ -161,8 +161,15 @@ for(const [logical,route,upstream,router] of [
 for(const id of ['gemini-4-carbon','gemini-4-argon','claude-haiku-5.5','claude-fable-5.2','gpt-6.1-terra','gpt-6.2-astra']){
  assert.ok(!requireModel(id).hosted,id+' must not enter hosted billing before validation');
 }
-assert.equal(requireRoute('gemini-4-carbon','google-official').pricing,null);
-assert.equal(requireRoute('gemini-4-argon','openrouter').pricing,null);
+for (const id of ['gemini-4-carbon','gemini-4-argon']) {
+  for (const routeId of ['google-official','openrouter']) {
+    const route = requireRoute(id, routeId);
+    assert.deepEqual([route.pricing.input, route.pricing.output, route.pricing.cache], [4,20,0.2], id + '/' + routeId + ' December standard price reference');
+    assert.match(route.pricing.note, /2026\/12\/1/, 'price effective date must remain visible');
+    assert.ok(!route.worker, 'BYOK price update must not enable Worker billing');
+    if (routeId === 'openrouter') assert.match(route.pricing.note, /非 OpenRouter 已確認的未來報價/);
+  }
+}
 assert.equal(requireRoute('deepseek-v4-flash-0731','deepseek-official').pricing.input,.15);
 assert.equal(requireRoute('gpt-5.6-luna','openrouter').worker.long_context.threshold_tokens,272000);
 assert.equal(requireModel('claude-sonnet-4.5').deprecated.retirement,'2026-11-30');

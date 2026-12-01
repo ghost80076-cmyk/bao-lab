@@ -34,6 +34,10 @@
     const sameRoute=()=>provider.input.value===settings.provider&&(provider.input.value!=='custom'||
       (endpoint.input.value.trim()===settings.endpoint&&customModel.input.value.trim()===settings.model));
     const reusable=()=>allowSaved&&revision===settingsRevision&&sameRoute()&&validKey(settings.key);
+    // A saved custom route was validated by Core.capability/request before
+    // commit. Reuse only that page-lifetime route confirmation; actual
+    // generation, data transfer and price confirmation are still per request.
+    customConsent.input.checked=provider.input.value==='custom'&&reusable();
     const hint=()=>{key.input.placeholder=reusable()?'留空沿用本頁圖片金鑰':'貼上自己的圖片 API Key';};
     const config=()=>({provider:provider.input.value,model:provider.input.value==='custom'?customModel.input.value.trim():model.input.value,
       endpoint:provider.input.value==='custom'?endpoint.input.value.trim():'',key:key.input.value.trim()||(reusable()?settings.key:''),catalog,
@@ -238,10 +242,12 @@
     const consistency=el('p');
     const consent=check('我確認本次圖片請求可能收費，並同意將以下完整提示詞及已選參考圖送給此供應商。');
     const prompt=field('即將送出的完整圖片提示詞（可修改）','textarea');prompt.input.rows=7;
-    const compile=()=>{const out=output(),person=people.find(p=>p.id===character.input.value);prompt.input.value=[out.image_prompt||scene.context,
-      kind.input.value==='selfie'?`角色照片：${person?.name||''}\n外貌：${appearance.input.value}`:'',
-      photo.input.value,out.continuity_prompt||profile.value,out.negative_prompt?`避免：${out.negative_prompt}`:'',
-      '僅生成視覺素材；不增添故事事實。'].filter(Boolean).join('\n\n').slice(0,24000);consent.input.checked=false;};
+    const compile=()=>{const out=output(),person=people.find(p=>p.id===character.input.value);
+      prompt.input.value=Core.composePrompt({kind:kind.input.value,visual:out.image_prompt,context:scene.context,focus:scene.focus,
+        person:person?.name,appearance:appearance.input.value,shot:photo.input.value,
+        continuity:out.continuity_prompt||profile.value,negative:out.negative_prompt});
+      consent.input.checked=false;};
+    for(const input of [prompt.input,appearance.input,photo.input,character.input,kind.input])input.addEventListener('input',()=>{consent.input.checked=false;});
     if(dm){
       kind.input.value=dm.offer.kind;
       const sender=people.find(p=>p.id===dm.senderId || p.name===dm.name);
@@ -289,7 +295,8 @@
         result.replaceChildren();const img=el('img');img.src=resultUrl;img.alt='本次生成結果';img.className='image-gen-full';
         const title=field('圖片標題');title.input.value=dm?dm.offer.description.slice(0,100):snapshot.kind==='selfie'?`${snapshot.characterName}的照片`:'故事場景';
         const story=check('加入指定回覆的故事畫面'),phone=check('加入本章 Phone 相簿');story.input.checked=true;
-        const save=button(dm?(dm.x?'確認發布至 X':dm.group?'傳送至這段群聊':'傳送至這段私訊'):'保存圖片',async()=>{
+        const autoDeliver=!!dm&&!dm.x;
+         const save=button(dm?(dm.x?'確認發布至 X':'重試保存照片'):'保存圖片',async()=>{
           save.disabled=true;
           try{if(!sameScope(current))throw new Error('故事已改變，請下載圖片後在正確故事匯入。');
             if(dm && !dm.valid())throw new Error('分享位置或照片提議已改變。');
@@ -299,15 +306,29 @@
           }catch(error){statusError(status)(error);}finally{save.disabled=false;}
         });
         if(dm){story.input.checked=false;story.wrap.hidden=true;}
+         if(autoDeliver){
+           // Persist before displaying delivery; on a local write failure keep the paid result for retry/download.
+           try{
+             if(!sameScope(current)||!dm.valid())throw new Error('照片位置已變更，請下載保留圖片。');
+             await Assets.save(prepared,{...current,...snapshot,dmKey:dm.key,dmOffer:dm.signature,characterName:dm.name,characterId:dm.senderId,title:title.input.value,createdAt:new Date().toISOString(),provider:chosen.provider,model:chosen.model,inStory:false,inPhone:false});
+             dm.delivered();view.dismiss();return;
+           }catch(error){statusError(status)(error);}
+         }
         result.append(img,title.wrap,story.wrap,phone.wrap,save,button('下載圖片',()=>{try{download(blob,'yorubay-image.'+blob.type.split('/')[1]);status.textContent='已交給瀏覽器下載；請確認下載紀錄。';}catch(_){status.textContent='下載啟動失敗，請檢查瀏覽器設定。';}}),button('捨棄此結果',()=>{URL.revokeObjectURL(resultUrl);resultUrl='';result.replaceChildren();}));
         busyStatus.textContent=sameScope(current)?'圖片已生成，尚未保存。重新生成需再次勾選費用確認。':'圖片已生成，但故事已切換；請先下載保留圖片。';
       }catch(error){busyStatus.textContent=error.message||'圖片生成失敗。';}finally{controller=null;generate.disabled=false;cancel.hidden=true;}
     });
     generate.className='image-gen-generate';
     const cancel=button('取消等待',()=>controller?.abort());cancel.hidden=true;
-    section.append(kind.wrap,character.wrap,appearance.wrap,photo.wrap,button('套用現有 Prompt／角色與拍攝設定',compile),prompt.wrap,
+    const controls=[kind.wrap,character.wrap,appearance.wrap,photo.wrap,button('套用現有 Prompt／角色與拍攝設定',compile),prompt.wrap,
       provider.wrap,model.wrap,discover,customModel.wrap,endpoint.wrap,customConsent.wrap,key.wrap,ratio.wrap,quality.wrap,
-      reference.wrap,authorized.wrap,consistency,price,links,consent.wrap,generate,cancel,busyStatus,result);
+      reference.wrap,authorized.wrap,consistency];
+    if(dm&&!dm.x){
+      const advanced=el('details');advanced.open=!validKey(connection.config().key);advanced.append(el('summary','圖片服務與完整提示詞（可修改）'),...controls);
+      const summary=el('p');const updateSummary=()=>{const c=config();summary.textContent=`圖片模型：${c.model||'未選擇'} ｜ 比例：${c.ratio||'預設'} ｜ 品質：${c.quality||'預設'}`;};
+      advanced.addEventListener('change',updateSummary);advanced.addEventListener('input',updateSummary);discover.addEventListener('click',()=>{advanced.open=true;});updateSummary();
+      section.append(summary,advanced,price,links,consent.wrap,generate,cancel,busyStatus,result);
+    }else section.append(...controls,price,links,consent.wrap,generate,cancel,busyStatus,result);
     const gallery=el('details');gallery.append(el('summary','生成圖集與完整備份'));const body=el('div');gallery.append(body);
     const cleanupCollection=mountCollection(body,{scene});
     const backup=button('下載故事＋生成圖片備份',async()=>{backup.disabled=true;try{const bundle=await exportStory();download(new Blob([JSON.stringify(bundle)],{type:'application/json'}),'yorubay-illustrated-story.json');status.textContent='已交給瀏覽器下載；請確認備份檔案。';}catch(error){statusError(status)(error);}finally{backup.disabled=false;}});

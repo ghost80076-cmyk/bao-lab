@@ -19,7 +19,7 @@ assert.match(prompt, /__auxiliaryTask:true/, 'visual helpers must remain outside
 assert.match(prompt, /maxOutputTokens/, 'scene prompt helper output must remain bounded');
 assert.match(prompt, /provider-neutral/, 'prompt compiler must remain provider-neutral');
 assert.match(prompt, /只有按下確認生成才發送/, 'image generation must disclose manual BYOK boundary');
-assert.match(markup, /story-image-prompts\.js\?v=6/, 'chat loader must fetch the consolidated implementation');
+assert.match(markup, /story-image-prompts\.js\?v=7/, 'chat loader must fetch the consolidated implementation');
 assert.ok(!fs.existsSync('js/story-image-moments.js'), 'duplicate legacy scene-image implementation must stay removed');
 
 console.log('story-scene-prompt-core: ok');

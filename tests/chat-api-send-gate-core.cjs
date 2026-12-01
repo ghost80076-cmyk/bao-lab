@@ -12,17 +12,22 @@ const wrapper = vm.runInNewContext(
   {
     App: { config: {} },
     hasKey: () => true,
+    inheritPersonalForStory: () => false,
     open: () => {}
   }
 );
 
-async function runCase(config, keyReady) {
+async function runCase(config, keyReady, inherit = false) {
   let opened = 0;
   let nextCalls = 0;
   let received = null;
   const context = {
     App: { config },
     hasKey: () => keyReady,
+    inheritPersonalForStory: () => { if (!inherit) return false; keyReady = true; return true; },
+    GameState: { current: {} },
+    status: () => {},
+    window: {},
     open: () => { opened += 1; }
   };
   const fn = vm.runInNewContext(
@@ -55,6 +60,11 @@ async function runCase(config, keyReady) {
 
   result = await runCase({ offlineWorldPreview: false, demoMode: true }, false);
   assert.equal(result.opened, 0, "demo mode must not require a connection key");
+  assert.equal(result.nextCalls, 1);
+  assert.equal(result.result, "sent");
+
+  result = await runCase({ offlineWorldPreview: false, demoMode: false }, false, true);
+  assert.equal(result.opened, 0);
   assert.equal(result.nextCalls, 1);
   assert.equal(result.result, "sent");
 

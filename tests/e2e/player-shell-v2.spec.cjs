@@ -839,10 +839,10 @@ test('YoruOS P4a preferred RP identity is explicitly applied to the builder only
 test('P5a public notices are plain text, on-demand and device-local',async({page})=>{
   await page.setViewportSize({width:320,height:844});
   let reads=0;const posts=[];let fail=false;
-  await page.route('**/data/platform-notices.json',async route=>{
+  await page.route('https://api.yorubay.com/public/notices',async route=>{
     reads++;expect(route.request().headers().authorization).toBeUndefined();
-    if(fail)return route.fulfill({status:503,body:'unavailable'});
-    return route.fulfill({json:{version:1,items:[{id:'fixture-notice',title:'測試公告',body:'<img src=x onerror=alert(1)> 測試文字',publishedAt:'2020-01-01T00:00:00Z'}]}});
+    if(fail)return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},body:'unavailable'});
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{version:1,items:[{id:'fixture-notice',title:'測試公告',body:'<img src=x onerror=alert(1)> 測試文字',publishedAt:'2020-01-01T00:00:00Z'}]}});
   });
   page.on('request',r=>{if(r.method()==='POST')posts.push(r.url());});
   await page.goto('/');
@@ -871,4 +871,43 @@ test('P5a public notices are plain text, on-demand and device-local',async({page
   expect(await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
   expect(posts).toEqual([]);expect(reads).toBe(3);
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay:public-notices-read-v1')))).toEqual(['fixture-notice']);
+});
+
+test('official notices hide from guests and signed-in players cannot create support cases',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const calls=[],writes=[];
+  const session='yb_s_'+'a'.repeat(40);
+  const item={id:'11111111-1111-4111-8111-111111111111',kind:'notice',subject:'指定通知',revision:1,unread:true,closed_at:'2026-12-01T00:00:00Z',updated_at:'2026-12-01T00:00:00Z',messages:[{actor:'official',text:'<img src=x onerror=alert(1)> 合成資料',at:'2026-12-01T00:00:00Z'}]};
+  await page.route('https://api.yorubay.com/public/notices',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{version:1,items:[]}}));
+  await page.route('https://api.yorubay.com/me/official-inbox**',async route=>{
+    const req=route.request(),url=new URL(req.url());
+    const headers={'access-control-allow-origin':req.headers().origin||'https://yorubay.com','access-control-allow-credentials':'true','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,POST,OPTIONS'};
+    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+    expect(req.headers().authorization).toBe('Bearer '+session);calls.push(req.method());
+    if(req.method()!=='GET'){writes.push(req.postDataJSON());throw Error('unexpected write');}
+    return route.fulfill({headers,json:url.searchParams.has('id')?{item}:{items:[item],more:false}});
+  });
+  await page.goto('/');await page.waitForFunction(()=>window.BAOPlayerShellV2&&window.BAOOfficialInbox);
+  await page.evaluate(()=>{localStorage.removeItem('yorubay:session');localStorage.removeItem('yorubay:session:active');App.showView('me');});
+  const modal=page.locator('#bao-public-notices'),panel=modal.locator('[data-official-inbox]');
+  const launcher=page.locator('#me-view [data-bao-player-action="notices"]');
+  await launcher.click();await expect(panel).toBeHidden();
+  await expect(modal.getByRole('link',{name:'官方 Discord'})).toBeVisible();
+  await expect(modal.getByRole('link',{name:'LINE 玩家社群'})).toBeVisible();
+  expect(calls).toHaveLength(0);
+  await modal.locator('[data-notice-close]').click();
+  await page.evaluate(token=>localStorage.setItem('yorubay:session',token),session);
+  await launcher.click();await expect(panel.getByRole('heading',{name:'我的通知'})).toBeVisible();
+  await expect(panel.locator('form,textarea,input')).toHaveCount(0);
+  expect(calls).toHaveLength(0);
+  await panel.getByRole('button',{name:'讀取通知'}).click();
+  await panel.getByRole('button',{name:'查看'}).click();
+  await expect(panel.getByRole('heading',{name:'指定通知'})).toBeVisible();
+  await expect(panel.getByText('<img src=x onerror=alert(1)> 合成資料',{exact:false})).toBeVisible();
+  await expect(panel.locator('img')).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+  await modal.locator('[data-notice-close]').click();
+  await expect(panel.getByRole('heading',{name:'指定通知'})).toHaveCount(0);
+  await page.evaluate(()=>localStorage.removeItem('yorubay:session'));
+  await launcher.click();await expect(panel).toBeHidden();
 });

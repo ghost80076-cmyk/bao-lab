@@ -1,4 +1,5 @@
 import { WorkerUsageSignals } from "./modules/usage-signals.js";
+import { officialAccountRoute, purgeOfficialCases } from "./modules/official-inbox.js";
 
 import {
   WorkerChatInput,
@@ -59,6 +60,7 @@ import {
 import {
   WorkerAdminPublicationRoutes,
   adminPublicationRoute,
+  publicOfficialNotices,
 } from "./modules/admin-publication-routes.js";
 
 import {
@@ -177,7 +179,7 @@ import {
 
 
 
-// Admin publication HTTP subroutes. Formatting and GitHub transport stay in
+// Admin publication and official notice HTTP subroutes. Formatting and GitHub transport stay in
 // their dedicated publication boundaries; this block owns endpoint orchestration.
 
 
@@ -205,6 +207,12 @@ import {
 
 
 export default {
+  async scheduled(event, env) {
+    if(event.cron==="17 3 * * *") {
+      const db=getDb(env);
+      if(db)await purgeOfficialCases(db);
+    }
+  },
   async fetch(
     request,
     env
@@ -286,6 +294,14 @@ export default {
             env,
             db
           );
+      }
+
+      else if (url.pathname === "/me/official-inbox") {
+        response = await officialAccountRoute(request,url,env,db);
+      }
+
+      else if (url.pathname === "/public/notices") {
+        response = await publicOfficialNotices(request, db);
       }
 
       else if (url.pathname === "/usage-signals" && request.method === "POST") {

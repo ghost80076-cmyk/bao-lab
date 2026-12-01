@@ -1,0 +1,57 @@
+const assert=require("node:assert/strict");
+const {DatabaseSync}=require("node:sqlite");
+(async()=>{
+ const {officialAccountRoute,purgeOfficialCases}=await import("../workers/bao-lab-credits-api/modules/official-inbox.js");
+ const {sha256Hex}=await import("../workers/bao-lab-credits-api/modules/crypto.js");
+ const sqlite=new DatabaseSync(":memory:");
+ sqlite.exec("CREATE TABLE players(id TEXT PRIMARY KEY, public_id TEXT, enabled INTEGER, balance_microusd INTEGER, daily_chat_limit INTEGER,token_hash TEXT); CREATE TABLE accounts(player_id TEXT,username TEXT,display_name TEXT,enabled INTEGER); CREATE TABLE wallets(player_id TEXT,balance_microusd INTEGER,currency TEXT,billing_mode TEXT,enabled INTEGER); CREATE TABLE auth_sessions(session_id TEXT,player_id TEXT,token_hash TEXT,expires_at TEXT,revoked_at TEXT);");
+ const tokenA="yb_s_"+"a".repeat(40), tokenB="yb_s_"+"b".repeat(40);
+ for(const [id,token] of [["a",tokenA],["b",tokenB]]){
+   sqlite.prepare("INSERT INTO players VALUES(?,?,1,0,0,NULL)").run(id,"public-"+id);
+   sqlite.prepare("INSERT INTO accounts VALUES(?,?,?,1)").run(id,id,id);
+   sqlite.prepare("INSERT INTO auth_sessions VALUES(?,?,?,?,NULL)").run(id,id,await sha256Hex(token),"2099-01-01");
+ }
+ const db={prepare(sql){let values=[];return {bind(...args){values=args;return this;},async first(){return sqlite.prepare(sql).get(...values)||null;},async all(){return {results:sqlite.prepare(sql).all(...values)};},async run(){return {success:true,meta:{changes:Number(sqlite.prepare(sql).run(...values).changes)}};}};}};
+ const env={ADMIN_TOKEN:"fixture-admin",OFFICIAL_INBOX_ENABLED:"1"};
+ const id="11111111-1111-4111-8111-111111111111",mid="22222222-2222-4222-8222-222222222222";
+ const invoke=(token,data,query="",admin=false,config=env)=>{const url=new URL("https://example.invalid"+(admin?"/admin":"/me")+"/official-inbox"+query);return officialAccountRoute(new Request(url,{method:data?"POST":"GET",headers:{authorization:"Bearer "+token},...(data?{body:JSON.stringify(data)}:{})}),url,config,db,admin);};
+ const create={action:"create",id,kind:"support",subject:"fixture",text:"synthetic message",confirmed:true};
+ assert.equal((await invoke(tokenA,create,"",false,{})).status,503);
+ assert.equal((await invoke("invalid",create)).status,401);
+ assert.equal((await invoke(tokenA,create)).status,410);
+ assert.equal((await invoke("fixture-admin",{...create,player:"public-a"},"",true)).status,410);
+ assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='official_cases'").get().n,0);
+ const notification={...create,id:mid,kind:"notice",player:"public-b"};
+ assert.equal((await invoke(tokenB,notification)).status,410);
+ assert.equal((await invoke(tokenA,null,"",true)).status,401);
+ assert.equal((await invoke("fixture-admin",notification,"",true)).status,201);
+ assert.equal((await invoke("fixture-admin",notification,"",true)).status,200);
+ assert.equal((await invoke(tokenA,null,"?id="+mid)).status,404);
+ assert.equal((await (await invoke(tokenA)).json()).items.length,0);
+ assert.equal((await invoke(tokenA,{action:"delete",id:mid,revision:1,confirmed:true})).status,404);
+ assert.equal((await invoke(tokenB,{action:"reply",id:mid,revision:1,message_id:id,text:"reply",confirmed:true})).status,410);
+ assert.equal((await invoke("fixture-admin",{action:"close",id:mid,revision:1},"",true)).status,410);
+ sqlite.prepare("UPDATE accounts SET enabled=0 WHERE player_id=?").run("b");
+ assert.equal((await invoke(tokenB,null,"?id="+mid)).status,401);
+ sqlite.prepare("UPDATE accounts SET enabled=1 WHERE player_id=?").run("b");
+ const detail=(await (await invoke(tokenB,null,"?id="+mid)).json()).item;
+ assert.equal(detail.messages.length,1);assert.equal(detail.unread,true);
+ assert.equal((await invoke(tokenB,{action:"read",id:mid,revision:1})).status,200);
+ assert.equal((await (await invoke(tokenB,null,"?id="+mid)).json()).item.unread,false);
+ assert.equal((await invoke(tokenB,{action:"delete",id:mid,revision:1,confirmed:true})).status,200);
+ // Legacy support records stay readable and deletable, but cannot receive replies.
+ sqlite.prepare("INSERT INTO official_cases VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(id,"b","support","legacy","[]",1,0,0,"2026-01-01","2026-01-01",null,null);
+ assert.equal((await invoke(tokenB,null,"?id="+id)).status,200);
+ assert.equal((await invoke(tokenB,{action:"close",id,revision:1})).status,410);
+ assert.equal((await invoke(tokenB,{action:"delete",id,revision:1,confirmed:true})).status,200);
+ const expired={...notification,id:crypto.randomUUID()};
+ assert.equal((await invoke("fixture-admin",expired,"",true)).status,201);
+ sqlite.prepare("UPDATE official_cases SET expires_at='2000-01-01' WHERE id=?").run(expired.id);
+ assert.equal((await invoke(tokenB,null,"?id="+expired.id)).status,404);
+ await purgeOfficialCases(db);assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM official_cases").get().n,0);
+ const orphan={...notification,id:crypto.randomUUID()};
+ assert.equal((await invoke("fixture-admin",orphan,"",true)).status,201);
+ sqlite.prepare("DELETE FROM accounts WHERE player_id=?").run("b");
+ await purgeOfficialCases(db);assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM official_cases").get().n,0);
+ console.log("Official inbox SQL, session ownership, notice-only, legacy read/delete and expiry checks passed");
+})().catch(e=>{console.error(e);process.exitCode=1;});
