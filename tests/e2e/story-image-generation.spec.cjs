@@ -516,3 +516,32 @@ test('YoruOS P3e: one story keeps its text route after clearing its same-provide
   expect(calls).toEqual([textCall, imageCall, textCall]);
   expect(await page.evaluate(() => BAOStoryLibrary.refs())).toEqual(refs);
 });
+
+test('ordinary story NPC photo uses saved image service and unlocks on one generation',async({page})=>{
+ const calls=await setup(page);
+ await page.waitForFunction(()=>window.BAOPlayerShellV2&&BAOImageGeneration.openPersonal);
+ await page.evaluate(()=>App.showView('me'));
+ await page.locator('#me-view [data-bao-player-action="services"]').click();
+ await page.locator('[data-bao-personal-image]').click();
+ await page.locator('#bao-personal-image-settings').getByLabel('圖片 API Key（只留在本頁，重載後需重填）').fill('SYNTHETIC_IMAGE_SHARED');
+ await page.locator('#bao-personal-image-settings').getByRole('button',{name:'保存本頁設定'}).click();
+ await page.evaluate(()=>{
+   App.activeCharacter.phone_ui.contactName='A';
+   App.showView('chat');
+   Chat.add('user','我在辦公室繼續工作。');
+   Chat.add('assistant','手機震動了一下。[[YORUBAY_PHONE_V1]]'+JSON.stringify({chat:[{from:'them',text:'給你看窗外。'}],photoOffer:{threadId:'',senderId:'A',kind:'scene',description:'窗外夜景'}})+'[[/YORUBAY_PHONE_V1]]');
+   App.renderChatShell(false);App.saveStory(false);
+ });
+ await page.evaluate(()=>BAOStorageWriteGuard.whenIdle());
+ await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+ await page.locator('[data-phone-action="app:kakao"]').first().click();await page.locator('[data-phone-action="kakao-chat"]').click();
+ await expect(page.getByText('A 提議分享照片',{exact:true})).toBeVisible();
+ expect(calls).toHaveLength(0);
+ await page.getByRole('button',{name:'查看照片提議'}).click();
+ await expect(page.getByLabel('圖片 API Key（只留在本頁，重載後需重填）')).not.toBeVisible();
+ await page.getByRole('button',{name:'確認並生成 1 張圖片'}).click();expect(calls).toHaveLength(0);
+ await consent(page).check();await page.getByRole('button',{name:'確認並生成 1 張圖片'}).click();
+ await expect(page.getByText('A 已傳送照片',{exact:true})).toBeVisible();
+ expect(calls).toHaveLength(1);
+ await expect(page.getByRole('button',{name:'查看照片提議'})).toHaveCount(0);
+});
