@@ -160,8 +160,12 @@ test('private role Drive panel moves one selected card between separate browser 
     },id);
     const source=await openPanel(pc);
     await source.getByRole('button',{name:'備份本機角色'}).click();
-    const row=source.locator('section div').filter({has:source.getByText('私人角色測試',{exact:true})}).filter({has:source.getByRole('button',{name:'選取備份'})}).last();
-    await row.getByRole('button',{name:'選取備份'}).click();
+    const selectedLabel=source.getByText('私人角色測試',{exact:true});
+    await expect(selectedLabel).toBeVisible();
+    await expect(source.getByText('不選取角色',{exact:true})).toBeVisible();
+    // A locator used by filter({has}) must be relative to its candidate, not rooted at the outer dialog.
+    const row=selectedLabel.locator('..');
+    await row.getByRole('button',{name:'選取備份',exact:true}).click();
     await expect(source.getByText('檢視將上傳的角色設定（含世界書及正則）')).toBeVisible();
     expect(cloud.length).toBe(0);
     await source.getByRole('button',{name:'確認備份自己有權儲存的角色'}).click();
