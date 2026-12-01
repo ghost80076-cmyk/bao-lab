@@ -38,12 +38,12 @@ for (const width of [390, 1280]) {
     const sidebar = page.locator('#chat-view .chat-layout > aside');
     const bodies = sidebar.locator('[data-chat-tool-body]');
     await expect(bodies.filter({ has: page.locator('#bao-actor-entry') })).toHaveAttribute('data-chat-tool-body', 'world');
-    await expect(bodies.filter({ has: page.locator('[data-bao-open="memory"]') })).toHaveAttribute('data-chat-tool-body', 'story');
+    await expect(bodies.filter({ has: page.locator('[data-bao-open="memory"]') })).toHaveAttribute('data-chat-tool-body', 'settings');
     await expect(bodies.filter({ has: page.locator('[data-bao-open="appearance"]') })).toHaveAttribute('data-chat-tool-body', 'scene');
     await expect(bodies.filter({ has: page.locator('#bao-long-instructions-entry') })).toHaveAttribute('data-chat-tool-body', 'settings');
     const groupNames = await sidebar.locator('#bao-chat-tool-groups > details > summary').allTextContents();
     expect(groupNames).toEqual([
-      '◇ 人物與世界', '▤ 故事與記憶', '⚙ AI 與指令', '◈ 畫面與操作', '其他與支援'
+      '◇ 人物與世界', '▤ 故事存檔與備份', '⚙ AI、記憶與指令', '◈ 畫面與操作', '其他與支援'
     ]);
 
     await page.evaluate(() => {

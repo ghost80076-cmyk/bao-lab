@@ -162,8 +162,8 @@
         ${efficiencyMarkup(efficiency)}
 
         <footer class="context-health-footer">
-          <button type="button" class="secondary" data-context-action="memory">🧠 查看／調整記憶</button>
-          <button type="button" class="secondary" data-context-action="control">☷ 回到故事控制台</button>
+          <p>此處顯示上下文診斷；如需編輯或整理記憶，請從控制中心的「故事記憶」進入。</p>
+          <button type="button" class="secondary" data-context-action="control">☷ 回到控制中心</button>
         </footer>
 
         <section class="context-health-layers">
@@ -290,10 +290,6 @@
     });
     wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
     wrap.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
-    wrap.querySelector('[data-context-action="memory"]')?.addEventListener("click", () => {
-      close();
-      window.setTimeout(() => window.BAOMemoryWorkbench?.open?.(), 0);
-    });
     wrap.querySelector('[data-context-action="control"]')?.addEventListener("click", () => {
       close();
       window.setTimeout(() => window.BAOStoryControlCenter?.open?.(), 0);
