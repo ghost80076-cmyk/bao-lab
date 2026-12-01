@@ -176,5 +176,53 @@
   });
   observer.observe(view, { attributes: true, attributeFilter: ['class'] });
   if (wasVisible) shown();
-  window.BAOQuickSetup = { setMode, updateTechnicalVisibility };
+  // Keep the ordinary builder entry for editors, rehearsal, guided setup and
+  // callers that deliberately want to configure the story. Only the explicit
+  // player-facing start action may skip the builder.
+  let starting = false;
+  function startFromDetail() {
+    const detail = $('detail-view');
+    const character = App.activeCharacter;
+    if (starting || !detail?.classList.contains('active') || !character) return;
+    const params = new URLSearchParams(location.search);
+    if (params.get('rehearsal') === '1' || specialWorld()) { App.openBuilder(); return; }
+    starting = true;
+    try { App.openBuilder(); }
+    catch (error) { starting = false; throw error; }
+    queueMicrotask(() => {
+      try {
+        if (!view.classList.contains('active') || App.activeCharacter?.id !== character.id) return;
+        const health = window.BAOExtensionLoadHealth?.snapshot?.();
+        // If the original story setup pipeline is not ready, keep the normal
+        // builder available; never construct a story without its extensions.
+        if (health?.world !== 'ready' || health?.story !== 'ready') return;
+        const builder = window.BAOGameplayUI?.schemaFor?.(App.activeCharacter)?.builder;
+        // Preserve author-authored setup, including default-valued choices.
+        // A specialized opening is not a generic quick-start card.
+        if (character.story_startup || builder?.attributes?.length || builder?.fields?.length ||
+            builder?.choice_groups?.length) {
+          setMode('advanced');
+          App.setStep(3);
+          return;
+        }
+        if (view.dataset.baoSetup !== 'quick') return;
+        window.BAOStoryActors?.preparePreferredForQuickStart?.();
+        const state = window.BAOStoryStartReadiness?.snapshot?.();
+        if (!state?.canStart) return;
+        // BYOK is reused only through its already-authorized exact-route,
+        // page-local owner. Hosted is used only if already selected and ready.
+        // No auto-selection of a paid route and no new provider probe.
+        const authorized = (state.ai.mode === 'byok' || state.ai.mode === 'local') &&
+          window.BAOChatAPISettings?.hasBuilderPersonal?.() === true;
+        if (!authorized && state.ai.mode !== 'hosted') return;
+        $('start-story')?.click();
+      } finally { starting = false; }
+    });
+  }
+  function openCustom() {
+    if (!$('detail-view')?.classList.contains('active') || !App.activeCharacter) return;
+    App.openBuilder();
+    queueMicrotask(() => { if (view.classList.contains('active')) setMode('advanced'); });
+  }
+  window.BAOQuickSetup = { setMode, updateTechnicalVisibility, startFromDetail, openCustom };
 })();

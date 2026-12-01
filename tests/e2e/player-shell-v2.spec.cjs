@@ -782,7 +782,7 @@ test('YoruOS P3e: personal text settings preserve independent story helpers', as
 });
 
 
-test('YoruOS P4a preferred RP identity is explicitly applied to the builder only', async ({page}) => {
+test('YoruOS P4a quick entry uses the chosen preferred RP identity and protects explicit drafts', async ({page}) => {
   await page.setViewportSize({width:390,height:844});
   const posts=[];
   await page.route('**/*',route=>{
@@ -813,13 +813,10 @@ test('YoruOS P4a preferred RP identity is explicitly applied to the builder only
   const quick=page.locator('#bao-quick-apply-preferred-persona');
   await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','quick');
   await expect(quick).toBeVisible();
-  await expect(name).not.toHaveValue('測試旅人');
-  // The existing collector reads the same form in both modes.
-  page.on('dialog',acceptQuick);
-  function acceptQuick(dialog){return dialog.accept();}
-  await quick.click();
-  page.off('dialog',acceptQuick);
+  // A chosen common identity is now applied on ordinary quick entry.
+  // No stored work-specific draft or provider request is needed.
   await expect(name).toHaveValue('測試旅人');
+  expect(await page.evaluate(()=>BAOStoryActors.readBuilderDraft())).toBeNull();
   await expect(page.locator('#bao-quick-persona-current')).toContainText('測試旅人');
   expect(await page.evaluate(()=>App.collectConfig().persona.name)).toBe('測試旅人');
   await page.locator('#bao-setup-choice [data-bao-setup="advanced"]').click();
@@ -839,6 +836,16 @@ test('YoruOS P4a preferred RP identity is explicitly applied to the builder only
   await expect(quick).toBeVisible();
   await expect(page.locator('#bao-quick-persona-current')).toContainText('測試旅人');
   expect(await page.evaluate(()=>App.collectConfig().persona.identity)).toBe('測試身分');
+  // A new ordinary entry must preserve an existing work-specific draft.
+  await page.locator('#bao-setup-choice [data-bao-setup="advanced"]').click();
+  await page.evaluate(()=>App.setStep(3));
+  await name.fill('保留作品專屬草稿');
+  await expect.poll(()=>page.evaluate(()=>BAOStoryActors.readBuilderDraft()?.persona.name)).toBe('保留作品專屬草稿');
+  await page.evaluate(()=>App.showView('detail'));
+  await page.locator('#detail-start').click();
+  await expect(page.locator('#builder-view')).toHaveAttribute('data-bao-setup','quick');
+  await expect(name).toHaveValue('保留作品專屬草稿');
+  expect(await page.evaluate(()=>App.collectConfig().persona.name)).toBe('保留作品專屬草稿');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   expect(posts).toEqual([]);
 });

@@ -439,7 +439,7 @@ test('YoruOS P3e: one story keeps its text route after clearing its same-provide
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
   await ready(page);
-  await page.waitForFunction(() => App.characters?.length && window.BAOChatAPISettings?.usePersonalForBuilder && window.BAOPlayerShellV2 && window.BAOQuickSetup && document.getElementById('bao-builder-discovery-protocol'));
+  await page.waitForFunction(() => App.characters?.length && window.BAOChatAPISettings?.usePersonalForBuilder && window.BAOPlayerShellV2 && window.BAOQuickSetup && window.BAOStoryStartReadiness && window.BAOExtensionLoadHealth?.snapshot().story === 'ready' && document.getElementById('bao-builder-discovery-protocol'));
   png = await page.evaluate(() => document.createElement('canvas').toDataURL('image/png').split(',')[1]);
 
   const services = page.locator('#me-view [data-bao-player-action="services"]');
@@ -471,9 +471,13 @@ test('YoruOS P3e: one story keeps its text route after clearing its same-provide
   await page.locator('article').filter({hasText:'林沉風 - 見過黑暗的人'}).click();
   await page.getByRole('button', {name:'查看作品',exact:true}).click();
   await page.getByRole('button', {name:'開始故事',exact:true}).click();
-  await expect(page.locator('#bao-use-personal-connection')).toHaveAttribute('aria-pressed','true');
-  await page.locator('#start-story').click();
+  // The chosen personal text route now starts directly from the work page.
   await expect(page.locator('#chat-view')).toHaveClass(/active/);
+  await expect(page.locator('#builder-view')).not.toHaveClass(/active/);
+  expect(await page.evaluate(({textEndpoint,textKey,textModel}) =>
+    App.config.api.baseUrl.replace(/\/$/,'') === textEndpoint.replace(/\/$/,'') &&
+    App.config.api.key === textKey && App.config.api.model === textModel,
+    {textEndpoint,textKey,textModel})).toBe(true);
   const refs = await page.evaluate(() => BAOStoryLibrary.refs());
   expect(refs.storyId).toBeTruthy();
   expect(calls).toEqual([]);

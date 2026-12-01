@@ -39,6 +39,7 @@
   const actorAllowed = actor => actor?.portable?.rating !== 'adult' || adultEnabled();
   const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
   let builderActors = [];
+  let builderPersonaOwner = null;
   let dialog = null;
   let draftTimer = null;
   // Filter the visible local library; query state never enters prompts or saved stories.
@@ -132,6 +133,16 @@
     const select = document.querySelector('#bao-persona-presets > select');
     if (select) select.value = item.id;
     queueBuilderDraftSave();
+  }
+  // Choosing a common identity in the personal library is explicit consent
+  // to reuse it for new quick-start stories. An existing work-specific draft
+  // takes precedence; do not change old stories or write a new draft here.
+  function preparePreferredForQuickStart() {
+    const item = preferredPersona();
+    if (!item || !document.getElementById('builder-view')?.classList.contains('active') ||
+        readBuilderDraft()) return false;
+    fillBuilder(item.persona);
+    return true;
   }
   function installQuickPersona() {
     const panel = document.querySelector('.builder-step[data-step-panel="4"]');
@@ -446,7 +457,10 @@
     const result = openBuilder(...args);
     installBuilder();
     bindBuilderDraft();
-    restoreBuilderDraft();
+    const owner = draftCharacterId();
+    const changedWork = builderPersonaOwner !== null && builderPersonaOwner !== owner;
+    builderPersonaOwner = owner;
+    if (!restoreBuilderDraft() && changedWork) fillBuilder({gender:'未指定'});
     refreshPreferredButton();
     refreshBuilderActors();
     return result;
@@ -1030,5 +1044,5 @@
     const previousRender = App.renderChatShell.bind(App);
     App.renderChatShell = (...args) => restorePeopleEntry.call(App, previousRender, ...args);
   }
-  window.BAOStoryActors = {exportPeople, validatePeople, importPeople, downloadPeople, open, openLibrary, close, actors, readPresets:presets, preferredPersona, setPreferredPersona, savePreset, readActorPresets:actorPresets, saveActorPreset, saveVisibleNpcPreset, readBuilderDraft, clearBuilderDraft, installBuilder, updateLabels, portableCatalog, loadAdultPack};
+  window.BAOStoryActors = {exportPeople, validatePeople, importPeople, downloadPeople, open, openLibrary, close, actors, readPresets:presets, preferredPersona, setPreferredPersona, savePreset, readActorPresets:actorPresets, saveActorPreset, saveVisibleNpcPreset, readBuilderDraft, clearBuilderDraft, preparePreferredForQuickStart, installBuilder, updateLabels, portableCatalog, loadAdultPack};
 })();
