@@ -242,10 +242,12 @@
     const consistency=el('p');
     const consent=check('我確認本次圖片請求可能收費，並同意將以下完整提示詞及已選參考圖送給此供應商。');
     const prompt=field('即將送出的完整圖片提示詞（可修改）','textarea');prompt.input.rows=7;
-    const compile=()=>{const out=output(),person=people.find(p=>p.id===character.input.value);prompt.input.value=[out.image_prompt||scene.context,
-      kind.input.value==='selfie'?`角色照片：${person?.name||''}\n外貌：${appearance.input.value}`:'',
-      photo.input.value,out.continuity_prompt||profile.value,out.negative_prompt?`避免：${out.negative_prompt}`:'',
-      '僅生成視覺素材；不增添故事事實。'].filter(Boolean).join('\n\n').slice(0,24000);consent.input.checked=false;};
+    const compile=()=>{const out=output(),person=people.find(p=>p.id===character.input.value);
+      prompt.input.value=Core.composePrompt({kind:kind.input.value,visual:out.image_prompt,context:scene.context,focus:scene.focus,
+        person:person?.name,appearance:appearance.input.value,shot:photo.input.value,
+        continuity:out.continuity_prompt||profile.value,negative:out.negative_prompt});
+      consent.input.checked=false;};
+    for(const input of [prompt.input,appearance.input,photo.input,character.input,kind.input])input.addEventListener('input',()=>{consent.input.checked=false;});
     if(dm){
       kind.input.value=dm.offer.kind;
       const sender=people.find(p=>p.id===dm.senderId || p.name===dm.name);
