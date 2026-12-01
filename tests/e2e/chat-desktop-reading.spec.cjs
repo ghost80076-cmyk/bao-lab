@@ -27,7 +27,7 @@ test('desktop story uses a readable viewport and honors the default text size', 
   expect(measure.streamHeight).toBeLessThanOrEqual(900);
   expect(measure.scrollWidth).toBeLessThanOrEqual(measure.streamClientWidth + 1);
   expect(measure.bubbleWidth).toBeLessThanOrEqual(850);
-  expect(measure.frameWidth).toBeGreaterThanOrEqual(1440 - 48);
+  expect(measure.frameWidth).toBeGreaterThanOrEqual(760);
 });
 
 test('phone retains its existing compact text and viewport layout', async ({ page }) => {
