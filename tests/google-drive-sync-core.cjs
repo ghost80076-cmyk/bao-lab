@@ -245,7 +245,8 @@ async function privateTransportTest(){
   const engine=vm.runInNewContext(fs.readFileSync('js/character.js','utf8')+';CharacterEngine',{structuredClone});
   const record={id:'private-fixture',character:JSON.parse(JSON.stringify(engine.normalize({
     id:'private-fixture',name:'Private',greeting:'Hello',system_prompt:'Author setting'}))),cover:null,assets:[],packageFiles:{}};
-  const store=new Map(),calls=[];
+  const store=new Map(),calls=[],baselines=new Map();
+  let sequence=0;
   let token='a',revokeDuringRead=false,duplicate=false;
   const response=(value,status=200)=>({ok:status<400,status,json:async()=>value});
   const core={prepare:(r,o)=>Core.prepare(r,{...o,cryptoProvider:webcrypto}),restore:(e,o)=>Core.restore(JSON.parse(JSON.stringify(e)),{...o,cryptoProvider:webcrypto})};
@@ -264,12 +265,18 @@ async function privateTransportTest(){
     if(url.includes('/about?'))return response({user:{permissionId:account}});
     if(url.includes('/upload/drive/v3/files?')){
       const body=await options.body.text(),parts=body.split('\r\n\r\n');
+      const metadata=JSON.parse(parts[1].split('\r\n--')[0]);
       const envelope=JSON.parse(parts[2].split('\r\n--')[0]);
       const bytes=Buffer.from(JSON.stringify(envelope));
-      const item={id:'file-'+files.length,name,version:'1',size:String(bytes.length),bytes};
+      const item={id:'file-'+(++sequence),name:metadata.name,version:'1',size:String(bytes.length),bytes};
       files.push(item);
       if(duplicate)files.push({...item,id:'duplicate'});
-      return response({id:item.id,name,version:'1'});
+      return response({id:item.id,name:item.name,version:'1'});
+    }
+    if(options.method==='DELETE'){
+      const at=files.findIndex(x=>url.endsWith('/'+x.id));
+      if(at<0)return response({},404);
+      files.splice(at,1);return response({},204);
     }
     if(url.includes('?alt=media')){
       const file=files.find(x=>url.includes('/files/'+x.id+'?'));
@@ -279,7 +286,7 @@ async function privateTransportTest(){
     if(url.includes('/files?'))return response({files:files.map(({bytes,...meta})=>meta),incompleteSearch:false});
     throw Error('Unexpected '+url);
   };
-  vm.runInNewContext(source,{window,Storage,google,fetch,localStorage:{getItem:()=>null,setItem(){}},document:{querySelector:()=>null},URLSearchParams,Date,setTimeout,clearTimeout,console,Blob,TextEncoder,TextDecoder,crypto:{randomUUID:()=> '12345678-1234-1234-1234-123456789012'}});
+  vm.runInNewContext(source,{window,Storage,google,fetch,localStorage:{getItem:k=>baselines.get(k)||null,setItem:(k,v)=>baselines.set(k,v),removeItem:k=>baselines.delete(k)},document:{querySelector:()=>null},URLSearchParams,Date,setTimeout,clearTimeout,console,Blob,TextEncoder,TextDecoder,crypto:{randomUUID:()=> '12345678-1234-1234-1234-123456789012'}});
   const sync=window.BAOGoogleDriveSync,opts={id:record.id,direction:'upload',selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds:[],record};
   await assert.rejects(sync.listPrivateCharacters(),/尚未開放/);
   assert.equal(calls.length,0);
@@ -291,18 +298,34 @@ async function privateTransportTest(){
   assert.equal((await sync.transferPrivateCharacter(opts)).status,'unchanged');
   assert.equal(calls.filter(x=>x.method==='POST').length,1);
   const changed=structuredClone(record);changed.character.greeting='Different';
-  assert.equal((await sync.transferPrivateCharacter({...opts,record:changed})).status,'conflict');
+  assert.equal((await sync.transferPrivateCharacter({...opts,record:changed})).status,'uploaded');
   const down=await sync.transferPrivateCharacter({...opts,direction:'download'});
-  assert.equal(down.status,'download-candidate');assert.deepEqual(down.record,record);
+  assert.equal(down.status,'download-candidate');assert.deepEqual(down.record,changed);
+  // Missing common baseline refuses replacement. Deletion requires confirmation.
+  baselines.clear();
+  assert.equal((await sync.transferPrivateCharacter(opts)).status,'conflict');
+  await assert.rejects(sync.transferPrivateCharacter({...opts,direction:'delete'}),/確認刪除/);
+  assert.equal((await sync.transferPrivateCharacter({...opts,direction:'delete',deleteConfirmed:true})).status,'deleted');
+  assert.equal((await sync.transferPrivateCharacter(opts)).status,'deleted');
+  assert.equal((await sync.transferPrivateCharacter({...opts,direction:'download'})).status,'deleted');
+  assert.equal((await sync.transferPrivateCharacter({...opts,restartConfirmed:true})).status,'uploaded');
   sync.disconnect();token='b';await sync.connect();
   assert.equal((await sync.listPrivateCharacters()).length,0);
   assert.equal((await sync.transferPrivateCharacter({...opts,direction:'download'})).status,'not-found');
   duplicate=true;assert.equal((await sync.transferPrivateCharacter(opts)).status,'conflict');
   assert.equal((await sync.listPrivateCharacters())[0].conflict,true);
   assert.equal((await sync.transferPrivateCharacter(opts)).status,'conflict');
+  sync.disconnect();token='c';await sync.connect();duplicate=false;
+  assert.equal((await sync.transferPrivateCharacter(opts)).status,'uploaded');
+  duplicate=true;
+  assert.equal((await sync.transferPrivateCharacter({...opts,record:changed})).status,'conflict');
+  const preserved=store.get('Bearer c');
+  assert.equal(preserved.length,3,'concurrent duplicate replacement must retain the original and new copies');
+  assert.ok(preserved.some(file=>JSON.parse(file.bytes.toString()).record.character.greeting==='Hello'));
   sync.disconnect();token='a';await sync.connect();revokeDuringRead=true;
   await assert.rejects(sync.transferPrivateCharacter({...opts,direction:'download'}),/帳號或授權/);
-  assert.equal(calls.filter(x=>['PATCH','DELETE'].includes(x.method)).length,0);
+  assert.equal(calls.filter(x=>x.method==='PATCH').length,0);
+  assert.equal(calls.filter(x=>x.method==='DELETE').length,3);
   assert.ok(calls.filter(x=>x.url.includes('/files?')&&!x.url.includes('/upload/')).every(x=>decodeURIComponent(x.url).includes(prefix)));
   console.log('Private character mock Drive: opt-in gate, selected create/read, duplicate and account isolation passed');
 }

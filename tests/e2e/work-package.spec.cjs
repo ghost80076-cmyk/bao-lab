@@ -117,7 +117,7 @@ test('private role Drive panel moves one selected card between separate browser 
     }));
     await page.route(/^https:\/\/www\.googleapis\.com\/(?:upload\/)?drive\/v3\//,async route=>{
       const req=route.request(),url=new URL(req.url()),method=req.method();
-      const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'authorization,content-type'};
+      const cors={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,DELETE,OPTIONS','access-control-allow-headers':'authorization,content-type'};
       if(method==='OPTIONS')return route.fulfill({status:204,headers:cors});
       const reply=options=>route.fulfill({...options,headers:{...cors,...options.headers}});
       requests.push({path:url.pathname,method});
@@ -127,9 +127,14 @@ test('private role Drive panel moves one selected card between separate browser 
         const parts=req.postData().split('\r\n\r\n');
         const meta=JSON.parse(parts[1].split('\r\n--')[0]);
         const text=parts[2].split('\r\n--')[0];
-        const file={id:'private-file-'+cloud.length,name:meta.name,version:'1',size:String(Buffer.byteLength(text)),text};
+        const file={id:'private-file-'+requests.length,name:meta.name,version:'1',size:String(Buffer.byteLength(text)),text};
         cloud.push(file);
         return reply({json:{id:file.id,name:file.name,version:file.version}});
+      }
+      if(method==='DELETE'){
+        const at=cloud.findIndex(x=>url.pathname.endsWith('/'+x.id));
+        if(at<0)return reply({status:404,json:{}});
+        cloud.splice(at,1);return reply({status:204});
       }
       if(method==='GET'&&url.pathname==='/drive/v3/files'){
         return reply({json:{files:cloud.map(({text,...meta})=>meta),incompleteSearch:false}});
@@ -184,5 +189,29 @@ test('private role Drive panel moves one selected card between separate browser 
     expect(await phone.evaluate(()=>CharacterEngine.loadCustom().some(x=>x.id==='private-unselected-fixture'))).toBe(false);
     expect(requests.filter(x=>x.method==='POST')).toHaveLength(1);
     expect(requests.some(x=>['PATCH','DELETE'].includes(x.method))).toBe(false);
+    // Same account, same card ID: a single-end edit updates cloud, then the unchanged other device.
+    await pc.evaluate(async id=>{
+      const card=CharacterEngine.loadCustom().find(x=>x.id===id);
+      await CharacterEngine.saveCustomAsync({...card,system_prompt:'更新後的私人設定'});
+    },id);
+    await source.getByRole('button',{name:'備份本機角色'}).click();
+    await source.getByText('私人角色測試',{exact:true}).locator('..').getByRole('button',{name:'選取備份',exact:true}).click();
+    await source.getByRole('button',{name:'確認備份自己有權儲存的角色'}).click();
+    await expect(source.getByRole('status')).toContainText('私人角色已備份');
+    await expect.poll(()=>cloud.length).toBe(1);
+    expect(JSON.parse(cloud[0].text).record.character.system_prompt).toBe('更新後的私人設定');
+    await target.getByRole('button',{name:'下載雲端角色'}).click();
+    phone.once('dialog',dialog=>dialog.accept());
+    await target.getByRole('button',{name:'下載到本機'}).click();
+    await expect(target.getByRole('status')).toContainText('已下載私人角色');
+    expect(await phone.evaluate(async id=>(await CharacterEngine.exportPrivateCharacter(id)).character.system_prompt,id)).toBe('更新後的私人設定');
+    await target.getByRole('button',{name:'下載雲端角色'}).click();
+    phone.once('dialog',dialog=>dialog.accept());
+    await target.getByRole('button',{name:'刪除雲端角色備份'}).click();
+    await expect(target.getByRole('status')).toContainText('雲端角色備份已刪除');
+    expect(await phone.evaluate(async id=>Boolean(await CharacterEngine.exportPrivateCharacter(id)),id)).toBe(true);
+    expect(cloud.length).toBe(1);
+    expect(cloud[0].name).toBe('bao-lab-private-character-deleted-v1-'+id+'.json');
+    expect(requests.some(x=>x.method==='PATCH')).toBe(false);
   }finally{await Promise.allSettled(contexts.map(c=>c.close()));}
 });

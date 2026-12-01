@@ -230,15 +230,39 @@
     const record = await request('readonly', store => store.get(id));
     return record ? portableRecord(record) : null;
   };
-  // Atomic create only: a competing writer or full library aborts the same transaction.
-  // Existing local characters and story snapshots are never replaced here.
-  engine.restorePrivateCharacter = async (envelope, publicIds, ensure) => {
+  // Compare only the existing persisted JSON/byte representation; legacy Blob-backed records
+  // fail closed for replacement. No async hash operation is performed inside a write transaction.
+  const sameStored=(a,b)=>{
+    if(a===b)return true;
+    if(a instanceof ArrayBuffer&&b instanceof ArrayBuffer){
+      const x=new Uint8Array(a),y=new Uint8Array(b);
+      return x.length===y.length&&x.every((v,i)=>v===y[i]);
+    }
+    if(!a||!b||typeof a!=='object'||typeof b!=='object'||a instanceof Blob||b instanceof Blob)return false;
+    if(ArrayBuffer.isView(a)&&ArrayBuffer.isView(b))return a.constructor===b.constructor&&a.byteLength===b.byteLength&&
+      new Uint8Array(a.buffer,a.byteOffset,a.byteLength).every((v,i)=>v===new Uint8Array(b.buffer,b.byteOffset,b.byteLength)[i]);
+    if(Array.isArray(a)!==Array.isArray(b)||Object.getPrototypeOf(a)!==Object.getPrototypeOf(b))return false;
+    const keys=Object.keys(a);
+    return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameStored(a[k],b[k]));
+  };
+  const guardActiveRole=id=>{
+    if(window.App?.activeCharacter?.id===id&&document.getElementById('chat-view')?.classList.contains('active'))
+      throw new Error('這張角色正在遊玩，請先離開故事再下載更新。');
+  };
+  engine.restorePrivateCharacter = async (envelope, publicIds, ensure, expectedFingerprint=null) => {
     const core=window.BAOPrivateCharacterSyncCore;
     if (!core || typeof ensure !== 'function') throw new Error('私人角色還原尚未準備完成。');
     await ready(); await writeQueue; ensure();
     if (!db || fallback) throw new Error('本機角色資料庫不可用，未下載。');
     const record=await core.restore(envelope,{publicIds}); ensure();
     const id=record.id;
+    guardActiveRole(id);
+    const prior=await request('readonly',store=>store.get(id));ensure();
+    if(expectedFingerprint!==null){
+      if(!prior)throw new Error('本機角色已變更，未覆寫。');
+      const previous=await core.prepare(await portableRecord(prior),{selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds});
+      if(previous.fingerprint!==expectedFingerprint)throw new Error('本機角色已有新修改，未覆寫。');
+    }else if(prior)throw new Error('本機已有同 ID 角色，未覆寫。');
     const normalized=normalizeWithoutAssets(record.character);
     const verified=await core.prepare({...record,character:normalized},{selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds});
     if (verified.fingerprint!==envelope.fingerprint) throw new Error('角色格式無法完整還原，未寫入。');
@@ -253,10 +277,21 @@
       const count=store.count();
       count.onsuccess=()=>{
         try {
-          ensure();
-          if(count.result>=100)throw new Error('本機角色庫已達 100 張上限。');
-          if(cache.some(c=>c.id===id))throw new Error('本機已有同 ID 角色，未覆寫。');
-          store.add(stored);
+          ensure();guardActiveRole(id);
+          if(expectedFingerprint===null){
+            if(count.result>=100)throw new Error('本機角色庫已達 100 張上限。');
+            if(cache.some(c=>c.id===id))throw new Error('本機已有同 ID 角色，未覆寫。');
+            store.add(stored);
+          }else{
+            const read=store.get(id);
+            read.onsuccess=()=>{
+              try{
+                ensure();guardActiveRole(id);
+                if(!sameStored(prior,read.result))throw new Error('本機角色已被其他裝置分頁修改，未覆寫。');
+                store.put(stored);
+              }catch(error){failure=error;tx.abort();}
+            };
+          }
         }catch(error){failure=error;tx.abort();}
       };
       tx.oncomplete=resolve;
@@ -266,6 +301,7 @@
     const readback=await engine.exportPrivateCharacter(id);
     const check=await core.prepare(readback,{selected:true,rightsConfirmed:true,localRecordVerified:true,publicIds});
     if(check.fingerprint!==envelope.fingerprint)throw new Error('本機已寫入但驗證未通過；請保留原備份並重新整理。');
+    covers.delete(id);revoke(id);clearAssets(id);
     cache=[materialize(stored),...cache.filter(c=>c.id!==id)];refreshApp();
     return id;
   };
