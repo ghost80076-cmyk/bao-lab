@@ -199,6 +199,46 @@
   const accountSentinel = "__YORUBAY_ACCOUNT__";
   const validLegacySession = () => /^yb_s_[A-Za-z0-9_-]{30,}$/.test(accountToken());
   const validAccountSession = () => validLegacySession() || accountCookieHint();
+  // Authenticated media requests use the same account session; no BYOK key.
+  // Never automatically retry a billable request or fall back to another model.
+  const mediaErrorText={
+    unauthorized:"請先登入夜灣帳號。",media_membership_required:"燈火圖片服務需要有效會員資格。",
+    hosted_media_unavailable:"燈火圖片服務尚未開放，仍可使用自己的圖片 API。",
+    media_route_unverified:"目前模型的燈火圖片路線尚未開放。",
+    media_pricing_unverified:"此圖片規格的費用尚未核實。",
+    insufficient_wallet_balance:"夜灣燈火不足，本次未呼叫模型。",
+    media_quote_unconfirmed:"費用或模型已改變，請重新確認。",
+    media_reconciliation_pending:"本次費用待核對，請勿重複送出。",
+    duplicate_media_request:"此請求已送出，請勿重複生成。"
+  };
+  const mediaRequest=async(path,body,signal)=>{
+    if (!validAccountSession()) throw new Error(mediaErrorText.unauthorized);
+    const headers={"Content-Type":"application/json"};
+    const token=accountToken(),legacy=/^yb_s_[A-Za-z0-9_-]{30,}$/.test(token);
+    if(legacy)headers.Authorization="Bearer "+token;
+    const response=await fetch(BASE+path,{method:"POST",headers,credentials:legacy?"omit":"include",
+      body:JSON.stringify(body),signal,redirect:"error"});
+    let data;try{data=await response.json();}catch{throw new Error("無法確認本次請求結果，請先檢查燈火紀錄。");}
+    if(!response.ok || data?.ok===false || data?.error){
+      if(response.status===401)clearAccountSessionHint();
+      const fee=data?.usage?.charged_microusd;
+      const detail=Number.isSafeInteger(fee)?" 已消耗 "+(fee/1000).toLocaleString("zh-TW")+" 點燈火。":"";
+      const id=/^[a-f0-9-]{36}$/i.test(data?.request_id||"")?"（請求 "+data.request_id+"）":"";
+      const error=new Error((mediaErrorText[data?.error]||"圖片請求未完成，請先核對消耗紀錄。")+detail+id);
+      error.usage=data?.usage;error.code="BAO_HOSTED_MEDIA_ERROR";throw error;
+    }
+    return data;
+  };
+  const mediaQuote=async(kind,body,signal)=>{
+    const quote=await mediaRequest("/media/quote",{...body,kind},signal);
+    if(!/^[a-f0-9]{64}$/.test(quote?.quote_id||"") || !Number.isSafeInteger(quote.max_microusd) || quote.max_microusd<0 ||
+       !Number.isSafeInteger(quote.wallet_balance_microusd))throw new Error("無法確認本次費用，未送出圖片。");
+    return quote;
+  };
+  const confirmMedia=quote=>window.confirm("模型："+quote.model+"\n本次最高預留 "+(quote.max_microusd/1000).toLocaleString("zh-TW")+" 點燈火\n可用 "+(quote.wallet_balance_microusd/1000).toLocaleString("zh-TW")+" 點\n依實際可驗證消耗結算，拒絕或逾時仍可能計費。確認送出？");
+  const mediaExecute=(kind,body,quote,signal)=>mediaRequest(kind==="vision"?"/media/vision":"/media/generate",{
+    ...body,request_id:crypto.randomUUID(),quote_id:quote.quote_id,confirmed_max_microusd:quote.max_microusd
+  },signal);
   const isAccountConnection = config => isEndpoint(config?.baseUrl) && Boolean(hostedProviderFor(config?.model));
   const isPilot = config => config?.type === PROVIDER || config?.route === PROVIDER || isAccountConnection(config);
   const isAccountReady = config => validAccountSession() && isAccountConnection(config);
@@ -333,6 +373,21 @@
     if (!legacySession && !accountCookieHint()) throw new Error("請先登入夜灣帳號。舊版 bao_ 玩家金鑰已停止用於夜灣燈火。");
     if (!Array.isArray(messages) || !messages.length || messages.some(m => !m || typeof m !== "object")) {
       throw new Error("本次訊息格式無效；故事不會刪除。");
+    }
+    const hasImage=messages.some(m=>Array.isArray(m.content)&&m.content.some(p=>p?.type==='image_url'));
+    if(hasImage){
+      if(!config.__storyImageTicket || config.__memoryTask || config.__stateTask || config.__auxiliaryTask || config.__storyTool || config.__connectionTest)throw new Error('只有本輪玩家圖片可以使用燈火讀圖。');
+      const maxOutput=Math.max(1,Math.min(8192,Math.floor(Number(config.maxOutputTokens)||6144)));
+      const body={provider:upstreamProvider,model:config.model,messages,request_kind:'chat',max_output_tokens:maxOutput,
+        ...(upstreamProvider==='openrouter'?{session_id:hostedSessionId('chat')}:{})};
+      const signal=config.signal||API.activeSignal;
+      const quote=await mediaQuote('vision',body,signal);
+      if(signal?.aborted || App.config!==storyConfig || !confirmMedia(quote))throw new Error('已取消圖片請求，未呼叫模型。');
+      const data=await mediaExecute('vision',body,quote,signal);
+      if(typeof data.content!=='string'||!data.content.trim())throw new Error('未收到圖片回覆，請先核對消耗紀錄。');
+      const result={text:data.content,provider:data.provider,model:data.model,finishReason:data.finish_reason||null,
+        usage:API.normalizeUsage({},'openai'),credits:{...data.usage,request_id:data.request_id}};
+      chatUsage?.recordRequestUsage?.(config,result,usageContext);return result;
     }
     let cleaned = cleanMessages(messages);
     if (!messageFormatValid(cleaned)) {
@@ -659,6 +714,7 @@
     isAccountConnection,
     isAccountReady,
     prepareAccountConfig,
+    mediaQuote,confirmMedia,mediaExecute,
     contextBudget: () => lastContextBudget ? { ...lastContextBudget } : null
   });
 })();
