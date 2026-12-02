@@ -454,6 +454,7 @@ test('ordinary story turns may deliver a due NPC schedule message once, never be
 
 
 test('revealed private phones are per-character read-only observations in the existing story save',async({page})=>{
+  await page.setViewportSize({width:320,height:568});
   await ready(page);
   const state=await page.evaluate(({OPEN,CLOSE})=>{
     App.activeCharacter.phone_ui.userName='玩家';
@@ -475,6 +476,11 @@ test('revealed private phones are per-character read-only observations in the ex
   },{OPEN,CLOSE});
   expect(state.rows).toHaveLength(3);
   expect(state.saved).toEqual(state.rows);
+  const beforeRead=await page.evaluate(()=>{
+    window.__revealedSendCount=0;
+    App.sendMessage=()=>{window.__revealedSendCount++;};
+    return structuredClone(GameState.current.phoneUI);
+  });
   expect(state.rows.find(row=>row.ownerId==='man').text).toBe('週日買書');
   await page.locator('#bao-phone-launch').click();
   await page.locator('.bp-home-handle').click();
@@ -482,6 +488,12 @@ test('revealed private phones are per-character read-only observations in the ex
   await page.getByRole('button',{name:'小夏 的手機',exact:true}).click();
   await expect(page.locator('.bp-revealed-desktop')).toBeVisible();
   await expect(page.locator('.bp-revealed-apps button')).toHaveCount(2);
+  expect(await page.locator('.bp-revealed-desktop').evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);
+  for(const app of await page.locator('.bp-revealed-apps button').all()){
+    const bounds=await app.boundingBox();
+    expect(bounds.width).toBeGreaterThanOrEqual(44);
+    expect(bounds.height).toBeGreaterThanOrEqual(44);
+  }
   await page.screenshot({path:'test-results/phone-npc-desktop.png',animations:'disabled'});
   await page.getByRole('button',{name:'搜尋紀錄',exact:true}).click();
   await expect(page.locator('.bp-app-page')).toContainText('雨港咖啡');
@@ -500,6 +512,8 @@ test('revealed private phones are per-character read-only observations in the ex
   await expect(page.locator('.bp-app-page')).not.toContainText('週末買書');
   await expect(page.locator('.bp-app-page')).not.toContainText('雨港咖啡');
   await page.locator('.bp-home-handle').click();
+  expect(await page.evaluate(()=>window.__revealedSendCount)).toBe(0);
+  expect(await page.evaluate(()=>GameState.current.phoneUI)).toEqual(beforeRead);
   await page.locator('.bp-apps .bp-icon-kakao').click();
   await page.locator('.bp-friend').last().click();
   await expect(page.locator('.bp-thread')).not.toContainText('雨港咖啡');
