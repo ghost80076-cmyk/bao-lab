@@ -592,3 +592,37 @@ test('Gemini memory JSON contracts match across direct, hosted and relay payload
     if (!options.__memoryTask) assert.equal(wire.response_format, undefined, 'ordinary narration stays unrestricted');
   }
 });
+
+
+test('hosted media discovery, native Vision confirmation, cancel and uncertain request',async()=>{
+ const s=build(),pilot=s.window.BAOCreditsPilot,uuid='12345678-1234-4123-8123-123456789012';
+ s.context.crypto={randomUUID:()=>uuid};
+ const quote={quote_id:'a'.repeat(64),max_microusd:4500,wallet_balance_microusd:10000,model:cfg.model};
+ const picture=[{role:'user',content:[{type:'text',text:'Look'},{type:'image_url',image_url:{url:'data:image/jpeg;base64,TEST'}}]}];
+ let accepted=false,pending=false,member=true;
+ s.window.confirm=message=>{assert.match(message,/4.5/);return accepted;};
+ s.context.fetch=async(url,opt)=>{
+   s.calls.push([url,opt]);
+   if(url.endsWith('/me'))return {ok:true,status:200,json:async()=>({membership:{active:member},
+     hosted_media_available:true,hosted_vision_models:[{provider:'gemini',model:cfg.model}],hosted_image_models:[]})};
+   const b=JSON.parse(opt.body);
+   assert.equal(opt.headers.Authorization,'Bearer '+token);
+   assert.ok(!opt.body.includes(token));
+   if(url.endsWith('/media/quote'))return {ok:true,status:200,json:async()=>quote};
+   assert.match(url,/\/media\/vision$/);assert.equal(b.quote_id,quote.quote_id);
+   assert.equal(b.confirmed_max_microusd,4500);assert.equal(b.request_id,uuid);
+   assert.deepEqual(b.messages,picture);
+   return {ok:true,status:pending?202:200,json:async()=>pending?{ok:false,error:'media_reconciliation_pending',request_id:uuid}:
+     {ok:true,content:'I see it',request_id:uuid,usage:{charged_microusd:1234,wallet_balance_microusd:8766}}};
+ };
+ await pilot.refreshMediaAccess();assert.equal(pilot.hostedVisionAvailable(cfg),true);
+ await assert.rejects(()=>s.api.send({...cfg,__storyImageTicket:{}},picture),/已取消/);
+ assert.equal(s.calls.filter(x=>x[0].endsWith('/media/vision')).length,0);
+ accepted=true;
+ const result=await s.api.send({...cfg,__storyImageTicket:{}},picture);
+ assert.equal(result.text,'I see it');assert.equal(result.credits.charged_microusd,1234);
+ pending=true;
+ await assert.rejects(()=>s.api.send({...cfg,__storyImageTicket:{}},picture),/待核對/);
+ assert.equal(s.calls.filter(x=>x[0].endsWith('/media/vision')).length,2,'no automatic retry');
+ member=false;await pilot.refreshMediaAccess();assert.equal(pilot.hostedVisionAvailable(cfg),false);
+});
