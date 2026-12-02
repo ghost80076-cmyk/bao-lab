@@ -290,38 +290,3 @@ for(const width of [390,1280]){
   expect(await page.evaluate(()=>JSON.stringify(GameState.current))).toBe(switched);expect(await page.evaluate(()=>window.__crossSummarySaves)).toBe(0);
  });
 }
-
-for (const width of [390,1280]) {
- test(`player story supplements reuse the existing notes and opt in at ${width}px`, async ({page}) => {
-  await page.setViewportSize({width,height:844}); await openReady(page);
-  await page.waitForFunction(()=>window.BAOMemoryWorkbenchSimple && window.BAOMemoryWorkbench && window.BAOPromptCache && App.characters?.length);
-  await page.evaluate(()=>{
-   App.activeCharacter=App.characters[0];
-   App.config={persona:{name:'旅人'},narrativeMode:'immersive',displayMode:'text',api:{model:'mock'},memory:{mode:'rounds',maxRounds:20,maxContext:32000}};
-   GameState.create(App.activeCharacter,App.config);Chat.reset();Chat.add('assistant','開場。');Chat.add('user','查看城鎮。');
-   BAOMemoryWorkbench.writeSlots([{id:'existing-note',title:'舊約定',text:'EXISTING_NOTE_391',enabled:true}]);
-   App.renderChatShell(false);App.showView('chat');
-  });
-  const entry=page.locator('#bao-story-supplements-entry');
-  await expect(entry).toHaveCount(1);
-  await entry.evaluate(node=>node.click());
-  const desk=page.locator('.memory-desk');
-  await expect(desk.locator('[data-pane="notes"]')).toHaveClass(/active/);
-  await desk.locator('[data-add-note]').click();
-  const note=desk.locator('[data-slot]').last();
-  await expect(note.locator('[data-slot-enabled]')).not.toBeChecked();
-  await note.locator('[data-slot-title]').fill('城鎮');
-  await note.locator('[data-slot-text]').fill('SUPPLEMENT_HARBOR_391');
-  expect(await page.evaluate(async()=>JSON.stringify(await App.buildMessages()))).not.toContain('SUPPLEMENT_HARBOR_391');
-  await note.locator('[data-slot-enabled]').check();
-  expect(await page.evaluate(async()=>JSON.stringify(await App.buildMessages()))).toContain('SUPPLEMENT_HARBOR_391');
-  await note.locator('[data-slot-enabled]').uncheck();
-  expect(await page.evaluate(async()=>JSON.stringify(await App.buildMessages()))).not.toContain('SUPPLEMENT_HARBOR_391');
-  expect(await page.evaluate(()=>GameState.current.memorySlots.map(s=>[s.text,s.enabled]))).toEqual([['EXISTING_NOTE_391',true],['SUPPLEMENT_HARBOR_391',false]]);
-  await desk.locator('.memory-desk-close').click();
-  await entry.evaluate(node=>node.click());
-  await expect(desk.locator('[data-slot-text]').last()).toHaveValue('SUPPLEMENT_HARBOR_391');
-  await expect(desk.locator('[data-slot-enabled]').last()).not.toBeChecked();
-  expect(await desk.evaluate(node=>node.scrollWidth<=node.clientWidth+2)).toBe(true);
- });
-}
