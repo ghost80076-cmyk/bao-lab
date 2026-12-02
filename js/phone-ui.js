@@ -17,7 +17,7 @@
   const readingPositions=new Map();
   let readingThread=null;
   const HISTORY_PAGE_SIZE=50;
-  let previousView='';
+  let previousView='', revealedKind='';
   function rememberReading(){
     const view=readingThread;readingThread=null;
     view?.cleanup?.();
@@ -216,7 +216,7 @@
     playing = false; position = 0; trackIndex = -1; expanded = false;
   }
   function close() {
-    readingThread?.cleanup?.();readingThread=null;readingPositions.clear();previousView='';
+    readingThread?.cleanup?.();readingThread=null;readingPositions.clear();previousView='';revealedKind='';
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
     voicePanel?.cleanup();voicePanel=null;
     imageCollectionCleanup(); imageCollectionCleanup=()=>{};
@@ -228,7 +228,7 @@
     if (prevFocus?.isConnected) prevFocus.focus(); prevFocus = null;
   }
   function enterHome() {
-    clearTimers(); stopMedia(); page = 'home'; subpage = ''; render();
+    clearTimers(); stopMedia(); page = 'home'; subpage = ''; revealedKind=''; render();
   }
   function open() {
     config = phoneSource();
@@ -318,10 +318,11 @@
     voicePanel?.cleanup();voicePanel=null;
     imageCollectionCleanup(); imageCollectionCleanup=()=>{};
     if (!screen || !config) return;
-    const view=JSON.stringify([page,subpage,activeThread]);
+    const view=JSON.stringify([page,subpage,activeThread,page==='revealed'?revealedKind:'']);
     const navigating=!!previousView&&previousView!==view;
     previousView=view;
     screen.replaceChildren();
+    screen.style.backgroundImage='';
     screen.className = 'bp-screen bp-' + page+(navigating?' bp-nav-enter':'');
     if (page === 'lock') renderLock();
     else if (page === 'home') renderHome();
@@ -355,7 +356,9 @@
     instagram:['M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z','M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z','M17.5 6.5h.01'],
     spotify:['M9 18V5l11-2v13','M9 18c0 1.7-1.8 3-4 3s-3-1.3-3-3 1.8-3 4-3 3 1.3 3 3z','M20 16c0 1.7-1.8 3-4 3s-3-1.3-3-3 1.8-3 4-3 3 1.3 3 3z'],
     photos:['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z','M3 17l5-5 4 4 3-3 6 6','M16 7a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z'],
-    notes:['M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z','M8 7h8 M8 11h8 M8 15h5']
+    notes:['M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z','M8 7h8 M8 11h8 M8 15h5'],
+    search:['M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0z','M15 15l6 6'],
+    calendar:['M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z','M7 3v4 M17 3v4 M3 10h18','M8 14h2 M14 14h2 M8 17h2']
   });
   function storyHomeIcon(id) {
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -427,27 +430,62 @@
     add(header,button('‹','back','bp-back'),$('strong','',title));
     return header;
   }
+  const revealedApps=Object.freeze([
+    ['message','訊息','kakao'],['call','通話紀錄','phone'],['note','手札','notes'],
+    ['search','搜尋紀錄','search'],['schedule','日程','calendar']
+  ]);
+  const revealedRows=()=>window.BAOPhoneStoryCore?.revealedPhones(ownerState?.phoneUI)||[];
+  function renderRevealed(area){
+    const rows=revealedRows();
+    const owners=[...new Map(rows.map(row=>[row.ownerId,row.ownerName])).entries()];
+    const selected=owners.find(([id])=>id===subpage);
+    if(!selected){
+      subpage='';revealedKind='';
+      add(area,appHeader('查看過的角色手機'));
+      for(const [id,name] of owners){
+        const entry=button(name+' 的手機','revealed:'+id,'bp-friend bp-revealed-owner');
+        area.append(entry);
+      }
+      if(!owners.length)emptyState(area,'目前沒有查看紀錄','只有故事中實際看見的角色手機內容才會留在這裡。');
+      return;
+    }
+    const ownRows=rows.filter(row=>row.ownerId===selected[0]);
+    const apps=revealedApps.filter(([kind])=>ownRows.some(row=>row.kind===kind));
+    const active=apps.find(([kind])=>kind===revealedKind);
+    if(active){
+      add(area,appHeader(selected[1]+' · '+active[1]),
+        $('p','bp-revealed-hint','先前在故事中看見的內容'));
+      for(const row of ownRows.filter(item=>item.kind===active[0]).reverse()){
+        const card=$('section','bp-note-item bp-revealed-record');
+        if(row.time)card.append($('small','bp-revealed-hint',row.time));
+        card.append($('p','bp-document',row.text));
+        area.append(card);
+      }
+      return;
+    }
+    revealedKind='';
+    area.classList.add('bp-revealed-desktop');
+    add(area,appHeader(selected[1]+' 的手機'));
+    const identity=$('div','bp-revealed-identity');
+    add(identity,$('div','bp-home-brand','YoruOS'),
+      $('div','bp-revealed-name',selected[1]),
+      $('p','bp-revealed-hint','曾查看的手機內容 · 非即時存取'));
+    const grid=$('div','bp-apps bp-revealed-apps');
+    for(const [kind,label,glyph] of apps){
+      const wrap=$('div','bp-app-wrap');
+      const icon=button('','revealed-app:'+kind,'bp-icon');
+      icon.setAttribute('aria-label',label);
+      icon.append(storyHomeIcon(glyph));
+      add(wrap,icon,$('span','bp-app-name',label));grid.append(wrap);
+    }
+    add(area,identity,grid);
+  }
   function renderBasicApp() {
     const dark = page === 'x';
-    add(screen,statusbar(dark));
+    if(page!=='revealed')add(screen,statusbar(dark));
     const area = $('div','bp-app-page '+(dark?'bp-dark-app':''));
     if (page === 'revealed') {
-      const rows=window.BAOPhoneStoryCore?.revealedPhones(ownerState?.phoneUI)||[];
-      const owners=[...new Map(rows.map(row=>[row.ownerId,row.ownerName])).entries()];
-      const selected=owners.find(([id])=>id===subpage);
-      add(area,appHeader(selected?selected[1]+' 的手機':'查看過的角色手機'));
-      if(selected){
-        area.append($('p','bp-muted','僅回看故事中已經看見的內容，不是即時存取。'));
-        const labels={message:'訊息',note:'筆記',call:'通話',search:'搜尋',schedule:'行程'};
-        for(const row of rows.filter(item=>item.ownerId===selected[0])){
-          const card=$('section','bp-note-item');
-          add(card,$('strong','',labels[row.kind]+(row.time?' · '+row.time:'')),$('p','bp-document',row.text));
-          area.append(card);
-        }
-      }else{
-        for(const [id,name] of owners)area.append(button(name+' 的手機','revealed:'+id,'bp-friend'));
-        if(!owners.length)emptyState(area,'目前沒有查看紀錄','只有故事中實際看見的角色手機內容才會留在這裡。');
-      }
+      renderRevealed(area);
     } else if (page === 'notifications') {
       add(area,appHeader('手機新動態'));
       if(currentNotices().some(item=>!item.read))renderNotices(area);
@@ -1133,6 +1171,7 @@
   }
   function goBack(){
     if(page==='spotify' && expanded){expanded=false;return render();}
+    if(page==='revealed'&&revealedKind){revealedKind='';return render();}
     if(['kakao','photos','notes','x','revealed'].includes(page) && subpage){subpage='';return render();}
     return enterHome();
   }
@@ -1147,10 +1186,14 @@
     if (action==='unlock')return enterHome();
     if (action==='home')return enterHome();
     if (action==='notifications'){page='notifications';subpage='';render();return;}
-    if(action==='revealed'){page='revealed';subpage='';render();return;}
+    if(action==='revealed'){page='revealed';subpage='';revealedKind='';render();return;}
     if(action.startsWith('revealed:')&&page==='revealed'){
       const id=action.slice(9);
-      if(window.BAOPhoneStoryCore?.revealedPhones(ownerState?.phoneUI).some(row=>row.ownerId===id)){subpage=id;render();}return;
+      if(revealedRows().some(row=>row.ownerId===id)){subpage=id;revealedKind='';render();}return;
+    }
+    if(action.startsWith('revealed-app:')&&page==='revealed'){
+      const kind=action.slice(13);
+      if(revealedRows().some(row=>row.ownerId===subpage&&row.kind===kind)){revealedKind=kind;render();}return;
     }
     if (action==='back') return goBack();
     if (action.startsWith('app:')) {
