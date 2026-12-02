@@ -26,6 +26,9 @@ import {
 import {
   DEFAULT_PRICING_VERSION,
   actualUsageCostMicrousd,
+  actualImageCostMicrousd,
+  reserveImagePlan,
+  reserveVisionPlan,
   modelConfig,
   reservePlan,
   usageForStorage,
@@ -727,16 +730,141 @@ async function costUsdChatRoute(
   });
 }
 
+// Internal paid-media transaction boundary. No HTTP handler calls this yet.
+// All authorization, route, price version, bounds and usage MUST originate
+// from trusted server-side checks/adapters, never the browser request body.
+async function reserveUsdMediaRequest(db, {
+  player, memberAuthorized, routeVerified, requestId, kind, config,
+  pricingVersion, trustedUpperBound, requestedMaxOutput,
+}) {
+  if (!player?.id || !player.wallet_enabled || memberAuthorized !== true)
+    return {ok:false,error:"media_membership_required"};
+  if (routeVerified !== true || !["vision","image_generation"].includes(kind) ||
+      !config || typeof config.provider !== "string" || !config.provider ||
+      typeof config.model !== "string" || !config.model ||
+      typeof pricingVersion !== "string" || !pricingVersion || pricingVersion.length>80 ||
+      typeof requestId !== "string" || !requestId || requestId.length>120)
+    return {ok:false,error:"media_route_unverified"};
+  await ensureWalletReservations(db);
+  const wallet=await db.prepare("SELECT balance_microusd, enabled FROM wallets WHERE player_id = ?")
+    .bind(player.id).first();
+  if (!wallet || wallet.enabled !== 1 || !Number.isSafeInteger(wallet.balance_microusd) ||
+      wallet.balance_microusd<0) return {ok:false,error:"wallet_disabled"};
+  const plan=kind==="vision"
+    ? reserveVisionPlan(config,trustedUpperBound,requestedMaxOutput,wallet.balance_microusd)
+    : reserveImagePlan(config,trustedUpperBound,wallet.balance_microusd);
+  if (!plan || (plan.ok && (!Number.isSafeInteger(plan.reserveMicrousd) ||
+      plan.reserveMicrousd>1_000_000_000_000))) return {ok:false,error:"media_pricing_unverified"};
+  if (!plan.ok) return {ok:false,error:"insufficient_wallet_balance"};
+  const inserted=await db.prepare(`INSERT INTO api_usage
+    (request_id,player_id,provider,model,request_kind,status,billing_mode,pricing_version)
+    VALUES (?,?,?,?,?,'pending',?,?) ON CONFLICT(request_id) DO NOTHING`)
+    .bind(requestId,player.id,config.provider,config.model,kind,COST_BILLING_MODE,pricingVersion).run();
+  // A duplicate ID must not dispatch the upstream request again.
+  if (!inserted.meta.changes) return {ok:false,error:"duplicate_media_request"};
+  const reserved=await reserveWallet(db,requestId,player.id,plan.reserveMicrousd,{media:true});
+  if (!reserved) {
+    await db.prepare("UPDATE api_usage SET status='denied' WHERE request_id=? AND player_id=? AND status='pending'")
+      .bind(requestId,player.id).run();
+    return {ok:false,error:"insufficient_wallet_balance"};
+  }
+  return {ok:true,requestId,plan};
+}
+
+const mediaMoney = n => Number.isSafeInteger(n) && n>=0 && n<=1_000_000_000_000;
+const mediaTokens = n => Number.isSafeInteger(n) && n>=0 && n<=1_000_000_000;
+
+function mediaUsageForWallet(kind, config, usage) {
+  if (!usage || typeof usage!=="object") return null;
+  const cost=usage.providerCostMicrousd;
+  if (cost!=null && !mediaMoney(cost)) return null;
+  if (kind==="image_generation") {
+    const counts=[usage.textInput,usage.imageInput,usage.textOutput,usage.imageOutput];
+    const hasCounts=counts.every(mediaTokens) &&
+      mediaTokens(counts[0]+counts[1]) && mediaTokens(counts[2]+counts[3]);
+    if (!hasCounts && (cost==null || counts.some(n=>n!==undefined))) return null;
+    const actualCost=actualImageCostMicrousd(config,usage);
+    if (!mediaMoney(actualCost)) return null;
+    return {actualCost,stored:hasCounts?{
+      input:counts[0]+counts[1],freshInput:counts[0]+counts[1],output:counts[2]+counts[3],
+      providerCostMicrousd:cost??null,
+    }:{providerCostMicrousd:cost}};
+  }
+  if (config?.vision_shared_input_rate_verified!==true) return null;
+  const counts=[usage.input,usage.freshInput,usage.cached,usage.cacheWrite,usage.output,usage.reasoning];
+  const hasCounts=counts.every(mediaTokens) && counts[0]===counts[1]+counts[2]+counts[3] &&
+    counts[5]<=counts[4];
+  if (!hasCounts && (cost==null || counts.some(n=>n!==undefined))) return null;
+  const stored=hasCounts?{
+    input:counts[0],freshInput:counts[1],cached:counts[2],cacheWrite:counts[3],
+    output:counts[4],reasoning:counts[5],providerCostMicrousd:cost??null,
+  }:{providerCostMicrousd:cost};
+  const actualCost=actualUsageCostMicrousd(config,stored);
+  return mediaMoney(actualCost)?{actualCost,stored}:null;
+}
+
+async function settleUsdMediaRequest(db, {
+  requestId, playerId, config, pricingVersion, usage,
+  outcome, confirmedUnbilled=false,
+}) {
+  const row=await db.prepare(`SELECT r.*,u.status AS settlement_status,u.cost_microusd AS actual_cost_microusd,
+    u.request_kind,u.provider,u.model,u.billing_mode,u.pricing_version
+    FROM wallet_reservations r JOIN api_usage u ON u.request_id=r.request_id AND u.player_id=r.player_id
+    WHERE r.request_id=? AND r.player_id=?`).bind(requestId,playerId).first();
+  if (!row || !["vision","image_generation"].includes(row.request_kind) ||
+      row.billing_mode!==COST_BILLING_MODE || config?.provider!==row.provider ||
+      config?.model!==row.model || pricingVersion!==row.pricing_version)
+    return {ok:false,error:"media_reservation_mismatch"};
+  const report=settlement=>({
+    ok:true,request_id:requestId,settlement_status:settlement.settlement_status,
+    actual_cost_microusd:settlement.actual_cost_microusd,
+    charged_microusd:settlement.charged_microusd,
+    wallet_balance_microusd:settlement.balance_after_microusd,
+  });
+  if (["settled","refunded"].includes(row.state)) return report(row);
+  if (row.state!=="media_held" || row.settlement_status!=="pending" ||
+      !["success","provider_rejected","provider_error","cancelled","platform_fault","not_dispatched"].includes(outcome))
+    return {ok:false,error:"invalid_media_settlement"};
+  let verified=mediaUsageForWallet(row.request_kind,config,usage);
+  // An explicit upstream no-charge confirmation is distinct from missing usage.
+  if (confirmedUnbilled===true) {
+    if (verified && verified.actualCost!==0) return {ok:false,error:"conflicting_media_usage"};
+    if (usage!=null && !verified) return {ok:false,error:"conflicting_media_usage"};
+    verified=verified??{actualCost:0,stored:{}};
+  }
+  if (!verified) return {
+    ok:false,request_id:requestId,settlement_status:"media_reconciliation_pending",
+    actual_cost_microusd:null,charged_microusd:null,
+  };
+  const {actualCost,stored}=verified;
+  const refund=outcome==="platform_fault" || actualCost===0;
+  const status=outcome==="platform_fault"?"media_platform_fault":
+    outcome==="success"?"ok":actualCost===0?"media_failed_no_charge":"media_failed_charged";
+  const settlement=await settleWallet(db,{
+    requestId,playerId,actualCost,stored,status,refund,media:true,
+    billingMode:COST_BILLING_MODE,pricingVersion,provider:row.provider,model:row.model,
+  });
+  if (!settlement || !["settled","refunded"].includes(settlement.state))
+    return {ok:false,error:"media_settlement_not_committed"};
+  return report(settlement);
+}
+
   return Object.freeze({
     costUsdChatRoute,
+    reserveUsdMediaRequest,
+    settleUsdMediaRequest,
   });
 })();
 
 const {
   costUsdChatRoute,
+  reserveUsdMediaRequest,
+  settleUsdMediaRequest,
 } = WorkerCostChatSettlement;
 
 export {
   WorkerCostChatSettlement,
   costUsdChatRoute,
+  reserveUsdMediaRequest,
+  settleUsdMediaRequest,
 };
