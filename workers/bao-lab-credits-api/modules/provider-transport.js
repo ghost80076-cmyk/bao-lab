@@ -961,8 +961,9 @@ const WorkerProviderTransport = (() => {
                   maxOutput,
   
                 openrouter_provider:
-                  vision ? {...openRouterGuard.provider,allow_fallbacks:false} : openRouterGuard
+                  openRouterGuard
                     ?.provider,
+                ...(vision ? { openrouter_provider: {...openRouterGuard.provider,allow_fallbacks:false} } : {}),
   
                 ...(sessionId
                   ? {
@@ -1017,8 +1018,9 @@ const WorkerProviderTransport = (() => {
                   false,
   
                 provider:
-                  vision ? {...openRouterGuard.provider,allow_fallbacks:false} : openRouterGuard
+                  openRouterGuard
                     ?.provider,
+                ...(vision ? { provider: {...openRouterGuard.provider,allow_fallbacks:false} } : {}),
   
                 ...(sessionId
                   ? {
