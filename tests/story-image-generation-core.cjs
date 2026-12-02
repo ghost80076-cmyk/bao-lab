@@ -100,3 +100,15 @@ test('RP visual compiler uses the existing turn or photo offer without later con
  const scene=C.composePrompt({focus:'當前幕：咖啡館',context:'先前故事：公園'});assert.match(scene,/指定故事場景：當前幕：咖啡館/);assert.match(scene,/不重演舊事件/);
  assert(C.composePrompt({visual:'x'.repeat(20000),appearance:'x'.repeat(20000),kind:'selfie',continuity:'x'.repeat(20000)}).length<=24000);
 });
+
+
+test('Lantern GPT Images use server-advertised capabilities without BYOK discovery',()=>{
+ const hosted={provider:'openrouter',model:'openai/gpt-image-2.6-flare',hosted:true,hostedModes:['1:1|medium|text']};
+ assert.deepEqual(C.capability(hosted),{ratios:['1:1','3:2','2:3'],qualities:['low','medium','high'],reference:true});
+ assert.equal(C.capability({...hosted,model:'openai/gpt-image-2.6-sunburst'}).reference,true);
+ assert.throws(()=>C.capability({...hosted,hostedModes:[]}));
+ assert.throws(()=>C.capability({...hosted,model:'unapproved/image'}));
+ assert.throws(()=>C.capability({...hosted,hosted:false}));
+ // A hosted option alone must not cause a direct provider request.
+ assert.throws(()=>C.request({...hosted,ratio:'1:1',quality:'medium'},'room'));
+});

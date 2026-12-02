@@ -983,6 +983,8 @@ async function settleUsdMediaRequest(db, {
     let transport;
     if (config.provider==="gemini") transport="aws_relay";
     else if (config.provider==="openai" && kind==="image_generation") transport="provider_direct";
+    else if (config.provider==="openrouter" && kind==="image_generation" &&
+      ["openai/gpt-image-2.6-flare","openai/gpt-image-2.6-sunburst"].includes(config.model)) transport="direct_openrouter";
     else if (config.provider==="openrouter" && kind==="vision")
       transport=playerUsesAwsOpenRouter(env,player)?"aws_relay":"direct_openrouter";
     else return false;
@@ -1025,6 +1027,9 @@ async function settleUsdMediaRequest(db, {
           vision.push({provider:entry.provider,model:entry.model});
       }
     }
+    const preferred=["openai/gpt-image-2.6-flare","openai/gpt-image-2.6-sunburst"];
+    const priority=m=>m.provider==="openrouter"&&preferred.includes(m.model)?preferred.indexOf(m.model):2;
+    images.sort((a,b)=>priority(a)-priority(b));
     return vision.length||images.length?{hosted_media_available:true,hosted_vision_models:vision,hosted_image_models:images}:empty;
   }
 

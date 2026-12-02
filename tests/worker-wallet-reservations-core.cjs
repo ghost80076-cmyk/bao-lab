@@ -471,6 +471,73 @@ function pending(id) {
     assert.equal(imageCalls,6);
   } finally {global.fetch=beforeImageFetch;}
 
+  // OpenRouter image requests use the existing key and direct dedicated API,
+  // independently of AWS chat routing and OpenAI credentials.
+  const routerConfig={...flareConfig,provider:"openrouter",model:"openai/gpt-image-2.6-flare"};
+  const routerEnv={OPENROUTER_API_KEY:"router-test-key"};
+  const routerBody={...imgBody,provider:"openrouter",model:routerConfig.model};
+  const routerTrusted=id=>({...imgTrusted(id),config:routerConfig,pricingVersion:"router-image-test-v1"});
+  sqlite.exec("UPDATE wallets SET balance_microusd=200000 WHERE player_id='p'");
+  let routerCalls=0;
+  const priorRouterFetch=global.fetch;
+  try {
+    global.fetch=async(url,init)=>{
+      routerCalls++;
+      assert.equal(String(url),"https://openrouter.ai/api/v1/images");
+      assert.equal(init.headers.authorization,"Bearer router-test-key");
+      assert.equal(init.redirect,"error");
+      assert.deepEqual(JSON.parse(init.body),{model:routerConfig.model,prompt:"A quiet park",n:1,
+        aspect_ratio:"1:1",quality:"medium",output_format:"png",response_format:"b64_json",
+        provider:{only:["openai"],allow_fallbacks:false}});
+      return Response.json({id:"gen-image-test",data:[{b64_json:png,media_type:"image/png"}],usage:{cost:0.0123}});
+    };
+    const noKey=await runUsdImageRequest({},db,visionPlayer,routerBody,routerTrusted("router-image-no-key"));
+    assert.equal(noKey.model_called,false);
+    assert.equal(routerCalls,0);
+    const noMember=await runUsdImageRequest(routerEnv,db,visionPlayer,routerBody,{...routerTrusted("router-image-no-member"),memberAuthorized:false});
+    assert.equal(noMember.model_called,false);
+    const generated=await runUsdImageRequest(routerEnv,db,visionPlayer,routerBody,routerTrusted("router-image-ok"));
+    assert.equal(generated.ok,true);
+    assert.deepEqual(generated.image,{mime_type:"image/png",data:png});
+    assert.equal(generated.usage.charged_microusd,12300);
+    assert.equal(balance(),187700);
+    assert.equal(routerCalls,1);
+    const duplicate=await runUsdImageRequest(routerEnv,db,visionPlayer,routerBody,routerTrusted("router-image-ok"));
+    assert.equal(duplicate.error,"duplicate_media_request");assert.equal(routerCalls,1);
+    const trace=sqlite.prepare("SELECT generation_id,route FROM api_request_traces WHERE request_id=?").get("router-image-ok");
+    assert.deepEqual({...trace},{generation_id:"gen-image-test",route:"direct_openrouter"});
+    const sunConfig={...routerConfig,model:"openai/gpt-image-2.6-sunburst"};
+    const sunBody={...routerBody,model:sunConfig.model,reference:image,referenceAuthorized:true};
+    const sunTrusted=id=>({...routerTrusted(id),config:sunConfig,trustedUpperBound:{...bound,imageInput:1000},confirmedMaxMicrousd:43000});
+    const noConsent=await runUsdImageRequest(routerEnv,db,visionPlayer,{...sunBody,referenceAuthorized:false},sunTrusted("router-image-no-consent"));
+    assert.equal(noConsent.model_called,false);assert.equal(routerCalls,1);
+    global.fetch=async(url,init)=>{
+      routerCalls++;const wire=JSON.parse(init.body);
+      assert.equal(wire.model,sunConfig.model);
+      assert.deepEqual(wire.input_references,[{type:"image_url",image_url:{url:image}}]);
+      assert.equal(wire.n,1);
+      return Response.json({data:[{b64_json:png}],usage:{cost:0.02}});
+    };
+    const edit=await runUsdImageRequest(routerEnv,db,visionPlayer,sunBody,sunTrusted("router-image-edit"));
+    assert.equal(edit.ok,true);assert.equal(edit.usage.charged_microusd,20000);assert.equal(balance(),167700);
+    global.fetch=async()=>{routerCalls++;return Response.json({error:{code:"moderation_blocked",message:"private"},usage:{cost:0.005}},{status:400});};
+    const refusal=await runUsdImageRequest(routerEnv,db,visionPlayer,routerBody,routerTrusted("router-image-refusal"));
+    assert.equal(refusal.ok,false);assert.equal(refusal.usage.charged_microusd,5000);assert.equal(balance(),162700);
+    global.fetch=async()=>{routerCalls++;return Response.json({data:[{url:"https://evil.test/image"}],usage:{cost:0}});};
+    const urlOnly=await runUsdImageRequest(routerEnv,db,visionPlayer,routerBody,routerTrusted("router-image-url"));
+    assert.equal(urlOnly.ok,false);assert.equal(urlOnly.usage.charged_microusd,0);assert.equal(balance(),162700);
+    for (const [suffix,cost] of [["missing",undefined],["null",null],["string","0"],["negative",-1]]) {
+      global.fetch=async()=>{routerCalls++;return Response.json({data:[{b64_json:png}],usage:{cost}});};
+      const id="router-image-"+suffix;
+      const unknown=await runUsdImageRequest(routerEnv,db,visionPlayer,routerBody,routerTrusted(id));
+      assert.equal(unknown.ok,false);assert.equal(unknown.usage.settlement_status,"media_reconciliation_pending");
+      assert.equal(unknown.usage.charged_microusd,null);
+      await settleUsdMediaRequest(db,{requestId:id,playerId:"p",config:routerConfig,pricingVersion:"router-image-test-v1",
+        usage:{providerCostMicrousd:1000},outcome:"provider_error"});
+    }
+    assert.equal(balance(),158700);assert.equal(routerCalls,8);
+  } finally {global.fetch=priorRouterFetch;}
+
   // HTTP journey: the production entry stays closed. A server-only test
   // dependency permits the same route to exercise real SQL and mock upstream.
   const {mediaRoute,createHostedMediaRoute}=await import(pathToFileURL(path.join(__dirname,
@@ -503,6 +570,14 @@ function pending(id) {
   assert.deepEqual(await hostedMediaCatalog(releaseEnv,db,httpPlayer,{active:false}),{hosted_media_available:false});
   const withoutKey=await hostedMediaCatalog({...releaseEnv,OPENAI_API_KEY:''},db,httpPlayer,{active:true});
   assert.equal(withoutKey.hosted_image_models.length,0);assert.equal(withoutKey.hosted_vision_models.length,1);
+  const routerRouteConfig={...routerConfig,media_kind:"image_generation",media_pricing_version:"router-release-test",
+    media_live_verified:true,media_verified_transports:["direct_openrouter"],image_verified_bounds:{"1:1|medium|text":bound}};
+  const routerReleaseEnv={...releaseEnv,OPENAI_API_KEY:"",AWS_RELAY_URL:"",BAO_INTERNAL_TOKEN:"",
+    OPENROUTER_API_KEY:"router-test-key",MODELS_JSON:JSON.stringify([imageRouteConfig,nativeRouteConfig,routerRouteConfig])};
+  const routerCatalog=await hostedMediaCatalog(routerReleaseEnv,db,httpPlayer,{active:true});
+  assert.deepEqual(routerCatalog.hosted_image_models,[{provider:"openrouter",model:routerConfig.model,modes:["1:1|medium|text"]}]);
+  assert.deepEqual(routerCatalog.hosted_vision_models,[]);
+  assert.deepEqual(await hostedMediaCatalog({...routerReleaseEnv,OPENROUTER_API_KEY:""},db,httpPlayer,{active:true}),{hosted_media_available:false});
   const postMedia=(handler,route,body)=>handler(new Request("https://worker.test"+route,{
     method:"POST",headers:{authorization:"Bearer test-session","content-type":"application/json"},body:JSON.stringify(body)
   }),httpEnv,authDb);

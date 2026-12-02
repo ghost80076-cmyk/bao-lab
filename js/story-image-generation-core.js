@@ -40,6 +40,13 @@
     if (provider === 'openai' && RETIRED_OPENAI.has(model)) fail('此 OpenAI 直連生圖模型已停止提供選用。請手動選擇其他模型（例如 GPT Image 2.6 Flare）；不會自動切換。');
     if (provider === 'openai' && OPENAI.includes(model)) return {ratios:['1:1','3:2','2:3'], qualities:['low','medium','high',...(/2\.[56]/.test(model)?['xhigh','max']:[])], reference:true};
     if (provider === 'gemini' && GEMINI.includes(model)) return {ratios:['1:1','16:9','9:16','4:3','3:4'], qualities:model==='gemini-3.1-flash-lite-image'?['1K']:['1K','2K','4K'], reference:true};
+    // Hosted catalog comes from the authenticated server, not BYOK discovery.
+    // It cannot grant authorization: the Worker rechecks every quote/dispatch.
+    if (provider === 'openrouter' && config.hosted === true) {
+      if (!['openai/gpt-image-2.6-flare','openai/gpt-image-2.6-sunburst'].includes(model) ||
+          !Array.isArray(config.hostedModes) || !config.hostedModes.length) fail('此燈火圖片模型尚未開放。');
+      return {ratios:['1:1','3:2','2:3'],qualities:['low','medium','high'],reference:true};
+    }
     if (provider === 'openrouter') {
       const record = config.catalog?.find(item => item.id === model && item.architecture?.output_modalities?.includes('image'));
       if (!record) fail('請先載入 OpenRouter 生圖目錄，再選擇支援圖片輸出的模型。');
