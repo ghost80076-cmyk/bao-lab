@@ -11,6 +11,7 @@ import {
 import {
   billingModeForPlayer,
 } from "./runtime-config.js";
+import { hostedMediaCatalog } from "./cost-chat-settlement.js";
 
 import {
   playerFor,
@@ -87,6 +88,8 @@ async function meRoute(
             .wallet_balance_microusd
         );
 
+  const membership=await accountMembership(db,player);
+  const media=await hostedMediaCatalog(env,db,player,membership);
   const response =
     json({
       public_id:
@@ -103,8 +106,8 @@ async function meRoute(
 
     auth_type:
       player.auth_type,
-    membership: await accountMembership(db,player),
-    hosted_media_available: false,
+    membership,
+    ...media,
 
     billing_mode:
       billingModeForPlayer(
