@@ -471,5 +471,74 @@ function pending(id) {
     assert.equal(imageCalls,6);
   } finally {global.fetch=beforeImageFetch;}
 
+  // HTTP journey: the production entry stays closed. A server-only test
+  // dependency permits the same route to exercise real SQL and mock upstream.
+  const {mediaRoute,createHostedMediaRoute}=await import(pathToFileURL(path.join(__dirname,
+    '../workers/bao-lab-credits-api/modules/chat-dispatch.js')).href);
+  const {modelConfig}=await import(pathToFileURL(path.join(__dirname,
+    '../workers/bao-lab-credits-api/modules/model-pricing.js')).href);
+  const httpPlayer={...visionPlayer,wallet_billing_mode:"cost_usd_v2"};
+  const authDb={...db,prepare(sql){if(sql.includes("FROM auth_sessions s"))return {bind(){return this;},async first(){return httpPlayer;}};
+    return db.prepare(sql);}};
+  const imageRouteConfig={...flareConfig,media_kind:"image_generation",media_pricing_version:"http-test-v1",
+    image_verified_bounds:{"1:1|medium|text":bound}};
+  const nativeRouteConfig={...visionConfig,media_pricing_version:"http-vision-v1",
+    vision_verified_input_upper_bound:2000,vision_verified_request_bytes:10000};
+  const httpEnv={...ienv,...venv,MODELS_JSON:JSON.stringify([imageRouteConfig,nativeRouteConfig])};
+  assert.equal(modelConfig(httpEnv,"openai",flareConfig.model),null,"image-only models cannot enter text billing");
+  sqlite.exec("UPDATE wallets SET balance_microusd=100000 WHERE player_id='p'");
+  const enabledRoute=createHostedMediaRoute({releaseReady:()=>true});
+  const postMedia=(handler,route,body)=>handler(new Request("https://worker.test"+route,{
+    method:"POST",headers:{authorization:"Bearer test-session","content-type":"application/json"},body:JSON.stringify(body)
+  }),httpEnv,authDb);
+  let httpCalls=0;
+  const httpFetch=global.fetch;
+  try {
+    global.fetch=async(url,init)=>{httpCalls++;return Response.json({data:[{b64_json:png}],usage:ou});};
+    const closed=await postMedia(mediaRoute,"/media/quote",{...imgBody,kind:"image_generation",releaseReady:true});
+    assert.equal(closed.status,503);
+    assert.equal(httpCalls,0);
+    const quoteResponse=await postMedia(enabledRoute,"/media/quote",{...imgBody,kind:"image_generation",trustedUpperBound:0});
+    assert.equal(quoteResponse.status,200);
+    const quote=await quoteResponse.json();
+    assert.equal(quote.max_microusd,35000);
+    assert.equal(quote.wallet_balance_microusd,100000);
+    assert.doesNotMatch(JSON.stringify(quote),/quiet park|test-key/);
+    assert.equal(httpCalls,0);
+    const confirmed={...imgBody,request_id:"12345678-1234-4123-8123-123456789012",
+      quote_id:quote.quote_id,confirmed_max_microusd:quote.max_microusd};
+    const changed=await postMedia(enabledRoute,"/media/generate",{...confirmed,prompt:"different"});
+    assert.equal(changed.status,409);
+    assert.equal(httpCalls,0);
+    const fakePrice=await postMedia(enabledRoute,"/media/generate",{...confirmed,confirmed_max_microusd:1});
+    assert.equal(fakePrice.status,409);
+    assert.equal(httpCalls,0);
+    const imageResult=await postMedia(enabledRoute,"/media/generate",confirmed);
+    assert.equal(imageResult.status,200);
+    const imageJson=await imageResult.json();
+    assert.equal(imageJson.image.data,png);
+    assert.equal(imageJson.usage.charged_microusd,35000);
+    assert.equal(imageJson.usage.wallet_balance_usd,0.065);
+    assert.equal(httpCalls,1);
+    const replay=await postMedia(enabledRoute,"/media/generate",confirmed);
+    assert.equal(replay.status,409);
+    assert.equal(httpCalls,1);
+    const vq=await postMedia(enabledRoute,"/media/quote",{...visionBody,kind:"vision"});
+    assert.equal(vq.status,200);
+    const vquote=await vq.json();
+    assert.equal(vquote.max_microusd,4000);
+    global.fetch=async()=>{httpCalls++;return Response.json({candidates:[{content:{parts:[{text:"I see it"}]}}],
+      usageMetadata:{promptTokenCount:1000,candidatesTokenCount:100,totalTokenCount:1100}});};
+    const vr=await postMedia(enabledRoute,"/media/vision",{...visionBody,request_id:"12345678-1234-4123-8123-123456789013",
+      quote_id:vquote.quote_id,confirmed_max_microusd:vquote.max_microusd});
+    assert.equal(vr.status,200);
+    assert.equal((await vr.json()).content,"I see it");
+    assert.equal(balance(),63800);
+    sqlite.exec("UPDATE account_memberships SET expires_at=NULL WHERE player_id='p'");
+    const revoked=await postMedia(enabledRoute,"/media/quote",{...imgBody,kind:"image_generation"});
+    assert.equal(revoked.status,403);
+    assert.equal(httpCalls,2);
+  } finally {global.fetch=httpFetch;}
+
   console.log('wallet reservation SQL transaction tests passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
