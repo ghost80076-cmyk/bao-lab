@@ -69,6 +69,7 @@ const WorkerModelPricing = (() => {
         env
       ).find(
         (m) =>
+          m?.media_kind !== "image_generation" &&
           m?.provider ===
             provider &&
           m?.model ===
@@ -98,6 +99,10 @@ const WorkerModelPricing = (() => {
     };
   }
   
+  function imageModelConfig(env,provider,model) {
+    return modelConfigs(env).find(m=>m?.media_kind==="image_generation" && m.provider===provider && m.model===model) || null;
+  }
+
   function modelAllowed(
     env,
     provider,
@@ -912,6 +917,7 @@ const WorkerModelPricing = (() => {
   return Object.freeze({
     modelConfigs,
     modelConfig,
+    imageModelConfig,
     modelAllowed,
     pricingRate,
     longContextActive,
@@ -937,6 +943,7 @@ const WorkerModelPricing = (() => {
 const {
   modelConfigs,
   modelConfig,
+  imageModelConfig,
   modelAllowed,
   pricingRate,
   longContextActive,
@@ -975,6 +982,7 @@ export {
   longContextActive,
   modelAllowed,
   modelConfig,
+  imageModelConfig,
   modelConfigs,
   openRouterPriceGuard,
   pricingRate,
