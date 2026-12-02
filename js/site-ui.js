@@ -211,7 +211,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOScript("js/player-settings.js?v=18"))
     .then(() => loadBAOScript("js/player-text-replace-mod.js?v=2"))
     .then(() => loadBAOScript("js/narrative-settings.js?v=18"))
-    .then(() => loadBAOScript("js/memory-workbench-core.js?v=19"))
+    .then(() => loadBAOScript("js/memory-workbench-core.js?v=18"))
     .then(() => loadBAOScript("js/summary-knowledge-ui.js?v=1"))
     .then(() => loadBAOOptionalGroup("full-story-memory-rebuild", ["js/full-story-memory-rebuild-core.js?v=2", "js/full-story-memory-rebuild.js?v=6"]))
     .then(() => loadBAOScript("js/memory-workbench-ai.js?v=7"))
@@ -220,7 +220,7 @@ window.addEventListener("DOMContentLoaded", () => {
       "js/chapter-memory-core.js?v=1", "js/chapter-memory-workflow.js?v=2",
       "js/chapter-memory-workbench.js?v=2"
     ]))
-    .then(() => loadBAOScript("js/memory-workbench-simplify.js?v=9"))
+    .then(() => loadBAOScript("js/memory-workbench-simplify.js?v=8"))
     .then(() => loadBAOScript("js/chat-markup.js?v=10"))
     .then(() => loadBAOScript("js/story-tools.js?v=20"))
     .then(() => window.BAOEnsureStoryLibrary())
@@ -236,7 +236,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOScript("js/npc-timeline.js?v=7"))
     .then(() => loadBAOScript("js/three-realms-events.js?v=3"))
     .then(() => loadBAOScript("js/worldbook-library-core.js?v=8"))
-    .then(() => loadBAOScript("js/worldbook-library.js?v=14"))
+    .then(() => loadBAOScript("js/worldbook-library.js?v=15"))
     .then(() => loadBAOScript("js/story-reader.js?v=15"))
     .then(() => loadBAOOptionalGroup("conversation-search", ["js/conversation-search-core.js?v=4", "js/conversation-search.js?v=4"]))
     .then(() => loadBAOOptionalGroup("inspiration-copy", ["js/inspiration-copy.js?v=2"]))
