@@ -1,6 +1,7 @@
 import { recordRequestTrace } from "./request-trace.js";
 import { sha256Hex } from "./crypto.js";
 import { accountMembership } from "./session-auth.js";
+import { playerUsesAwsOpenRouter } from "./runtime-config.js";
 
 import {
   ensureWalletReservations,
@@ -35,6 +36,8 @@ import {
   reserveVisionPlan,
   modelConfig,
   imageModelConfig,
+  modelConfigs,
+  hostedMediaReleased,
   reservePlan,
   usageForStorage,
 } from "./model-pricing.js";
@@ -974,6 +977,57 @@ async function settleUsdMediaRequest(db, {
 
   // Public-route preflight uses only server-reviewed exact-route bounds. A
   // quote contains no prompt/image and must be recomputed before dispatch.
+  function mediaRouteReady(env,player,config,kind) {
+    if (!config || config.media_live_verified!==true ||
+        typeof config.media_pricing_version!=="string" || !config.media_pricing_version) return false;
+    let transport;
+    if (config.provider==="gemini") transport="aws_relay";
+    else if (config.provider==="openai" && kind==="image_generation") transport="provider_direct";
+    else if (config.provider==="openrouter" && kind==="vision")
+      transport=playerUsesAwsOpenRouter(env,player)?"aws_relay":"direct_openrouter";
+    else return false;
+    if (!Array.isArray(config.media_verified_transports) || !config.media_verified_transports.includes(transport))
+      return false;
+    if (transport==="aws_relay") {
+      try {const u=new URL(env.AWS_RELAY_URL);if(u.protocol!=="https:"||u.username||u.password||!env.BAO_INTERNAL_TOKEN)return false;}
+      catch {return false;}
+    } else if (transport==="provider_direct" ? !env.OPENAI_API_KEY : !env.OPENROUTER_API_KEY) return false;
+    if (kind==="vision") return config.vision_shared_input_rate_verified===true &&
+      (config.provider!=="openrouter"||config.vision_openrouter_price_guard_verified===true) &&
+      Number.isSafeInteger(config.vision_verified_input_upper_bound) && config.vision_verified_input_upper_bound>0 &&
+      Number.isSafeInteger(config.vision_verified_request_bytes) && config.vision_verified_request_bytes>0;
+    return config.image_generation_verified===true && !!config.image_verified_bounds &&
+      Object.values(config.image_verified_bounds).some(bound=>["textInput","imageInput","textOutput","imageOutput"].every(k=>mediaTokens(bound?.[k])));
+  }
+
+  async function hostedMediaCatalog(env,db,player,membership) {
+    const empty={hosted_media_available:false};
+    if (!hostedMediaReleased(env) || membership?.active!==true ||
+        !player.wallet_enabled || player.wallet_billing_mode!==COST_BILLING_MODE) return empty;
+    const vision=[],images=[];
+    for(const entry of modelConfigs(env)) {
+      if (!entry?.provider || !entry?.model) continue;
+      if(entry.media_kind==="image_generation") {
+        const config=imageModelConfig(env,entry.provider,entry.model);
+        if(!mediaRouteReady(env,player,config,"image_generation") ||
+           !await boundMediaPricingVersion(config,config.media_pricing_version,"image_generation"))continue;
+        const modes=Object.entries(config.image_verified_bounds).filter(([key,bound])=>
+          /^[^|]{1,12}\\|[^|]{1,12}\\|(text|reference)$/.test(key) &&
+          ["textInput","imageInput","textOutput","imageOutput"].every(k=>mediaTokens(bound?.[k])) &&
+          (!key.endsWith("|reference")||bound.imageInput>0) &&
+          !!reserveImagePlan(config,bound,Number.MAX_SAFE_INTEGER)?.ok).map(([key])=>key);
+        if(modes.length)images.push({provider:entry.provider,model:entry.model,modes});
+      }else{
+        const route=await resolveHostedRoute(db,env,entry.provider,entry.model);
+        const config=modelConfig(env,route.provider,route.model);
+        if(!route.fallback && mediaRouteReady(env,player,config,"vision") &&
+           await boundMediaPricingVersion(config,config.media_pricing_version,"vision"))
+          vision.push({provider:entry.provider,model:entry.model});
+      }
+    }
+    return vision.length||images.length?{hosted_media_available:true,hosted_vision_models:vision,hosted_image_models:images}:empty;
+  }
+
   async function prepareUsdMediaQuote(env,db,player,kind,body) {
     if (!(await accountMembership(db,player)).active)
       return {ok:false,error:"media_membership_required"};
@@ -1022,6 +1076,7 @@ async function settleUsdMediaRequest(db, {
       if (normalized.reference && trustedUpperBound.imageInput===0)
         return {ok:false,error:"media_pricing_unverified"};
     }
+    if(!mediaRouteReady(env,player,config,kind))return {ok:false,error:"media_route_unverified"};
     const pricingVersion=config.media_pricing_version;
     const priceHash=await boundMediaPricingVersion(config,pricingVersion,kind);
     if (!priceHash) return {ok:false,error:"media_pricing_unverified"};
@@ -1083,6 +1138,7 @@ async function settleUsdMediaRequest(db, {
     runUsdVisionRequest,
     prepareUsdMediaQuote,
     reconcileUsdMediaRequest,
+    hostedMediaCatalog,
     reserveUsdMediaRequest,
     settleUsdMediaRequest,
   });
@@ -1094,6 +1150,7 @@ const {
   runUsdVisionRequest,
   prepareUsdMediaQuote,
     reconcileUsdMediaRequest,
+    hostedMediaCatalog,
   reserveUsdMediaRequest,
   settleUsdMediaRequest,
 } = WorkerCostChatSettlement;
@@ -1105,6 +1162,7 @@ export {
   runUsdVisionRequest,
   prepareUsdMediaQuote,
     reconcileUsdMediaRequest,
+    hostedMediaCatalog,
   reserveUsdMediaRequest,
   settleUsdMediaRequest,
 };
