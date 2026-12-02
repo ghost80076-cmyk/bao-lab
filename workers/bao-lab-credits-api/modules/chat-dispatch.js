@@ -23,6 +23,7 @@ import {
 import {
   billingModeForPlayer,
 } from "./runtime-config.js";
+import { hostedMediaReleased } from "./model-pricing.js";
 
 import {
   playerFor,
@@ -83,8 +84,9 @@ async function chatRoute(
   // The public handler is intentionally fail-closed until the real provider
   // cost/bounds and bounded reconciliation acceptance are complete. The
   // dispatcher is exercised with an explicit server-only test dependency.
-  // No environment flag or browser parameter can bypass the release gate.
-  function createHostedMediaRoute({releaseReady=()=>false}={}) {
+  // Production also requires per-route verified evidence in the pricing registry.
+  // Browser parameters cannot enable the server switch.
+  function createHostedMediaRoute({releaseReady=hostedMediaReleased}={}) {
     return async function mediaRoute(request,env,db) {
       const player=await playerFor(request,db);
       if (!player || !player.enabled || player.auth_type!=="session")
