@@ -303,3 +303,46 @@ for (const width of [390,1280]) {
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
   });
 }
+
+for (const width of [390,1280]) {
+  test(`player supplements are independent of memory and survive story restore (${width}px)`, async ({page})=>{
+    await page.setViewportSize({width,height:844}); await page.goto('/');
+    await page.waitForFunction(()=>window.YoruWorldbookLibrary?.openSupplements && window.BAOExtensionLoadHealth?.snapshot().story==='ready' && window.BAOExtensionLoadHealth?.snapshot().world==='ready' && App.characters?.length && Storage.status().ready);
+    await page.evaluate(()=>{
+      App.activeCharacter=App.characters[0];
+      App.config={persona:{name:'旅人'},narrativeMode:'immersive',displayMode:'text',api:{model:'mock'},memory:{mode:'rounds',maxRounds:20,maxContext:32000}};
+      GameState.create(App.activeCharacter,App.config);Chat.reset();Chat.add('assistant','開場。');Chat.add('user','查看城鎮。');
+      GameState.current.memorySlots=[{id:'old',title:'約定',text:'MEMORY_KEEP_391',enabled:true}];
+      App.renderChatShell(false);App.showView('chat');
+      App.saveStory=()=>true;
+    });
+    const entry=page.locator('#bao-story-supplements-entry');
+    await expect(entry).toHaveCount(1);
+    await entry.evaluate(node=>node.click());
+    const modal=page.getByRole('dialog',{name:'故事補充（Mod）',exact:true});
+    await expect(modal).toBeVisible();
+    await modal.getByLabel('標題').fill('港口');await modal.getByLabel('補充內容').fill('MOD_HARBOR_391');
+    await modal.getByRole('button',{name:'新增補充',exact:true}).click();
+    const toggle=modal.getByRole('checkbox',{name:'啟用 港口',exact:true});
+    await expect(toggle).not.toBeChecked();
+    expect(await page.evaluate(async()=>JSON.stringify(await App.buildMessages()))).not.toContain('MOD_HARBOR_391');
+    await toggle.check();
+    expect(await page.evaluate(async()=>JSON.stringify(await App.buildMessages()))).toContain('MOD_HARBOR_391');
+    await modal.getByRole('button',{name:'編輯',exact:true}).click();
+    await modal.getByLabel('補充內容').fill('MOD_UPDATED_391');await modal.getByRole('button',{name:'保存修改',exact:true}).click();
+    expect(await page.evaluate(async()=>JSON.stringify(await App.buildMessages()))).toContain('MOD_UPDATED_391');
+    await toggle.uncheck();
+    expect(await page.evaluate(async()=>JSON.stringify(await App.buildMessages()))).not.toContain('MOD_UPDATED_391');
+    expect(await page.evaluate(()=>GameState.current.memorySlots)).toEqual([{id:'old',title:'約定',text:'MEMORY_KEEP_391',enabled:true}]);
+    await modal.getByRole('button',{name:'關閉',exact:true}).click();
+    await page.evaluate(()=>{
+      const restored=JSON.parse(JSON.stringify(GameState.current));
+      restored.worldbookLibrary=CharacterEngine.normalizeWorldbookLibrary(restored.worldbookLibrary);
+      GameState.current=restored;YoruWorldbookLibrary.openSupplements();
+    });
+    await expect(modal.getByText('MOD_UPDATED_391',{exact:true})).toBeVisible();await expect(toggle).not.toBeChecked();
+    expect(await modal.evaluate(node=>node.scrollWidth<=node.clientWidth+2)).toBe(true);
+    page.once('dialog',d=>d.accept());await modal.getByRole('button',{name:'刪除',exact:true}).click();
+    await expect(toggle).toHaveCount(0);
+  });
+}
