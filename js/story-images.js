@@ -67,6 +67,7 @@
       const previous = drafts.get(target);
       drafts.set(target, { processing: true, image: previous?.image }); sync(); status('正在這台裝置處理圖片…');
       try {
+        if (Core.capability(config?.api)==='hosted') await window.BAOCreditsPilot?.refreshMediaAccess?.();
         const image = await encode(file);
         if (ticket !== job || owner() !== target || App.config !== config) return;
         Core.validateMessages([...Chat.messages, {role:'user', storyImage:image}]);
