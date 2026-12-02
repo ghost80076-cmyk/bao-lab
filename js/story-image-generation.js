@@ -50,7 +50,8 @@
     const refresh=()=>{
       const p=provider.input.value,prior=model.input.value;
       options(model.input,p==='lantern'?hosted.map(m=>[m.model,m.model]):p==='openai'?Core.OPENAI:p==='gemini'?Core.GEMINI:p==='openrouter'?catalog.map(m=>[m.id,m.name||m.id]):[]);
-      if([...model.input.options].some(o=>o.value===prior))model.input.value=prior;
+      if(p==='lantern'&&settings.provider==='lantern'&&[...model.input.options].some(o=>o.value===settings.model)&&!hosted.some(m=>m.model===prior))model.input.value=settings.model;
+      else if([...model.input.options].some(o=>o.value===prior))model.input.value=prior;
       else if(p===settings.provider&&[...model.input.options].some(o=>o.value===settings.model))model.input.value=settings.model;
       model.wrap.hidden=p==='custom';customModel.wrap.hidden=endpoint.wrap.hidden=customConsent.wrap.hidden=p!=='custom';
       key.wrap.hidden=p==='lantern';discover.hidden=p==='lantern';
