@@ -7,6 +7,7 @@ import {
   reserveWallet,
   settleWallet,
   recoverExpiredWalletReservations,
+  recoverExpiredMediaReservations,
 } from "./wallet-reservations.js";
 
 import {
@@ -803,7 +804,15 @@ async function reserveUsdMediaRequest(db, {
     .bind(requestId,player.id,config.provider,config.model,kind,COST_BILLING_MODE,boundVersion).run();
   // A duplicate ID must not dispatch the upstream request again.
   if (!inserted.meta.changes) return {ok:false,error:"duplicate_media_request"};
-  const reserved=await reserveWallet(db,requestId,player.id,plan.reserveMicrousd,{media:true});
+  const snapshot={version:pricingVersion,kind,config:{
+    provider:config.provider,model:config.model,
+    vision_shared_input_rate_verified:config.vision_shared_input_rate_verified===true,
+    vision_openrouter_price_guard_verified:config.vision_openrouter_price_guard_verified===true,
+    image_generation_verified:config.image_generation_verified===true,
+    ...Object.fromEntries(mediaRateKeys.filter(key=>config[key]!==undefined).map(key=>[key,config[key]]))
+  }};
+  const reserved=await reserveWallet(db,requestId,player.id,plan.reserveMicrousd,
+    {media:true,mediaSnapshot:JSON.stringify(snapshot)});
   if (!reserved) {
     await db.prepare("UPDATE api_usage SET status='denied' WHERE request_id=? AND player_id=? AND status='pending'")
       .bind(requestId,player.id).run();
@@ -846,7 +855,7 @@ function mediaUsageForWallet(kind, config, usage) {
 
 async function settleUsdMediaRequest(db, {
   requestId, playerId, config, pricingVersion, usage,
-  outcome, confirmedUnbilled=false,
+  outcome, confirmedUnbilled=false, evidenceRef=null,
 }) {
   const row=await db.prepare(`SELECT r.*,u.status AS settlement_status,u.cost_microusd AS actual_cost_microusd,
     u.request_kind,u.provider,u.model,u.billing_mode,u.pricing_version
@@ -888,11 +897,32 @@ async function settleUsdMediaRequest(db, {
   const settlement=await settleWallet(db,{
     requestId,playerId,actualCost,stored,status,refund,media:true,
     billingMode:COST_BILLING_MODE,pricingVersion:row.pricing_version,provider:row.provider,model:row.model,
+    mediaEvidence:{ref:evidenceRef,resolution:outcome},
   });
   if (!settlement || !["settled","refunded"].includes(settlement.state))
     return {ok:false,error:"media_settlement_not_committed"};
   return report(settlement);
 }
+
+  // An authenticated admin may reconcile a specific pending request using
+  // independently verified provider evidence, at its original price contract.
+  // A screenshot/estimate or reservation maximum is not billing evidence.
+  async function reconcileUsdMediaRequest(db,{requestId,playerId,usage,confirmedUnbilled,evidenceRef,outcome}) {
+    if (typeof requestId!=="string" || !requestId || requestId.length>120 ||
+        typeof playerId!=="string" || !playerId ||
+        typeof evidenceRef!=="string" || !/^[A-Za-z0-9._:/-]{1,200}$/.test(evidenceRef) ||
+        !["provider_error","provider_rejected","cancelled","success","platform_fault"].includes(outcome) ||
+        (confirmedUnbilled!==true && !usage))
+      return {ok:false,error:"invalid_media_evidence"};
+    const row=await db.prepare(`SELECT pricing_snapshot FROM wallet_media_accounting
+      WHERE request_id=? AND player_id=?`).bind(requestId,playerId).first();
+    if (!row) return {ok:false,error:"media_reservation_mismatch"};
+    let snapshot;try {snapshot=JSON.parse(row.pricing_snapshot);}catch{return {ok:false,error:"media_pricing_unverified"};}
+    if (!snapshot?.config || typeof snapshot.version!=="string")
+      return {ok:false,error:"media_pricing_unverified"};
+    return settleUsdMediaRequest(db,{requestId,playerId,config:snapshot.config,
+      pricingVersion:snapshot.version,usage,outcome,confirmedUnbilled,evidenceRef});
+  }
 
   // Server-only end-to-end Vision service. HTTP dispatch remains closed until
   // a real membership entitlement, provider-backed input bound, exact pricing
@@ -930,6 +960,7 @@ async function settleUsdMediaRequest(db, {
       ['relay_not_configured','provider_not_configured','invalid_model','invalid_provider','media_route_unverified'].includes(result.category));
     const outcome=notDispatched?'not_dispatched':result.ok?'success':
       result.blockedStage || result.providerErrorType?'provider_rejected':'provider_error';
+    await recordRequestTrace(db,requestId,result);
     const settlement=await settleUsdMediaRequest(db,{requestId,playerId:player.id,config,pricingVersion,
       usage:result.mediaUsage??null,outcome,confirmedUnbilled:notDispatched});
     // Only safe response metadata; never expose upstream errors, raw payloads,
@@ -997,6 +1028,7 @@ async function settleUsdMediaRequest(db, {
     const plan=kind==="vision"?reserveVisionPlan(config,trustedUpperBound,requestedMaxOutput,Number.MAX_SAFE_INTEGER):
       reserveImagePlan(config,trustedUpperBound,Number.MAX_SAFE_INTEGER);
     if (!plan?.ok || !mediaMoney(plan.reserveMicrousd)) return {ok:false,error:"media_pricing_unverified"};
+    await recoverExpiredMediaReservations(db,player.id);
     const wallet=await db.prepare("SELECT balance_microusd, enabled FROM wallets WHERE player_id=?")
       .bind(player.id).first();
     if (!wallet || wallet.enabled!==1 || !mediaMoney(wallet.balance_microusd))
@@ -1034,6 +1066,7 @@ async function settleUsdMediaRequest(db, {
     const notDispatched=result.attemptCount===0;
     const outcome=notDispatched?"not_dispatched":result.ok?"success":
       result.blockedStage?"provider_rejected":"provider_error";
+    await recordRequestTrace(db,requestId,result);
     const settlement=await settleUsdMediaRequest(db,{requestId,playerId:player.id,config,pricingVersion,
       usage:result.mediaUsage??null,outcome,confirmedUnbilled:notDispatched});
     // The generated image travels only in the response, never the ledger.
@@ -1049,6 +1082,7 @@ async function settleUsdMediaRequest(db, {
     runUsdImageRequest,
     runUsdVisionRequest,
     prepareUsdMediaQuote,
+    reconcileUsdMediaRequest,
     reserveUsdMediaRequest,
     settleUsdMediaRequest,
   });
@@ -1059,6 +1093,7 @@ const {
   runUsdImageRequest,
   runUsdVisionRequest,
   prepareUsdMediaQuote,
+    reconcileUsdMediaRequest,
   reserveUsdMediaRequest,
   settleUsdMediaRequest,
 } = WorkerCostChatSettlement;
@@ -1069,6 +1104,7 @@ export {
   runUsdImageRequest,
   runUsdVisionRequest,
   prepareUsdMediaQuote,
+    reconcileUsdMediaRequest,
   reserveUsdMediaRequest,
   settleUsdMediaRequest,
 };
