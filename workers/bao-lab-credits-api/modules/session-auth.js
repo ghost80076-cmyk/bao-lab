@@ -337,6 +337,39 @@ const WorkerSessionAuth = (() => {
     return {active:row?.active===1,expires_at:row?.expires_at??null};
   }
 
+  // A one-time historical cohort, separate from paid membership. Slot zero seals it.
+  const FOUNDER_CUTOFF = "2026-12-02T13:58:00Z";
+  async function ensureFounderSnapshot(db) {
+    try {
+      if (await db.prepare("SELECT founder_number FROM account_founders WHERE founder_number=0").first()) return;
+    } catch (error) {
+      if (!/no such table/i.test(String(error))) throw error;
+    }
+    await db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS account_founders (
+        founder_number INTEGER PRIMARY KEY CHECK(founder_number BETWEEN 0 AND 100),
+        player_id TEXT UNIQUE,
+        CHECK((founder_number=0 AND player_id IS NULL) OR (founder_number>0 AND player_id IS NOT NULL))
+      )`),
+      db.prepare(`INSERT INTO account_founders(founder_number,player_id)
+        SELECT ROW_NUMBER() OVER (ORDER BY julianday(a.created_at),a.player_id),a.player_id
+        FROM accounts a JOIN players p ON p.id=a.player_id
+        WHERE a.enabled=1 AND p.enabled=1 AND julianday(a.created_at)<julianday(?)
+          AND NOT EXISTS (SELECT 1 FROM account_founders WHERE founder_number=0)
+        ORDER BY julianday(a.created_at),a.player_id LIMIT 100`).bind(FOUNDER_CUTOFF),
+      db.prepare("INSERT OR IGNORE INTO account_founders(founder_number,player_id) VALUES(0,NULL)")
+    ]);
+  }
+  async function accountFounderNumber(db, player) {
+    if (player?.auth_type!=="session" || !player.enabled || !player.id) return null;
+    try {
+      await ensureFounderSnapshot(db);
+      const row=await db.prepare(`SELECT f.founder_number FROM account_founders f
+        JOIN accounts a ON a.player_id=f.player_id WHERE f.player_id=? AND f.founder_number>0`).bind(player.id).first();
+      return row?.founder_number ?? null;
+    } catch (error) { return null; }
+  }
+
   async function createSession(
     db,
     playerId,
@@ -411,6 +444,8 @@ const WorkerSessionAuth = (() => {
     playerFor,
     ensureAccountMemberships,
     accountMembership,
+    ensureFounderSnapshot,
+    accountFounderNumber,
     createSession,
   });
 })();
@@ -425,12 +460,16 @@ const {
   playerFor,
   ensureAccountMemberships,
   accountMembership,
+  ensureFounderSnapshot,
+  accountFounderNumber,
   createSession,
 } = WorkerSessionAuth;
 
 export {
   WorkerSessionAuth,
   accountMembership,
+  ensureFounderSnapshot,
+  accountFounderNumber,
   ensureAccountMemberships,
   clearSessionCookie,
   cookieFrom,
