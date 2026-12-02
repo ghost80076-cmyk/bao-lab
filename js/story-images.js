@@ -67,6 +67,7 @@
       const previous = drafts.get(target);
       drafts.set(target, { processing: true, image: previous?.image }); sync(); status('正在這台裝置處理圖片…');
       try {
+        if (Core.capability(config?.api)==='hosted') await window.BAOCreditsPilot?.refreshMediaAccess?.();
         const image = await encode(file);
         if (ticket !== job || owner() !== target || App.config !== config) return;
         Core.validateMessages([...Chat.messages, {role:'user', storyImage:image}]);
@@ -160,6 +161,7 @@
     try { return await next(config, payload, ...rest); }
     catch (error) {
       if (error?.code === 'BAO_ABORTED') throw error;
+      if (error?.code === 'BAO_HOSTED_MEDIA_ERROR' && Core.capability(config)==='hosted') throw error;
       // Providers can echo request data in errors; never expose image bytes.
       const raw = String(error?.message || '');
       const reason = error?.code === 'BAO_PROVIDER_BLOCKED' ? '供應商拒絕此次內容。'

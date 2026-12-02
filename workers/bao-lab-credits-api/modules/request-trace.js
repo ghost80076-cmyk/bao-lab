@@ -39,7 +39,7 @@ function reconciliation(row) {
   if (known(charged) && known(count)) {
     // Refunds intentionally have no usage ledger entry. Pending/denied are not settlements.
     if (['pending', 'denied'].includes(row.status)) check = 'unsettled';
-    else if (charged === 0 && count === 0 && ['failed', 'unverified_refunded', 'pricing_error', 'refunded'].includes(row.status)) check = 'refunded';
+    else if (charged === 0 && count === 0 && ['failed', 'unverified_refunded', 'pricing_error', 'refunded', 'media_failed_no_charge', 'media_platform_fault', 'media_unverified_released'].includes(row.status)) check = 'refunded';
     else check = count === 1 && row.ledger_amount_microusd === -charged ? 'matched' : 'mismatch';
   }
   return {
@@ -47,7 +47,7 @@ function reconciliation(row) {
     reported_margin_microusd: known(charged) && known(row.provider_cost_microusd)
       ? charged - row.provider_cost_microusd : null,
     provider_cost_source: known(row.provider_cost_microusd) ? 'provider_reported' : 'unavailable',
-    invoice_check: 'not_reconciled',
+    invoice_check: row.media_evidence_ref ? 'admin_verified' : 'not_reconciled',
   };
 }
 

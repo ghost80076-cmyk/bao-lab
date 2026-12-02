@@ -4,6 +4,8 @@ import {
   readJson,
 } from "./http.js";
 
+import { ensureAccountMemberships } from "./session-auth.js";
+
 // Existing-player admin mutations: legacy credit, wallet top-up and enable/disable.
 const adminPlayerMutationInteger = (n, min, max) =>
   Number.isSafeInteger(n) &&
@@ -25,6 +27,38 @@ async function adminPlayerMutationRoute(
   path,
   db
 ) {
+  // Existing admin route authentication is mandatory. Setting an absolute UTC
+  // expiry is idempotent; null revokes only membership, not account or wallet.
+  const memberMatch=path.match(/^\/admin\/players\/([0-9a-f-]{36})\/membership$/);
+  if (memberMatch && request.method==="POST") {
+    const playerId=memberMatch[1], body=await readJson(request);
+    const expiry=body?.expires_at;
+    if (expiry!==null && (typeof expiry!=="string" ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(expiry) ||
+        !Number.isFinite(Date.parse(expiry)) ||
+        new Date(expiry).toISOString()!==expiry || Date.parse(expiry)<=Date.now()))
+      return fail("invalid_membership_expiry");
+    const reason=typeof body?.reason==="string"?body.reason.trim().slice(0,300):"";
+    await ensureAccountMemberships(db);
+    const result=await db.prepare(`INSERT INTO account_memberships(player_id,expires_at,reason)
+      SELECT p.id,?,? FROM players p JOIN accounts a ON a.player_id=p.id
+      WHERE p.id=? AND (? IS NULL OR (p.enabled=1 AND a.enabled=1))
+      ON CONFLICT(player_id) DO UPDATE SET expires_at=excluded.expires_at,
+        reason=excluded.reason,updated_at=CURRENT_TIMESTAMP
+      WHERE account_memberships.expires_at IS NOT excluded.expires_at`)
+      .bind(expiry,reason||null,playerId,expiry).run();
+    if (!result.meta.changes) {
+      const existing=await db.prepare(`SELECT m.expires_at FROM players p
+        JOIN accounts a ON a.player_id=p.id
+        JOIN account_memberships m ON m.player_id=p.id
+        WHERE p.id=? AND (? IS NULL OR (p.enabled=1 AND a.enabled=1))`)
+        .bind(playerId,expiry).first();
+      if (!existing || existing.expires_at!==expiry)
+        return fail("membership_account_unavailable",409);
+    }
+    return json({membership:{active:expiry!==null,expires_at:expiry}});
+  }
+
   const match =
     path.match(
       /^\/admin\/players\/([0-9a-f-]{36})\/(credit|wallet-credit|disable|enable)$/

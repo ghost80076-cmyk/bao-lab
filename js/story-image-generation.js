@@ -7,7 +7,7 @@
   const defaults=()=>({provider:'openai',model:Core.OPENAI[0],key:'',endpoint:''});
   const settings=defaults(); // Single page-only image settings owner.
   let settingsRevision=0;
-  const hasPersonal=()=>Boolean(settings.key);
+  const hasPersonal=()=>Boolean(settings.key || (settings.provider==='lantern' && window.BAOCreditsPilot?.hostedImageModels?.().some(m=>m.model===settings.model)));
   const validKey=key=>Boolean(typeof key==='string'&&key.trim()&&!/[\r\n]/.test(key)&&
     key!=='__YORUBAY_ACCOUNT__'&&key!=='BAO_LOCAL_NO_AUTH'&&!/^yb_s_/.test(key));
   let catalog=[],renderRevision=0,storyCleanup=()=>{};
@@ -22,8 +22,12 @@
   // a password field and is invalidated by provider or custom route edits.
   function connectionFields(status,onChange=()=>{}) {
     const provider=field('圖片供應商','select');
-    options(provider.input,[['openai','OpenAI Images'],['gemini','Google Gemini Image'],['openrouter','OpenRouter Images'],['custom','自訂 OpenAI Images 中轉（未驗證）']]);
-    provider.input.value=settings.provider;
+    const byokProviders=[['openai','OpenAI Images'],['gemini','Google Gemini Image'],['openrouter','OpenRouter Images'],['custom','自訂 OpenAI Images 中轉（未驗證）']];
+    const pilot=window.BAOCreditsPilot;
+    let hosted=pilot?.hostedImageModels?.()||[];
+    const providerOptions=()=>[...(hosted.length?[['lantern','夜灣燈火（會員）']]:[]),...byokProviders];
+    options(provider.input,providerOptions());
+    provider.input.value=settings.provider==='lantern'&&!hosted.length?'openai':settings.provider;
     const model=field('圖片模型','select'),customModel=field('中轉圖片 Model ID'),endpoint=field('中轉完整 Images 端點');
     endpoint.input.type='url';endpoint.input.value=settings.endpoint;
     customModel.input.value=settings.provider==='custom'?settings.model:'';
@@ -39,15 +43,17 @@
     // generation, data transfer and price confirmation are still per request.
     customConsent.input.checked=provider.input.value==='custom'&&reusable();
     const hint=()=>{key.input.placeholder=reusable()?'留空沿用本頁圖片金鑰':'貼上自己的圖片 API Key';};
-    const config=()=>({provider:provider.input.value,model:provider.input.value==='custom'?customModel.input.value.trim():model.input.value,
-      endpoint:provider.input.value==='custom'?endpoint.input.value.trim():'',key:key.input.value.trim()||(reusable()?settings.key:''),catalog,
+    const config=()=>({provider:provider.input.value==='lantern'?hosted.find(m=>m.model===model.input.value)?.provider:provider.input.value,
+      hosted:provider.input.value==='lantern',hostedModes:provider.input.value==='lantern'?(hosted.find(m=>m.model===model.input.value)?.modes||[]):[],model:provider.input.value==='custom'?customModel.input.value.trim():model.input.value,
+      endpoint:provider.input.value==='custom'?endpoint.input.value.trim():'',key:provider.input.value==='lantern'?'':key.input.value.trim()||(reusable()?settings.key:''),catalog,
       confirmedRoute:customConsent.input.checked?endpoint.input.value.trim()+'|'+customModel.input.value.trim():''});
     const refresh=()=>{
       const p=provider.input.value,prior=model.input.value;
-      options(model.input,p==='openai'?Core.OPENAI:p==='gemini'?Core.GEMINI:p==='openrouter'?catalog.map(m=>[m.id,m.name||m.id]):[]);
+      options(model.input,p==='lantern'?hosted.map(m=>[m.model,m.model]):p==='openai'?Core.OPENAI:p==='gemini'?Core.GEMINI:p==='openrouter'?catalog.map(m=>[m.id,m.name||m.id]):[]);
       if([...model.input.options].some(o=>o.value===prior))model.input.value=prior;
       else if(p===settings.provider&&[...model.input.options].some(o=>o.value===settings.model))model.input.value=settings.model;
       model.wrap.hidden=p==='custom';customModel.wrap.hidden=endpoint.wrap.hidden=customConsent.wrap.hidden=p!=='custom';
+      key.wrap.hidden=p==='lantern';discover.hidden=p==='lantern';
       hint();onChange();
     };
     const invalidate=()=>{allowSaved=false;key.input.value='';customConsent.input.checked=false;hint();};
@@ -77,11 +83,22 @@
       finally{clearTimeout(timer);discovery=null;discover.disabled=false;}
     });
     const commit=chosen=>{
-      Object.assign(settings,{provider:chosen.provider,model:chosen.model,key:chosen.key,endpoint:chosen.provider==='custom'?chosen.endpoint:''});
+      Object.assign(settings,{provider:chosen.hosted?'lantern':chosen.provider,model:chosen.model,key:chosen.hosted?'':chosen.key,endpoint:chosen.provider==='custom'?chosen.endpoint:''});
       revision=++settingsRevision;allowSaved=true;key.input.value='';hint();
     };
     const dispose=()=>{dead=true;discovery?.abort();key.input.value='';};
-    return {provider,model,customModel,endpoint,customConsent,key,discover,config,refresh,commit,dispose};
+    // A read-only account lookup on opening the existing panel; never sends a
+    // prompt, reference image or key. Do not switch a player's chosen BYOK.
+    const refreshHosted=async()=>{
+      await pilot?.refreshMediaAccess?.();if(dead)return;
+      const next=pilot?.hostedImageModels?.()||[];
+      if(JSON.stringify(next)===JSON.stringify(hosted))return;
+      hosted=next;const previous=provider.input.value;
+      options(provider.input,providerOptions());provider.input.value=previous==='lantern'&&!hosted.length?'openai':previous;
+      if(settings.provider==='lantern'&&hosted.length&&providerEpoch===0)provider.input.value='lantern';
+      if(provider.input.value==='lantern'||previous==='lantern')refresh();
+    };
+    return {provider,model,customModel,endpoint,customConsent,key,discover,config,refresh,commit,dispose,refreshHosted};
   }
   let personalDialog=null;
   function closePersonal(){
@@ -98,6 +115,7 @@
     const title=el('h2','我的圖片生成服務');title.id='bao-personal-image-title';
     const status=el('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     const connection=connectionFields(status);
+    void connection.refreshHosted();
     const {provider,model,customModel,endpoint,customConsent,key,discover}=connection;
     const form=el('form');form.autocomplete='off';form.className='image-personal-form';
     const save=el('button','保存本頁設定');save.type='submit';
@@ -107,7 +125,7 @@
       event.preventDefault();
       try{
         const chosen=connection.config();Core.capability(chosen);
-        if(!validKey(chosen.key))throw new Error('請輸入自己的圖片 API Key。');
+        if(!chosen.hosted&&!validKey(chosen.key))throw new Error('請輸入自己的圖片 API Key。');
         connection.commit(chosen);closePersonal();
       }catch(error){statusError(status)(error);}
     });
@@ -259,20 +277,30 @@
     const config=()=>({...connection.config(),ratio:ratio.input.value,quality:quality.input.value,
       referenceAuthorized:authorized.input.checked});
     const updateCaps=()=>{
-      try{const caps=Core.capability(config());options(ratio.input,caps.ratios);options(quality.input,caps.qualities);
+      try{const chosen=config(),caps=Core.capability(chosen),oldRatio=ratio.input.value,oldQuality=quality.input.value;
+        const modes=chosen.hosted?chosen.hostedModes:[];
+        if(chosen.hosted){
+          caps.ratios=caps.ratios.filter(r=>modes.some(m=>m.startsWith(r+"|")));
+          if(!caps.ratios.length)throw Error("此圖片模型尚未開放規格。");
+          caps.reference=modes.some(m=>m.endsWith("|reference"));
+        }
+        options(ratio.input,caps.ratios);if(caps.ratios.includes(oldRatio))ratio.input.value=oldRatio;
+        const availableQuality=chosen.hosted?caps.qualities.filter(q=>modes.some(m=>m.startsWith(ratio.input.value+"|"+q+"|"))):caps.qualities;
+        options(quality.input,availableQuality);if(availableQuality.includes(oldQuality))quality.input.value=oldQuality;
         reference.wrap.hidden=authorized.wrap.hidden=!caps.reference;
         if(!caps.reference){referenceEpoch++;referenceBusy=false;referenceData='';reference.input.value='';authorized.input.checked=false;}
         consistency.textContent=caps.reference?'未選參考圖時僅為文字外觀近似；選擇並授權參考圖可加強一致性，不能保證同一張臉。':'此路徑使用文字外觀近似，不傳送參考圖，也不保證同一張臉。';
       }catch(error){options(ratio.input,['']);options(quality.input,['']);consistency.textContent=error.message;}
       consent.input.checked=false;
     };
+    ratio.input.addEventListener('change',updateCaps);quality.input.addEventListener('change',()=>{consent.input.checked=false;});
     provider.input.addEventListener('change',()=>{referenceEpoch++;referenceBusy=false;referenceData='';reference.input.value='';authorized.input.checked=false;updateCaps();});
     reference.input.addEventListener('change',async()=>{
       const epoch=++referenceEpoch;referenceData='';referenceBusy=false;authorized.input.checked=false;const file=reference.input.files?.[0];if(!file)return;
       referenceBusy=true;
       try{const encoded=await window.BAOStoryImages.encode(file);if(epoch!==referenceEpoch)return;referenceData=encoded.data;status.textContent='參考圖已在本機縮圖；只有主動生成時才傳送。';}catch(error){if(epoch===referenceEpoch){statusError(status)(error);reference.input.value='';}}finally{if(epoch===referenceEpoch)referenceBusy=false;}
     });
-    connection.refresh();
+    connection.refresh();void connection.refreshHosted();
     const price=el('p','每次只生成 1 張。費用依模型、品質、尺寸與輸入計算；取消或逾時不保證免收費。不自動重試或換模型。OpenAI 可能要求組織驗證；中轉需允許瀏覽器 CORS。');
     const links=el('p');for(const [label,url] of [['OpenAI 價格','https://developers.openai.com/api/docs/pricing'],['Google 價格','https://ai.google.dev/gemini-api/docs/pricing'],['OpenRouter 模型價格','https://openrouter.ai/models?output_modalities=image']]){const a=el('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';links.append(a,document.createTextNode('　'));}
     const result=el('section'),busyStatus=el('p');result.className='image-gen-result';busyStatus.setAttribute('role','status');let controller=null,resultUrl='';
@@ -283,12 +311,26 @@
       if(referenceBusy){status.textContent='參考圖片仍在處理中。';return;}
       if(!consent.input.checked){status.textContent='請先核對完整提示詞、模型及費用，勾選本次確認。';return;}
       const chosen=config(),snapshot={kind:kind.input.value,characterId:kind.input.value==='selfie'?character.input.value:'',characterName:kind.input.value==='selfie'?people.find(p=>p.id===character.input.value)?.name:'',description:photo.input.value};
-      try{if(!validKey(chosen.key))throw new Error('請輸入自己的圖片 API Key。');Core.request(chosen,prompt.input.value,referenceData);}catch(error){statusError(status)(error);return;}
+      const promptText=prompt.input.value,referenceSnapshot=referenceData;
+      try{if(chosen.hosted){Core.capability(chosen);if(!chosen.hostedModes.includes(chosen.ratio+'|'+chosen.quality+'|'+(referenceSnapshot?'reference':'text')))throw new Error('目前選擇的比例／品質／參考圖模式尚未開放。請改選已開放規格。');if(!promptText.trim()||promptText.length>24000||(referenceSnapshot&&!chosen.referenceAuthorized))throw new Error('請確認提示詞及參考圖授權。');}
+        else{if(!validKey(chosen.key))throw new Error('請輸入自己的圖片 API Key。');Core.request(chosen,promptText,referenceSnapshot);}}catch(error){statusError(status)(error);return;}
       connection.commit(chosen);
       controller=new AbortController();generate.disabled=true;cancel.hidden=false;consent.input.checked=false;
       busyStatus.textContent='正在生成圖片…請保持此頁開啟。';status.textContent='';
       try{
-        const blob=await client.generate(chosen,prompt.input.value,{reference:referenceData,signal:controller.signal});
+        let blob;
+        if(chosen.hosted){
+          const pilot=window.BAOCreditsPilot,body={provider:chosen.provider,model:chosen.model,prompt:promptText,ratio:chosen.ratio,quality:chosen.quality,
+            reference:referenceSnapshot||null,referenceAuthorized:chosen.referenceAuthorized};
+          busyStatus.textContent='正在確認本次燈火費用（尚未生成）…';
+          const quote=await pilot.mediaQuote('image_generation',body,controller.signal);
+          if(controller.signal.aborted||!sameScope(current)||(dm&&!dm.valid())||!pilot.confirmMedia(quote)){busyStatus.textContent='已取消，尚未生成或扣款。';return;}
+          busyStatus.textContent='正在生成圖片…';
+          const response=await pilot.mediaExecute('image_generation',body,quote,controller.signal);
+          blob=Core.base64(response.image?.data,response.image?.mime_type);
+          const fee=response.usage?.charged_microusd,left=response.usage?.wallet_balance_microusd;
+          if(Number.isSafeInteger(fee)&&Number.isSafeInteger(left))status.textContent='本次消耗 '+(fee/1000).toLocaleString('zh-TW')+' 點燈火，剩餘 '+(left/1000).toLocaleString('zh-TW')+' 點。';
+        }else blob=await client.generate(chosen,promptText,{reference:referenceSnapshot,signal:controller.signal});
         const prepared=await Assets.prepare(blob);
         if(controller.signal.aborted || !view.overlay.isConnected){busyStatus.textContent='操作已取消，未自動保存結果；請核對供應商帳單。';return;}
         if(resultUrl)URL.revokeObjectURL(resultUrl);resultUrl=URL.createObjectURL(blob);view.urls.add(resultUrl);
@@ -324,7 +366,7 @@
       provider.wrap,model.wrap,discover,customModel.wrap,endpoint.wrap,customConsent.wrap,key.wrap,ratio.wrap,quality.wrap,
       reference.wrap,authorized.wrap,consistency];
     if(dm&&!dm.x){
-      const advanced=el('details');advanced.open=!validKey(connection.config().key);advanced.append(el('summary','圖片服務與完整提示詞（可修改）'),...controls);
+      const advanced=el('details');advanced.open=!(connection.config().hosted||validKey(connection.config().key));advanced.append(el('summary','圖片服務與完整提示詞（可修改）'),...controls);
       const summary=el('p');const updateSummary=()=>{const c=config();summary.textContent=`圖片模型：${c.model||'未選擇'} ｜ 比例：${c.ratio||'預設'} ｜ 品質：${c.quality||'預設'}`;};
       advanced.addEventListener('change',updateSummary);advanced.addEventListener('input',updateSummary);discover.addEventListener('click',()=>{advanced.open=true;});updateSummary();
       section.append(summary,advanced,price,links,consent.wrap,generate,cancel,busyStatus,result);

@@ -174,6 +174,9 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
       <div class="row"><span>顯示名稱</span><b id="p-display"></b></div>
       <div class="row"><span>目前 YoruBay 點數</span><b id="p-wallet"></b></div>
       <div class="row"><span>帳號狀態</span><b id="p-status"></b></div>
+      <div class="row"><span>會員資格</span><b id="p-membership"></b></div>
+      <div class="actions"><button id="membership-grant" class="secondary" type="button">設定會員到期時間</button><button id="membership-revoke" class="danger" type="button">取消會員資格</button></div>
+      <p class="note">僅管理會員資格，不會收費或增加燈火；代管圖片服務尚未開放。</p>
       <div class="row"><span>最近管理紀錄</span><b id="p-status-note"></b></div>
       <div class="row"><span>內部 ID</span><b id="p-internal"></b></div>
       <div class="actions"><button id="view-player-usage" class="primary" type="button">查看這位玩家的 API 消耗明細</button></div>
@@ -632,7 +635,7 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
       (missingCharge?"｜未能確認美元實扣 "+missingCharge+" 筆":"")+
       (missingUpstream?"｜無上游成本資料 "+missingUpstream+" 筆":"")+
       "。合計僅包含目前載入的紀錄，不等於全部歷史或 Google 實際帳單。";
-    var statusLabels={ok:"成功",failed:"失敗",over_budget:"超額",unverified:"未確認",unverified_refunded:"未確認，已退回",pricing_error:"計費錯誤",denied:"拒絕",refunded:"已退回"};
+    var statusLabels={ok:"成功",failed:"失敗",over_budget:"超額",unverified:"未確認",unverified_refunded:"未確認，已退回",pricing_error:"計費錯誤",denied:"拒絕",refunded:"已退回",pending:"待確認",media_failed_charged:"失敗，按用量扣款",media_failed_no_charge:"確認無費用",media_platform_fault:"平台責任",media_unverified_released:"成本未確認，解除預留"};
     $("usage-rows").innerHTML=usageRows.length?usageRows.map(function(row){
       var isLegacy=row.billing_mode==="raw_tokens_v1";
       var charge=isLegacy
@@ -649,12 +652,34 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
         '<td>'+escapeHTML(usageToken(row.output_tokens))+' / '+escapeHTML(usageToken(row.reasoning_tokens))+'</td>'+
         '<td class="money"><b>'+escapeHTML(charge)+'</b></td>'+
         '<td class="money">'+escapeHTML(usageUsd(row.provider_cost_usd))+'</td>'+
-        '<td>'+escapeHTML(statusLabels[row.status]||row.status||"—")+'</td>'+
+        '<td>'+escapeHTML(statusLabels[row.status]||row.status||"—")+
+          (row.media_reconciliation_deadline?'<span class="usage-detail">對帳期限 '+escapeHTML(formatDate(row.media_reconciliation_deadline))+'</span>':'')+
+          (row.media_evidence_ref?'<span class="usage-detail">憑證 '+escapeHTML(row.media_evidence_ref)+'</span>':'')+
+          (row.status==="pending"&&row.media_reconciliation_deadline?'<button type="button" class="secondary" data-media-reconcile="'+escapeHTML(row.request_id)+'">核對實際費用</button>':'')+'</td>'+
         '<td><span class="usage-detail">'+escapeHTML(usageDiagnostic(row))+'</span></td>'+
       '</tr>';
     }).join(""):'<tr><td colspan="10" class="player-empty">沒有這位玩家的用量紀錄。</td></tr>';
     $("usage-more").hidden=!usageHasMore;
   }
+  $("usage-rows").addEventListener("click",async function(event){
+    var btn=event.target.closest("[data-media-reconcile]");if(!btn||!selected||!adminToken)return;
+    var row=usageRows.find(r=>r.request_id===btn.dataset.mediaReconcile);
+    if(!row||row.status!=="pending"||!row.media_reconciliation_deadline)return;
+    var playerId=selected.id;
+    var evidence=prompt("請填入已查證且對應本筆請求的供應商帳單／交易憑證編號（不要填金鑰、網址或原始內容）",row.generation_id||"");
+    if(evidence===null)return;
+    if(!/^[A-Za-z0-9._:-]{1,200}$/.test(evidence)){setMessage("usage-message","請填入有效憑證編號。");return;}
+    var value=prompt("請輸入供應商已確認的本次實際美元費用。只有已確認未收費才填 0；未知費用請取消。","");
+    if(value===null)return;
+    if(!/^\d+(?:\.\d{1,6})?$/.test(value.trim())){setMessage("usage-message","必須是已核對的美元金額（最多六位小數）。");return;}
+    var cost=microusdFromUsd(value);if(cost===null)return;
+    if(!confirm("確認已核對憑證 "+evidence+"，本次實際成本 "+usageUsd(cost/1000000)+"？已驗證消耗按原報價上限結算，不會重複扣款。"))return;
+    btn.disabled=true;
+    try{await api("/admin/usage/media-reconcile",{method:"POST",body:JSON.stringify({request_id:row.request_id,player_id:playerId,
+      usage:{providerCostMicrousd:cost},confirmed_unbilled:cost===0,evidence_ref:evidence,outcome:"provider_error"})});
+      await refreshPlayers(playerId);await loadPlayerUsage(0);setMessage("usage-message","已完成憑證對帳。",true);
+    }catch(e){setMessage("usage-message","對帳失敗："+e.message);}finally{btn.disabled=false;}
+  });
   async function loadPlayerUsage(page){
     if(!selected||!adminToken) return;
     var playerId=selected.id;
@@ -833,6 +858,9 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
     $("p-wallet").textContent=points(selected.wallet_balance_usd);
     var st=playerStatusLabel(selected);
     $("p-status").textContent=st[0];
+    $("p-membership").textContent=Number(selected.membership_active)===1?"有效至 "+formatDate(selected.membership_expires_at):selected.membership_expires_at?"未生效／已到期":"未授予";
+    $("membership-grant").disabled=!selected.username||Number(selected.enabled)!==1||Number(selected.account_enabled)!==1;
+    $("membership-revoke").disabled=!selected.membership_expires_at;
     $("p-status-note").textContent=selected.last_admin_action
       ? ((selected.last_admin_action==="disable"?"停用":"恢復")+"｜"+(selected.last_admin_reason||"未填原因")+"｜"+formatDate(selected.last_admin_action_at))
       : (Number(selected.enabled)===0?"舊版停用，原因未記錄":"—");
@@ -856,6 +884,26 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
       " ｜ 實收 "+(Number.isFinite(net)?net.toFixed(2):"—")+
       " ｜ 加入點數 "+(Number.isFinite(credit)?credit.toLocaleString("zh-TW",{maximumFractionDigits:1})+" 點":"—");
   }
+
+  async function setMembership(revoke){
+    if(!selected||!adminVerified)return;
+    var player=selected, expires=null;
+    if(!revoke){
+      var date=prompt("輸入會員最後有效日期（台灣時間 YYYY-MM-DD，當日 23:59:59 到期）","");
+      if(date===null)return;
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){setMessage("player-message","請輸入有效日期。");return;}
+      var end=new Date(date+"T23:59:59.999+08:00");
+      if(!Number.isFinite(end.getTime())||end.toISOString().slice(0,10)!==date||end.getTime()<=Date.now()){setMessage("player-message","到期日必須為有效未來日期。");return;}
+      expires=end.toISOString();
+    }
+    if(!confirm((revoke?"取消":"設定")+" "+(player.username||player.public_id)+" 的會員資格？"+(expires?" 到期："+formatDate(expires):"")+" 不會扣款或加值。"))return;
+    $("membership-grant").disabled=true;$("membership-revoke").disabled=true;
+    try{await api("/admin/players/"+encodeURIComponent(player.id)+"/membership",{method:"POST",body:JSON.stringify({expires_at:expires,reason:"管理員手動設定會員"})});await refreshPlayers(player.id);setMessage("player-message","會員資格已更新。",true);}
+    catch(e){setMessage("player-message","會員資格更新失敗："+e.message);}
+    finally{renderSelected();}
+  }
+  $("membership-grant").onclick=function(){return setMembership(false);};
+  $("membership-revoke").onclick=function(){return setMembership(true);};
 
   let adminVerified=false;
   $("connect").onclick=async function(){

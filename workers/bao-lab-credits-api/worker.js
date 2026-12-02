@@ -1,5 +1,6 @@
 import { WorkerUsageSignals } from "./modules/usage-signals.js";
 import { officialAccountRoute, purgeOfficialCases } from "./modules/official-inbox.js";
+import { recoverExpiredMediaReservations } from "./modules/wallet-reservations.js";
 
 import {
   WorkerChatInput,
@@ -125,6 +126,7 @@ import {
 import {
   WorkerChatDispatch,
   chatRoute,
+  mediaRoute,
 } from "./modules/chat-dispatch.js";
 
 import {
@@ -210,7 +212,10 @@ export default {
   async scheduled(event, env) {
     if(event.cron==="17 3 * * *") {
       const db=getDb(env);
-      if(db)await purgeOfficialCases(db);
+      if(db){
+        await purgeOfficialCases(db);
+        for(let i=0;i<10;i++)if(await recoverExpiredMediaReservations(db)<100)break;
+      }
     }
   },
   async fetch(
@@ -407,6 +412,10 @@ export default {
             env,
             db
           );
+      }
+
+      else if (["/media/quote","/media/generate","/media/vision"].includes(url.pathname) && request.method==="POST") {
+        response=await mediaRoute(request,env,db);
       }
 
       else if (

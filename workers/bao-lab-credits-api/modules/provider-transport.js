@@ -6,6 +6,9 @@ import {
   estimatedPromptTokens,
   modelConfig,
   openRouterPriceGuard,
+  providerCostMicrousd,
+  normalizeOpenAIImageUsage,
+  normalizeGeminiImageUsage,
 } from "./model-pricing.js";
 
 import {
@@ -13,6 +16,8 @@ import {
   safeInt,
   usageInt,
 } from "./number-utils.js";
+
+import { normalizeVisionMessages, hostedVisionGeminiParts } from "./chat-input.js";
 
 import {
   playerUsesAwsOpenRouter,
@@ -767,6 +772,38 @@ const WorkerProviderTransport = (() => {
     };
   }
 
+  // Only trusted upstream usage, not an estimated amount or the HTTP outcome.
+  // OpenRouter requires its complete reported cost; a text-only rate estimate
+  // cannot account for additional image/provider charges.
+  function normalizeHostedVisionUsage(provider, payload) {
+    const count = n => Number.isSafeInteger(n) && n>=0 && n<=1_000_000_000;
+    if (provider === "openrouter") {
+      const u=payload?.usage;
+      if (!u || typeof u.cost!=="number" || !Number.isFinite(u.cost) || u.cost<0) return null;
+      const cost=providerCostMicrousd(u.cost);
+      if (!Number.isSafeInteger(cost) || cost>1_000_000_000_000) return null;
+      const input=u.prompt_tokens,output=u.completion_tokens,
+        cached=u.prompt_tokens_details?.cached_tokens??0,
+        cacheWrite=u.prompt_tokens_details?.cache_write_tokens??0,
+        reasoning=u.completion_tokens_details?.reasoning_tokens??0;
+      if (![input,output,cached,cacheWrite,reasoning].every(count) ||
+          cached+cacheWrite>input || reasoning>output) return {providerCostMicrousd:cost};
+      return {input,freshInput:input-cached-cacheWrite,cached,cacheWrite,output,reasoning,providerCostMicrousd:cost};
+    }
+    if (provider !== "gemini") return null;
+    const u=payload?.usageMetadata;
+    if (!u || (u.toolUsePromptTokenCount??0)!==0 ||
+        (u.toolUsePromptTokensDetails?.length??0)!==0 ||
+        (u.serviceTier!==undefined && !["standard","unspecified"].includes(u.serviceTier))) return null;
+    const input=u.promptTokenCount,cached=u.cachedContentTokenCount??0,
+      reasoning=u.thoughtsTokenCount??0,candidates=u.candidatesTokenCount??0,
+      total=u.totalTokenCount;
+    const output=candidates+reasoning;
+    if (![input,cached,reasoning,candidates,total,output].every(count) ||
+        cached>input || input+output!==total) return null;
+    return {input,freshInput:input-cached,cached,cacheWrite:0,output,reasoning};
+  }
+
   async function providerCall(
     env,
     provider,
@@ -777,7 +814,8 @@ const WorkerProviderTransport = (() => {
     sessionId = "",
     requestKind = "chat",
     responseFormat = undefined,
-    pricingSnapshot = undefined
+    pricingSnapshot = undefined,
+    visionPlan = undefined
   ) {
     let attemptCount = 0;
     const fetchGeneration = (...args) => { attemptCount += 1; return fetch(...args); };
@@ -793,16 +831,37 @@ const WorkerProviderTransport = (() => {
         model
       );
   
+    const vision = requestKind === "vision";
+    // The HTTP route is not enabled yet. This internal transport is usable
+    // only after a server-verified reservation for the exact selected route.
+    if (vision) {
+      const prepared=normalizeVisionMessages(messages);
+      if (!prepared || !pricingSnapshot || pricingSnapshot.provider!==provider ||
+          pricingSnapshot.model!==model || pricingSnapshot.vision_shared_input_rate_verified!==true ||
+          !visionPlan || visionPlan.ok!==true ||
+          !Number.isSafeInteger(visionPlan.estimatedInputTokens) || visionPlan.estimatedInputTokens<=0 ||
+          visionPlan.effectiveMaxOutput!==maxOutput || responseFormat!==undefined ||
+          !["gemini","openrouter"].includes(provider) ||
+          (provider==="openrouter" && pricingSnapshot.vision_openrouter_price_guard_verified!==true))
+        return {ok:false,category:"media_route_unverified",attemptCount:0,mediaUsage:null};
+      messages=prepared.messages;
+    } else if (visionPlan!==undefined) {
+      return {ok:false,category:"media_route_unverified",attemptCount:0,mediaUsage:null};
+    }
+
     const openRouterGuard =
       provider ===
         "openrouter"
         ? openRouterPriceGuard(
             configuredModel,
-            estimatedPromptTokens(
+            vision ? visionPlan.estimatedInputTokens : estimatedPromptTokens(
               messages
             )
           )
         : null;
+
+    if (vision && provider==="openrouter" && !openRouterGuard)
+      return {ok:false,category:"media_route_unverified",attemptCount:0,mediaUsage:null};
 
     const openRouterMessages =
       provider ===
@@ -906,6 +965,7 @@ const WorkerProviderTransport = (() => {
                 openrouter_provider:
                   openRouterGuard
                     ?.provider,
+                ...(vision ? { openrouter_provider: {...openRouterGuard.provider,allow_fallbacks:false} } : {}),
   
                 ...(sessionId
                   ? {
@@ -962,6 +1022,7 @@ const WorkerProviderTransport = (() => {
                 provider:
                   openRouterGuard
                     ?.provider,
+                ...(vision ? { provider: {...openRouterGuard.provider,allow_fallbacks:false} } : {}),
   
                 ...(sessionId
                   ? {
@@ -1077,12 +1138,14 @@ const WorkerProviderTransport = (() => {
                   ? "model"
                   : "user",
   
-              parts: [
-                {
-                  text:
-                    m.content,
-                },
-              ],
+              parts: vision && Array.isArray(m.content)
+                ? hostedVisionGeminiParts(m.content)
+                : [
+                  {
+                    text:
+                      m.content,
+                  },
+                ],
             })
           );
   
@@ -1247,6 +1310,7 @@ const WorkerProviderTransport = (() => {
         await fetchGeneration(
           endpoint,
           {          ...init,
+            ...(vision ? {redirect:"error", ...(route==="aws_relay"?{headers:{...init.headers,"X-YoruBay-Media":"vision"}}:{})} : {}),
   
             signal:
               AbortSignal.timeout(
@@ -1299,7 +1363,7 @@ const WorkerProviderTransport = (() => {
     }
   
     if (
-      !response.ok &&
+      !vision && !response.ok &&
       provider ===
         "openrouter" &&
       usingAwsRelay &&
@@ -1416,6 +1480,7 @@ const WorkerProviderTransport = (() => {
     if (
       !response.ok
     ) {
+      const mediaUsage = vision ? normalizeHostedVisionUsage(provider, await response.clone().json().catch(()=>null)) : undefined;
       const providerErrorType = provider === "openrouter" && response.status === 403
         ? openRouterErrorType(await response.clone().json().catch(() => null))
         : null;
@@ -1466,6 +1531,7 @@ const WorkerProviderTransport = (() => {
   
         category,
         providerErrorType,
+        ...(vision ? {mediaUsage} : {}),
   
         upstreamStatus:
           response.status,
@@ -1514,6 +1580,7 @@ const WorkerProviderTransport = (() => {
           ok: false, route, attemptCount, elapsedMs: Math.max(0, Date.now() - transportStartedAt),
           requestBytes, transportTimeoutMs, category: "provider_request_failed",
           providerErrorType: openRouterErrorType(data),
+          ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {}),
           input: usageInt(data.usage?.prompt_tokens),
           output: usageInt(data.usage?.completion_tokens),
         };
@@ -1642,6 +1709,7 @@ const WorkerProviderTransport = (() => {
         generationId:
           generationId ||
           null,
+        ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {}),
 
         category:
           "provider_empty_text",
@@ -1839,6 +1907,7 @@ const WorkerProviderTransport = (() => {
         !!text.trim(),
   
       generationId: data.responseId || null,
+      ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {}),
       text,
   
       input,
@@ -1880,6 +1949,120 @@ const WorkerProviderTransport = (() => {
     };
   }
   
+  // Dedicated image generation, matching the existing browser BYOK request
+  // shapes. Only fixed official endpoints or the existing trusted Gemini relay.
+  // No client key/URL, text-model call, auto-retry or fallback.
+  function prepareHostedImageRequest(env, config, body) {
+    if (!config || config.image_generation_verified!==true ||
+        config.provider!==body?.provider || config.model!==body?.model ||
+        typeof body.prompt!=="string" || !body.prompt.trim() || body.prompt.length>24000)
+      return null;
+    const {provider,model}=config;
+    const ratio=body.ratio, quality=body.quality;
+    const openai=provider==="openai" && model==="gpt-image-2.6-flare";
+    const gemini=provider==="gemini" && ["gemini-3.1-flash-lite-image","gemini-3.1-flash-image"].includes(model);
+    if (!openai && !gemini) return null;
+    // Only approved initial models; higher-cost candidates remain BYOK.
+    const sizes={"1:1":"1024x1024","3:2":"1536x1024","2:3":"1024x1536"};
+    if (openai && (!Object.hasOwn(sizes,ratio) || !["low","medium","high"].includes(quality))) return null;
+    if (gemini && (!["1:1","16:9","9:16","4:3","3:4"].includes(ratio) ||
+        !(model==="gemini-3.1-flash-lite-image"?["1K"]:["1K","2K","4K"]).includes(quality))) return null;
+    let reference=null;
+    if (body.reference!==undefined && body.reference!==null && body.reference!=="") {
+      if (body.referenceAuthorized!==true) return null;
+      const checked=normalizeVisionMessages([{role:"user",content:[
+        {type:"text",text:"reference"},{type:"image_url",image_url:{url:body.reference}}
+      ]}]);
+      if (!checked) return null;
+      reference=body.reference.slice("data:image/jpeg;base64,".length);
+    }
+    if (openai) {
+      if (!env.OPENAI_API_KEY || typeof env.OPENAI_API_KEY!=="string" || /[\r\n]/.test(env.OPENAI_API_KEY)) return null;
+      const headers={authorization:"Bearer "+env.OPENAI_API_KEY,"content-type":"application/json"};
+      const payload={model,prompt:body.prompt,n:1,size:sizes[ratio],quality,output_format:"png"};
+      let data=JSON.stringify(payload), endpoint="https://api.openai.com/v1/images/generations";
+      if (reference) {
+        const form=new FormData();
+        for (const [key,value] of Object.entries(payload)) form.append(key,String(value));
+        form.append("image[]",new Blob([Uint8Array.from(atob(reference),ch=>ch.charCodeAt(0))],{type:"image/jpeg"}),"reference.jpg");
+        delete headers["content-type"];
+        data=form; endpoint="https://api.openai.com/v1/images/edits";
+      }
+      return {endpoint,init:{method:"POST",headers,body:data,redirect:"error"},provider,model};
+    }
+    // Gemini currently uses the same AWS relay as hosted text. Do not create
+    // an independent Google credential path just for image generation.
+    if (!env.AWS_RELAY_URL || !env.BAO_INTERNAL_TOKEN) return null;
+    let base;
+    try {base=new URL(env.AWS_RELAY_URL);} catch {return null;}
+    if (base.protocol!=="https:" || base.username || base.password) return null;
+    const payload={contents:[{role:"user",parts:[{text:body.prompt},...(reference?[{inlineData:{mimeType:"image/jpeg",data:reference}}]:[])]}],
+      generationConfig:{responseModalities:["TEXT","IMAGE"],imageConfig:{aspectRatio:ratio,imageSize:quality}}};
+    return {endpoint:new URL("/v1/chat",base).href,provider,model,
+      init:{method:"POST",headers:{authorization:"Bearer "+env.BAO_INTERNAL_TOKEN,"content-type":"application/json","X-YoruBay-Media":"image_generation"},
+        body:JSON.stringify({model,payload}),redirect:"error"}};
+  }
+
+  async function readHostedImageJson(response) {
+    const limit=24*1024*1024;
+    if (Number(response.headers.get("content-length"))>limit || !response.body ||
+        !/application\/json/i.test(response.headers.get("content-type")||"")) return null;
+    const reader=response.body.getReader(), decoder=new TextDecoder();
+    let size=0,text="";
+    try {
+      for (;;) {
+        const {done,value}=await reader.read();
+        if (done) break;
+        size+=value.byteLength;
+        if (size>limit) {await reader.cancel();return null;}
+        text+=decoder.decode(value,{stream:true});
+      }
+      return JSON.parse(text+decoder.decode());
+    } catch {return null;} finally {reader.releaseLock();}
+  }
+
+  function hostedGeneratedImage(payload, provider) {
+    const candidates=provider==="gemini" ? payload?.candidates : null;
+    if (provider==="gemini" && (!Array.isArray(candidates) || candidates.length!==1 ||
+        !Array.isArray(candidates[0]?.content?.parts))) return null;
+    const records=provider==="gemini" ? candidates[0].content.parts
+      .filter(p=>!p?.thought && p?.inlineData).map(p=>({data:p.inlineData.data,mime:p.inlineData.mimeType}))
+      : Array.isArray(payload?.data)?payload.data.map(p=>({data:p?.b64_json,mime:"image/png"})):null;
+    if (!records || records.length!==1) return null;
+    const {data,mime}=records[0], limit=16*1024*1024;
+    if (!["image/png","image/jpeg","image/webp"].includes(mime) || typeof data!=="string" ||
+        !data.length || data.length>Math.ceil(limit/3)*4 || data.length%4 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
+    let raw;
+    try {raw=atob(data);if(btoa(raw)!==data)return null;} catch{return null;}
+    if (raw.length>limit) return null;
+    const png=raw.startsWith("\x89PNG\r\n\x1a\n");
+    const jpeg=raw.startsWith("\xff\xd8\xff") && raw.endsWith("\xff\xd9");
+    const webp=raw.startsWith("RIFF") && raw.slice(8,12)==="WEBP";
+    if ((mime==="image/png"&&!png)||(mime==="image/jpeg"&&!jpeg)||(mime==="image/webp"&&!webp)) return null;
+    return {mime_type:mime,data};
+  }
+
+  async function hostedImageCall(spec) {
+    if (!spec) return {ok:false,attemptCount:0,category:"media_route_unverified",mediaUsage:null};
+    let response;
+    try {
+      response=await fetch(spec.endpoint,{...spec.init,signal:AbortSignal.timeout(170_000)});
+      const payload=await readHostedImageJson(response);
+      const mediaUsage=spec.provider==="openai"?normalizeOpenAIImageUsage(payload):normalizeGeminiImageUsage(payload);
+      const image=response.ok?hostedGeneratedImage(payload,spec.provider):null;
+      const blocked=Boolean(payload?.promptFeedback?.blockReason ||
+        ["SAFETY","IMAGE_SAFETY","PROHIBITED_CONTENT","BLOCKLIST"].includes(payload?.candidates?.[0]?.finishReason) ||
+        ["content_policy_violation","moderation_blocked"].includes(payload?.error?.code));
+      return {ok:!!image,attemptCount:1,route:spec.provider==="gemini"?"aws_relay":"provider_direct",
+        generationId:response.headers.get("x-request-id")||payload?.responseId||null,
+        category:image?null:blocked?"provider_content_rejected":"provider_image_unavailable",
+        blockedStage:blocked?"output":null,mediaUsage,...(image?{image}:{})};
+    } catch {
+      return {ok:false,attemptCount:1,category:"provider_network_error",mediaUsage:null};
+    }
+  }
+
   function providerFailureCode(
     result
   ) {
@@ -2028,6 +2211,8 @@ const WorkerProviderTransport = (() => {
     anthropicPayload,
     recoverOpenRouterUsage,
     providerCall,
+    prepareHostedImageRequest,
+    hostedImageCall,
     providerFailureCode,
     providerFailureResponse,
   });
@@ -2038,6 +2223,8 @@ const {
   anthropicPayload,
   recoverOpenRouterUsage,
   providerCall,
+  prepareHostedImageRequest,
+  hostedImageCall,
   providerFailureCode,
   providerFailureResponse,
 } = WorkerProviderTransport;
@@ -2047,6 +2234,8 @@ export {
   anthropicPayload,
   geminiErrorHint,
   providerCall,
+  prepareHostedImageRequest,
+  hostedImageCall,
   providerFailureCode,
   providerFailureResponse,
   recoverOpenRouterUsage,

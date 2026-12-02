@@ -1,10 +1,14 @@
 import { recordRequestTrace } from "./request-trace.js";
+import { sha256Hex } from "./crypto.js";
+import { accountMembership } from "./session-auth.js";
+import { playerUsesAwsOpenRouter } from "./runtime-config.js";
 
 import {
   ensureWalletReservations,
   reserveWallet,
   settleWallet,
   recoverExpiredWalletReservations,
+  recoverExpiredMediaReservations,
 } from "./wallet-reservations.js";
 
 import {
@@ -15,6 +19,7 @@ import {
   maxOutputForRequest,
   normalizeHostedSessionId,
   normalizeMessages,
+  normalizeVisionMessages,
   normalizeResponseFormat,
 } from "./chat-input.js";
 
@@ -26,7 +31,13 @@ import {
 import {
   DEFAULT_PRICING_VERSION,
   actualUsageCostMicrousd,
+  actualImageCostMicrousd,
+  reserveImagePlan,
+  reserveVisionPlan,
   modelConfig,
+  imageModelConfig,
+  modelConfigs,
+  hostedMediaReleased,
   reservePlan,
   usageForStorage,
 } from "./model-pricing.js";
@@ -42,6 +53,8 @@ import {
 
 import {
   providerCall,
+  prepareHostedImageRequest,
+  hostedImageCall,
   providerFailureCode,
   providerFailureResponse,
 } from "./provider-transport.js";
@@ -727,16 +740,429 @@ async function costUsdChatRoute(
   });
 }
 
+// Bind an immutable server price contract to the existing ledger version field.
+// Keep the full SHA-256 within the existing 80-character version contract;
+// no schema change, prompt, image, credential or player data is included.
+const mediaRateKeys = Object.freeze([
+  "input_microusd_per_million","output_microusd_per_million",
+  "cache_read_microusd_per_million","cache_write_microusd_per_million",
+  "openrouter_max_prompt_microusd_per_million","openrouter_max_completion_microusd_per_million",
+  "long_context_threshold_tokens","long_context_input_microusd_per_million",
+  "long_context_output_microusd_per_million","long_context_cache_read_microusd_per_million",
+  "long_context_cache_write_microusd_per_million","long_context_openrouter_max_prompt_microusd_per_million",
+  "long_context_openrouter_max_completion_microusd_per_million",
+  "text_input_microusd_per_million","image_input_microusd_per_million",
+  "text_output_microusd_per_million","image_output_microusd_per_million",
+]);
+async function boundMediaPricingVersion(config, version, kind) {
+  if (!config || typeof version!=="string" || !version || version.length>80 ||
+      !["vision","image_generation"].includes(kind)) return null;
+  const rates=mediaRateKeys.map(key=>config[key]===undefined?null:config[key]);
+  // Avoid the legacy text price coercion (null -> 0, numeric strings -> number)
+  // for any explicitly supplied media rate. Missing optional rates stay absent.
+  if (mediaRateKeys.some(key=>config[key]!==undefined &&
+      (!Number.isSafeInteger(config[key]) || config[key]<0))) return null;
+  const required=kind==="vision"?
+    ["input_microusd_per_million","output_microusd_per_million"]:
+    ["text_input_microusd_per_million","image_input_microusd_per_million",
+      "text_output_microusd_per_million","image_output_microusd_per_million"];
+  if (required.some(key=>!Number.isSafeInteger(config[key]) || config[key]<0)) return null;
+  return "media-v1:"+await sha256Hex(JSON.stringify([version,kind,config.provider,config.model,
+    config.vision_shared_input_rate_verified===true,
+    config.vision_openrouter_price_guard_verified===true,
+    config.image_generation_verified===true,rates]));
+}
+
+// Internal paid-media transaction boundary. No HTTP handler calls this yet.
+// All authorization, route, price version, bounds and usage MUST originate
+// from trusted server-side checks/adapters, never the browser request body.
+async function reserveUsdMediaRequest(db, {
+  player, memberAuthorized, routeVerified, requestId, kind, config,
+  pricingVersion, trustedUpperBound, requestedMaxOutput,
+}) {
+  if (!player?.id || !player.wallet_enabled || memberAuthorized !== true)
+    return {ok:false,error:"media_membership_required"};
+  if (routeVerified !== true || !["vision","image_generation"].includes(kind) ||
+      !config || typeof config.provider !== "string" || !config.provider ||
+      typeof config.model !== "string" || !config.model ||
+      typeof pricingVersion !== "string" || !pricingVersion || pricingVersion.length>80 ||
+      typeof requestId !== "string" || !requestId || requestId.length>120)
+    return {ok:false,error:"media_route_unverified"};
+  const boundVersion=await boundMediaPricingVersion(config,pricingVersion,kind);
+  if (!boundVersion) return {ok:false,error:"media_pricing_unverified"};
+  await ensureWalletReservations(db);
+  const wallet=await db.prepare("SELECT balance_microusd, enabled FROM wallets WHERE player_id = ?")
+    .bind(player.id).first();
+  if (!wallet || wallet.enabled !== 1 || !Number.isSafeInteger(wallet.balance_microusd) ||
+      wallet.balance_microusd<0) return {ok:false,error:"wallet_disabled"};
+  const plan=kind==="vision"
+    ? reserveVisionPlan(config,trustedUpperBound,requestedMaxOutput,wallet.balance_microusd)
+    : reserveImagePlan(config,trustedUpperBound,wallet.balance_microusd);
+  if (!plan || (plan.ok && (!Number.isSafeInteger(plan.reserveMicrousd) ||
+      plan.reserveMicrousd>1_000_000_000_000))) return {ok:false,error:"media_pricing_unverified"};
+  if (!plan.ok) return {ok:false,error:"insufficient_wallet_balance"};
+  const inserted=await db.prepare(`INSERT INTO api_usage
+    (request_id,player_id,provider,model,request_kind,status,billing_mode,pricing_version)
+    VALUES (?,?,?,?,?,'pending',?,?) ON CONFLICT(request_id) DO NOTHING`)
+    .bind(requestId,player.id,config.provider,config.model,kind,COST_BILLING_MODE,boundVersion).run();
+  // A duplicate ID must not dispatch the upstream request again.
+  if (!inserted.meta.changes) return {ok:false,error:"duplicate_media_request"};
+  const snapshot={version:pricingVersion,kind,config:{
+    provider:config.provider,model:config.model,
+    vision_shared_input_rate_verified:config.vision_shared_input_rate_verified===true,
+    vision_openrouter_price_guard_verified:config.vision_openrouter_price_guard_verified===true,
+    image_generation_verified:config.image_generation_verified===true,
+    ...Object.fromEntries(mediaRateKeys.filter(key=>config[key]!==undefined).map(key=>[key,config[key]]))
+  }};
+  const reserved=await reserveWallet(db,requestId,player.id,plan.reserveMicrousd,
+    {media:true,mediaSnapshot:JSON.stringify(snapshot)});
+  if (!reserved) {
+    await db.prepare("UPDATE api_usage SET status='denied' WHERE request_id=? AND player_id=? AND status='pending'")
+      .bind(requestId,player.id).run();
+    return {ok:false,error:"insufficient_wallet_balance"};
+  }
+  return {ok:true,requestId,plan,pricingVersion:boundVersion};
+}
+
+const mediaMoney = n => Number.isSafeInteger(n) && n>=0 && n<=1_000_000_000_000;
+const mediaTokens = n => Number.isSafeInteger(n) && n>=0 && n<=1_000_000_000;
+
+function mediaUsageForWallet(kind, config, usage) {
+  if (!usage || typeof usage!=="object") return null;
+  const cost=usage.providerCostMicrousd;
+  if (cost!=null && !mediaMoney(cost)) return null;
+  if (kind==="image_generation") {
+    const counts=[usage.textInput,usage.imageInput,usage.textOutput,usage.imageOutput];
+    const hasCounts=counts.every(mediaTokens) &&
+      mediaTokens(counts[0]+counts[1]) && mediaTokens(counts[2]+counts[3]);
+    if (!hasCounts && (cost==null || counts.some(n=>n!==undefined))) return null;
+    const actualCost=actualImageCostMicrousd(config,usage);
+    if (!mediaMoney(actualCost)) return null;
+    return {actualCost,stored:hasCounts?{
+      input:counts[0]+counts[1],freshInput:counts[0]+counts[1],output:counts[2]+counts[3],
+      providerCostMicrousd:cost??null,
+    }:{providerCostMicrousd:cost}};
+  }
+  if (config?.vision_shared_input_rate_verified!==true) return null;
+  const counts=[usage.input,usage.freshInput,usage.cached,usage.cacheWrite,usage.output,usage.reasoning];
+  const hasCounts=counts.every(mediaTokens) && counts[0]===counts[1]+counts[2]+counts[3] &&
+    counts[5]<=counts[4];
+  if (!hasCounts && (cost==null || counts.some(n=>n!==undefined))) return null;
+  const stored=hasCounts?{
+    input:counts[0],freshInput:counts[1],cached:counts[2],cacheWrite:counts[3],
+    output:counts[4],reasoning:counts[5],providerCostMicrousd:cost??null,
+  }:{providerCostMicrousd:cost};
+  const actualCost=actualUsageCostMicrousd(config,stored);
+  return mediaMoney(actualCost)?{actualCost,stored}:null;
+}
+
+async function settleUsdMediaRequest(db, {
+  requestId, playerId, config, pricingVersion, usage,
+  outcome, confirmedUnbilled=false, evidenceRef=null,
+}) {
+  const row=await db.prepare(`SELECT r.*,u.status AS settlement_status,u.cost_microusd AS actual_cost_microusd,
+    u.request_kind,u.provider,u.model,u.billing_mode,u.pricing_version
+    FROM wallet_reservations r JOIN api_usage u ON u.request_id=r.request_id AND u.player_id=r.player_id
+    WHERE r.request_id=? AND r.player_id=?`).bind(requestId,playerId).first();
+  if (!row || !["vision","image_generation"].includes(row.request_kind) ||
+      row.billing_mode!==COST_BILLING_MODE || config?.provider!==row.provider ||
+      config?.model!==row.model || !row.pricing_version ||
+      (await boundMediaPricingVersion(config,pricingVersion,row.request_kind))!==row.pricing_version)
+    return {ok:false,error:"media_reservation_mismatch"};
+  const report=settlement=>({
+    ok:true,request_id:requestId,settlement_status:settlement.settlement_status,
+    actual_cost_microusd:settlement.actual_cost_microusd,
+    charged_microusd:settlement.charged_microusd,
+    wallet_balance_microusd:settlement.balance_after_microusd,
+    pricing_version:row.pricing_version,
+  });
+  if (["settled","refunded"].includes(row.state)) return report(row);
+  if (row.state!=="media_held" || row.settlement_status!=="pending" ||
+      !["success","provider_rejected","provider_error","cancelled","platform_fault","not_dispatched"].includes(outcome))
+    return {ok:false,error:"invalid_media_settlement"};
+  let verified=mediaUsageForWallet(row.request_kind,config,usage);
+  // An explicit upstream no-charge confirmation is distinct from missing usage.
+  if (confirmedUnbilled===true) {
+    if (verified && verified.actualCost!==0) return {ok:false,error:"conflicting_media_usage"};
+    if (usage!=null && !verified) return {ok:false,error:"conflicting_media_usage"};
+    verified=verified??{actualCost:0,stored:{}};
+  }
+  if (!verified) return {
+    ok:false,request_id:requestId,settlement_status:"media_reconciliation_pending",
+    actual_cost_microusd:null,charged_microusd:null,
+  };
+  const {actualCost,stored}=verified;
+  if (outcome==="not_dispatched" && actualCost!==0)
+    return {ok:false,error:"conflicting_media_usage"};
+  const refund=outcome==="platform_fault" || (actualCost===0 && outcome!=="success");
+  const status=outcome==="platform_fault"?"media_platform_fault":
+    outcome==="success"?"ok":actualCost===0?"media_failed_no_charge":"media_failed_charged";
+  const settlement=await settleWallet(db,{
+    requestId,playerId,actualCost,stored,status,refund,media:true,
+    billingMode:COST_BILLING_MODE,pricingVersion:row.pricing_version,provider:row.provider,model:row.model,
+    mediaEvidence:{ref:evidenceRef,resolution:outcome},
+  });
+  if (!settlement || !["settled","refunded"].includes(settlement.state))
+    return {ok:false,error:"media_settlement_not_committed"};
+  return report(settlement);
+}
+
+  // An authenticated admin may reconcile a specific pending request using
+  // independently verified provider evidence, at its original price contract.
+  // A screenshot/estimate or reservation maximum is not billing evidence.
+  async function reconcileUsdMediaRequest(db,{requestId,playerId,usage,confirmedUnbilled,evidenceRef,outcome}) {
+    if (typeof requestId!=="string" || !requestId || requestId.length>120 ||
+        typeof playerId!=="string" || !playerId ||
+        typeof evidenceRef!=="string" || !/^[A-Za-z0-9._:/-]{1,200}$/.test(evidenceRef) ||
+        !["provider_error","provider_rejected","cancelled","success","platform_fault"].includes(outcome) ||
+        (confirmedUnbilled!==true && !usage))
+      return {ok:false,error:"invalid_media_evidence"};
+    const row=await db.prepare(`SELECT pricing_snapshot FROM wallet_media_accounting
+      WHERE request_id=? AND player_id=?`).bind(requestId,playerId).first();
+    if (!row) return {ok:false,error:"media_reservation_mismatch"};
+    let snapshot;try {snapshot=JSON.parse(row.pricing_snapshot);}catch{return {ok:false,error:"media_pricing_unverified"};}
+    if (!snapshot?.config || typeof snapshot.version!=="string")
+      return {ok:false,error:"media_pricing_unverified"};
+    return settleUsdMediaRequest(db,{requestId,playerId,config:snapshot.config,
+      pricingVersion:snapshot.version,usage,outcome,confirmedUnbilled,evidenceRef});
+  }
+
+  // Server-only end-to-end Vision service. HTTP dispatch remains closed until
+  // a real membership entitlement, provider-backed input bound, exact pricing
+  // snapshot and bounded reconciliation policy are wired. The trusted argument
+  // is NEVER request JSON. No automatic model or provider substitution.
+  async function runUsdVisionRequest(env, db, player, body, trusted) {
+    if (!trusted || trusted.memberAuthorized !== true || !(await accountMembership(db,player)).active)
+      return {ok:false,error:'media_membership_required',model_called:false};
+    const {config,pricingVersion,requestId,trustedUpperBound,routeVerified}=trusted;
+    const prepared=normalizeVisionMessages(body?.messages);
+    const maxOutput=body?.max_output_tokens ?? 2048;
+    if (!prepared || (body.request_kind!==undefined && body.request_kind!=='chat') ||
+        body.response_format!==undefined || !integer(maxOutput,1,maxOutputForRequest(body.provider,'chat')))
+      return {ok:false,error:'invalid_media_request',model_called:false};
+    const sessionId=normalizeHostedSessionId(body.session_id);
+    if (sessionId===null) return {ok:false,error:'invalid_session_id',model_called:false};
+    if (routeVerified!==true || !config || config.provider!==body.provider || config.model!==body.model ||
+        !['gemini','openrouter'].includes(config.provider) || config.vision_shared_input_rate_verified!==true ||
+        (config.provider==='openrouter' && config.vision_openrouter_price_guard_verified!==true))
+      return {ok:false,error:'media_route_unverified',model_called:false};
+    // Reject before reserving if credentials for the EXISTING selected route
+    // are missing. The provider adapter remains responsible for transport checks.
+    const held=await reserveUsdMediaRequest(db,{player,memberAuthorized:true,routeVerified,requestId,
+      kind:'vision',config,pricingVersion,trustedUpperBound,requestedMaxOutput:maxOutput});
+    if (!held.ok) return {...held,model_called:false};
+    let result;
+    try {
+      result=await providerCall(env,config.provider,config.model,prepared.messages,
+        held.plan.effectiveMaxOutput,player,sessionId,'vision',undefined,config,held.plan);
+    } catch {
+      // A transport exception may occur after dispatch: no automatic refund.
+      result={ok:false,category:'provider_network_error',attemptCount:null,mediaUsage:null};
+    }
+    const notDispatched=result.attemptCount===0 || (result.attemptCount===undefined &&
+      ['relay_not_configured','provider_not_configured','invalid_model','invalid_provider','media_route_unverified'].includes(result.category));
+    const outcome=notDispatched?'not_dispatched':result.ok?'success':
+      result.blockedStage || result.providerErrorType?'provider_rejected':'provider_error';
+    await recordRequestTrace(db,requestId,result);
+    const settlement=await settleUsdMediaRequest(db,{requestId,playerId:player.id,config,pricingVersion,
+      usage:result.mediaUsage??null,outcome,confirmedUnbilled:notDispatched});
+    // Only safe response metadata; never expose upstream errors, raw payloads,
+    // image bytes, hidden thoughts or credentials in settlement or diagnostics.
+    return {ok:result.ok===true && settlement.ok===true,request_id:requestId,
+      provider:config.provider,model:config.model,model_called:!notDispatched,
+      ...(result.ok && settlement.ok ? {content:result.text} :
+        {error:settlement.ok?providerFailureCode(result):settlement.error||'media_reconciliation_pending'}),
+      finish_reason:result.finishReason||null,usage:settlement};
+  }
+
+  // Public-route preflight uses only server-reviewed exact-route bounds. A
+  // quote contains no prompt/image and must be recomputed before dispatch.
+  function mediaRouteReady(env,player,config,kind) {
+    if (!config || config.media_live_verified!==true ||
+        typeof config.media_pricing_version!=="string" || !config.media_pricing_version) return false;
+    let transport;
+    if (config.provider==="gemini") transport="aws_relay";
+    else if (config.provider==="openai" && kind==="image_generation") transport="provider_direct";
+    else if (config.provider==="openrouter" && kind==="vision")
+      transport=playerUsesAwsOpenRouter(env,player)?"aws_relay":"direct_openrouter";
+    else return false;
+    if (!Array.isArray(config.media_verified_transports) || !config.media_verified_transports.includes(transport))
+      return false;
+    if (transport==="aws_relay") {
+      try {const u=new URL(env.AWS_RELAY_URL);if(u.protocol!=="https:"||u.username||u.password||!env.BAO_INTERNAL_TOKEN)return false;}
+      catch {return false;}
+    } else if (transport==="provider_direct" ? !env.OPENAI_API_KEY : !env.OPENROUTER_API_KEY) return false;
+    if (kind==="vision") return config.vision_shared_input_rate_verified===true &&
+      (config.provider!=="openrouter"||config.vision_openrouter_price_guard_verified===true) &&
+      Number.isSafeInteger(config.vision_verified_input_upper_bound) && config.vision_verified_input_upper_bound>0 &&
+      Number.isSafeInteger(config.vision_verified_request_bytes) && config.vision_verified_request_bytes>0;
+    return config.image_generation_verified===true && !!config.image_verified_bounds &&
+      Object.values(config.image_verified_bounds).some(bound=>["textInput","imageInput","textOutput","imageOutput"].every(k=>mediaTokens(bound?.[k])));
+  }
+
+  async function hostedMediaCatalog(env,db,player,membership) {
+    const empty={hosted_media_available:false};
+    if (!hostedMediaReleased(env) || membership?.active!==true ||
+        !player.wallet_enabled || player.wallet_billing_mode!==COST_BILLING_MODE) return empty;
+    const vision=[],images=[];
+    for(const entry of modelConfigs(env)) {
+      if (!entry?.provider || !entry?.model) continue;
+      if(entry.media_kind==="image_generation") {
+        const config=imageModelConfig(env,entry.provider,entry.model);
+        if(!mediaRouteReady(env,player,config,"image_generation") ||
+           !await boundMediaPricingVersion(config,config.media_pricing_version,"image_generation"))continue;
+        const modes=Object.entries(config.image_verified_bounds).filter(([key,bound])=>
+          /^[^|]{1,12}\\|[^|]{1,12}\\|(text|reference)$/.test(key) &&
+          ["textInput","imageInput","textOutput","imageOutput"].every(k=>mediaTokens(bound?.[k])) &&
+          (!key.endsWith("|reference")||bound.imageInput>0) &&
+          !!reserveImagePlan(config,bound,Number.MAX_SAFE_INTEGER)?.ok).map(([key])=>key);
+        if(modes.length)images.push({provider:entry.provider,model:entry.model,modes});
+      }else{
+        const route=await resolveHostedRoute(db,env,entry.provider,entry.model);
+        const config=modelConfig(env,route.provider,route.model);
+        if(!route.fallback && mediaRouteReady(env,player,config,"vision") &&
+           await boundMediaPricingVersion(config,config.media_pricing_version,"vision"))
+          vision.push({provider:entry.provider,model:entry.model});
+      }
+    }
+    return vision.length||images.length?{hosted_media_available:true,hosted_vision_models:vision,hosted_image_models:images}:empty;
+  }
+
+  async function prepareUsdMediaQuote(env,db,player,kind,body) {
+    if (!(await accountMembership(db,player)).active)
+      return {ok:false,error:"media_membership_required"};
+    if (!player.wallet_enabled || player.wallet_billing_mode!==COST_BILLING_MODE)
+      return {ok:false,error:"wallet_disabled"};
+    if (!body || typeof body!=="object" || !["vision","image_generation"].includes(kind) ||
+        typeof body.provider!=="string" || typeof body.model!=="string")
+      return {ok:false,error:"invalid_media_request"};
+    let config, trustedUpperBound, requestedMaxOutput, normalized;
+    if (kind==="vision") {
+      const selected=await resolveHostedRoute(db,env,body.provider,body.model);
+      if (selected.fallback) return {ok:false,error:"media_route_unverified"};
+      config=modelConfig(env,selected.provider,selected.model);
+      const prepared=normalizeVisionMessages(body.messages);
+      requestedMaxOutput=body.max_output_tokens;
+      const sessionId=normalizeHostedSessionId(body.session_id);
+      if (!prepared || sessionId===null || !integer(requestedMaxOutput,1,8192) ||
+          body.response_format!==undefined ||
+          (body.request_kind!==undefined && body.request_kind!=="chat"))
+        return {ok:false,error:"invalid_media_request"};
+      if (!config || config.vision_shared_input_rate_verified!==true ||
+          !["gemini","openrouter"].includes(config.provider) ||
+          (config.provider==="openrouter" && config.vision_openrouter_price_guard_verified!==true) ||
+          !Number.isSafeInteger(config.vision_verified_input_upper_bound) ||
+          config.vision_verified_input_upper_bound<=0 ||
+          !Number.isSafeInteger(config.vision_verified_request_bytes) ||
+          prepared.bytes>config.vision_verified_request_bytes)
+        return {ok:false,error:"media_route_unverified"};
+      // Bound is a reviewed whole-request upper limit, not base64/token math.
+      trustedUpperBound=config.vision_verified_input_upper_bound;
+      normalized={provider:config.provider,model:config.model,messages:prepared.messages,
+        request_kind:"chat",max_output_tokens:requestedMaxOutput,...(sessionId?{session_id:sessionId}:{})};
+    } else {
+      config=imageModelConfig(env,body.provider,body.model);
+      if (!config || config.image_generation_verified!==true)
+        return {ok:false,error:"media_route_unverified"};
+      normalized={provider:body.provider,model:body.model,prompt:body.prompt,ratio:body.ratio,
+        quality:body.quality,reference:body.reference??null,referenceAuthorized:body.referenceAuthorized===true};
+      if (!prepareHostedImageRequest(env,config,normalized))
+        return {ok:false,error:"invalid_media_request_or_route"};
+      // Exact quality/size/reference-mode bound, not a fixed average image price.
+      const key=body.ratio+"|"+body.quality+"|"+(normalized.reference?"reference":"text");
+      trustedUpperBound=config.image_verified_bounds?.[key];
+      if (!trustedUpperBound || !["textInput","imageInput","textOutput","imageOutput"].every(k=>mediaTokens(trustedUpperBound[k])))
+        return {ok:false,error:"media_pricing_unverified"};
+      if (normalized.reference && trustedUpperBound.imageInput===0)
+        return {ok:false,error:"media_pricing_unverified"};
+    }
+    if(!mediaRouteReady(env,player,config,kind))return {ok:false,error:"media_route_unverified"};
+    const pricingVersion=config.media_pricing_version;
+    const priceHash=await boundMediaPricingVersion(config,pricingVersion,kind);
+    if (!priceHash) return {ok:false,error:"media_pricing_unverified"};
+    const plan=kind==="vision"?reserveVisionPlan(config,trustedUpperBound,requestedMaxOutput,Number.MAX_SAFE_INTEGER):
+      reserveImagePlan(config,trustedUpperBound,Number.MAX_SAFE_INTEGER);
+    if (!plan?.ok || !mediaMoney(plan.reserveMicrousd)) return {ok:false,error:"media_pricing_unverified"};
+    await recoverExpiredMediaReservations(db,player.id);
+    const wallet=await db.prepare("SELECT balance_microusd, enabled FROM wallets WHERE player_id=?")
+      .bind(player.id).first();
+    if (!wallet || wallet.enabled!==1 || !mediaMoney(wallet.balance_microusd))
+      return {ok:false,error:"wallet_disabled"};
+    if (wallet.balance_microusd<plan.reserveMicrousd)
+      return {ok:false,error:"insufficient_wallet_balance"};
+    const quoteId=await sha256Hex(JSON.stringify([player.id,kind,priceHash,normalized,trustedUpperBound,plan.reserveMicrousd]));
+    return {ok:true,quote:{quote_id:quoteId,provider:config.provider,model:config.model,
+      max_microusd:plan.reserveMicrousd,wallet_balance_microusd:wallet.balance_microusd,pricing_version:priceHash},
+      normalized,trusted:{memberAuthorized:true,routeVerified:true,config,pricingVersion,trustedUpperBound,
+        confirmedMaxMicrousd:plan.reserveMicrousd}};
+  }
+
+  // Server-only image service: the trusted quote must cover the exact prompt,
+  // reference, dimensions and quality. Never accept a client-supplied bound.
+  async function runUsdImageRequest(env, db, player, body, trusted) {
+    if (!trusted || trusted.memberAuthorized!==true || !(await accountMembership(db,player)).active)
+      return {ok:false,error:"media_membership_required",model_called:false};
+    const {config,pricingVersion,requestId,trustedUpperBound,routeVerified}=trusted;
+    if (routeVerified!==true || !config || config.image_generation_verified!==true ||
+        config.provider!==body?.provider || config.model!==body?.model)
+      return {ok:false,error:"media_route_unverified",model_called:false};
+    const spec=prepareHostedImageRequest(env,config,body);
+    if (!spec) return {ok:false,error:"invalid_media_request_or_route",model_called:false};
+    // Explicit confirmation of an exact server-side quote, not a blanket
+    // permission to charge an amount supplied by the browser.
+    const quote=reserveImagePlan(config,trustedUpperBound,Number.MAX_SAFE_INTEGER);
+    if (!quote?.ok || !mediaMoney(quote.reserveMicrousd) ||
+        trusted.confirmedMaxMicrousd!==quote.reserveMicrousd)
+      return {ok:false,error:"media_quote_unconfirmed",model_called:false};
+    const held=await reserveUsdMediaRequest(db,{player,memberAuthorized:true,routeVerified,requestId,
+      kind:"image_generation",config,pricingVersion,trustedUpperBound});
+    if (!held.ok) return {...held,model_called:false};
+    const result=await hostedImageCall(spec);
+    const notDispatched=result.attemptCount===0;
+    const outcome=notDispatched?"not_dispatched":result.ok?"success":
+      result.blockedStage?"provider_rejected":"provider_error";
+    await recordRequestTrace(db,requestId,result);
+    const settlement=await settleUsdMediaRequest(db,{requestId,playerId:player.id,config,pricingVersion,
+      usage:result.mediaUsage??null,outcome,confirmedUnbilled:notDispatched});
+    // The generated image travels only in the response, never the ledger.
+    return {ok:result.ok===true && settlement.ok===true,request_id:requestId,
+      provider:config.provider,model:config.model,model_called:!notDispatched,
+      ...(result.ok && settlement.ok ? {image:result.image} :
+        {error:settlement.ok?result.category:settlement.error||"media_reconciliation_pending"}),
+      usage:settlement};
+  }
+
   return Object.freeze({
     costUsdChatRoute,
+    runUsdImageRequest,
+    runUsdVisionRequest,
+    prepareUsdMediaQuote,
+    reconcileUsdMediaRequest,
+    hostedMediaCatalog,
+    reserveUsdMediaRequest,
+    settleUsdMediaRequest,
   });
 })();
 
 const {
   costUsdChatRoute,
+  runUsdImageRequest,
+  runUsdVisionRequest,
+  prepareUsdMediaQuote,
+    reconcileUsdMediaRequest,
+    hostedMediaCatalog,
+  reserveUsdMediaRequest,
+  settleUsdMediaRequest,
 } = WorkerCostChatSettlement;
 
 export {
   WorkerCostChatSettlement,
   costUsdChatRoute,
+  runUsdImageRequest,
+  runUsdVisionRequest,
+  prepareUsdMediaQuote,
+    reconcileUsdMediaRequest,
+    hostedMediaCatalog,
+  reserveUsdMediaRequest,
+  settleUsdMediaRequest,
 };

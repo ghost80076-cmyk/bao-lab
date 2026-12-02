@@ -19,9 +19,27 @@ async function ensureWalletReservations(db) {
   ]);
 }
 
-async function reserveWallet(db, requestId, playerId, amount) {
+// Paid-media accounting metadata only: never prompts, images, credentials or
+// raw upstream responses. Existing text reservations remain unchanged.
+async function ensureMediaAccounting(db) {
+  await db.prepare(`CREATE TABLE IF NOT EXISTS wallet_media_accounting (
+    request_id TEXT PRIMARY KEY,
+    player_id TEXT NOT NULL,
+    pricing_snapshot TEXT NOT NULL,
+    deadline_at TEXT NOT NULL,
+    evidence_ref TEXT,
+    resolution TEXT
+  )`).run();
+}
+
+async function reserveWallet(db, requestId, playerId, amount, { media = false, mediaSnapshot = null } = {}) {
   if (!Number.isSafeInteger(amount) || amount < 0 || amount > 1_000_000_000_000) {
     throw new RangeError("invalid_wallet_reservation_amount");
+  }
+  if (mediaSnapshot!==null) {
+    if (!media || typeof mediaSnapshot!=="string" || mediaSnapshot.length>12000)
+      throw new RangeError("invalid_media_snapshot");
+    await ensureMediaAccounting(db);
   }
   const operationId = crypto.randomUUID();
   const results = await db.batch([
@@ -29,43 +47,51 @@ async function reserveWallet(db, requestId, playerId, amount) {
       (request_id, player_id, reserved_microusd, state, operation_id)
       SELECT ?, player_id, ?, 'reserving', ? FROM wallets
       WHERE player_id = ? AND enabled = 1 AND balance_microusd >= ?
-        AND EXISTS (SELECT 1 FROM api_usage WHERE request_id = ? AND status = 'pending')
+        AND EXISTS (SELECT 1 FROM api_usage WHERE request_id = ? AND player_id = ? AND status = 'pending')
       ON CONFLICT(request_id) DO NOTHING`)
-      .bind(requestId, amount, operationId, playerId, amount, requestId),
+      .bind(requestId, amount, operationId, playerId, amount, requestId, playerId),
     db.prepare(`UPDATE wallets SET balance_microusd = balance_microusd - ?,
       updated_at = CURRENT_TIMESTAMP WHERE player_id = ?
       AND EXISTS (SELECT 1 FROM wallet_reservations WHERE request_id = ?
         AND state = 'reserving' AND operation_id = ?) AND ? > 0`)
       .bind(amount, playerId, requestId, operationId, amount),
-    db.prepare(`UPDATE wallet_reservations SET state = 'held', operation_id = NULL
+    ...(mediaSnapshot===null?[]:[db.prepare(`INSERT INTO wallet_media_accounting
+      (request_id,player_id,pricing_snapshot,deadline_at)
+      SELECT request_id,player_id,?,datetime('now','+72 hours') FROM wallet_reservations
+      WHERE request_id=? AND state='reserving' AND operation_id=?`)
+      .bind(mediaSnapshot,requestId,operationId)]),
+    db.prepare(`UPDATE wallet_reservations SET state = ?, operation_id = NULL
       WHERE request_id = ? AND state = 'reserving' AND operation_id = ?`)
-      .bind(requestId, operationId),
+      .bind(media ? 'media_held' : 'held', requestId, operationId),
   ]);
   return results[0].meta.changes > 0;
 }
 
 async function settleWallet(db, {
   requestId, playerId, actualCost, stored = {}, status = 'ok',
-  billingMode, pricingVersion, provider, model, refund = false,
+  billingMode, pricingVersion, provider, model, refund = false, media = false,
+  mediaEvidence = null, unverifiedMediaRelease = false,
 }) {
   if (!Number.isSafeInteger(actualCost) || actualCost < 0 ||
       actualCost > 1_000_000_000_000) {
     throw new RangeError("invalid_wallet_settlement_amount");
   }
   const operationId = crypto.randomUUID();
+  if (unverifiedMediaRelease && (!media || !refund || actualCost!==0)) throw new RangeError('invalid_media_release');
   const charge = refund ? 0 : actualCost;
   const active = `request_id = ? AND state = 'settling' AND operation_id = ?`;
   await db.batch([
     db.prepare(`UPDATE wallet_reservations SET state = 'settling', operation_id = ?,
-      charged_microusd = MIN(?, reserved_microusd +
+      charged_microusd = MIN(?, reserved_microusd + CASE WHEN ? = 1 THEN 0 ELSE
         COALESCE((SELECT CASE WHEN enabled = 1 THEN MAX(balance_microusd, 0)
-          ELSE 0 END FROM wallets WHERE player_id = ?), 0)),
+          ELSE 0 END FROM wallets WHERE player_id = ?), 0) END),
       balance_before_microusd = (SELECT balance_microusd FROM wallets WHERE player_id = ?)
         + reserved_microusd,
       updated_at = CURRENT_TIMESTAMP
-      WHERE request_id = ? AND player_id = ? AND state = 'held'
-        AND EXISTS (SELECT 1 FROM api_usage WHERE request_id = ? AND status = 'pending')`)
-      .bind(operationId, charge, playerId, playerId, requestId, playerId, requestId),
+      WHERE request_id = ? AND player_id = ? AND state = ?
+        AND EXISTS (SELECT 1 FROM api_usage WHERE request_id = ? AND player_id = ? AND status = 'pending')`)
+      .bind(operationId, charge, media ? 1 : 0, playerId, playerId, requestId, playerId,
+        media ? 'media_held' : 'held', requestId, playerId),
     db.prepare(`UPDATE wallet_reservations
       SET balance_after_microusd = balance_before_microusd - charged_microusd
       WHERE ${active}`).bind(requestId, operationId),
@@ -88,7 +114,7 @@ async function settleWallet(db, {
         AND EXISTS (SELECT 1 FROM wallet_reservations WHERE ${active})`)
       .bind(stored.input ?? 0, stored.freshInput ?? 0, stored.cached ?? 0,
         stored.cacheWrite ?? 0, stored.output ?? 0, stored.reasoning ?? 0,
-        stored.providerCostMicrousd ?? null, actualCost,
+        stored.providerCostMicrousd ?? null, unverifiedMediaRelease ? null : actualCost,
         requestId, operationId, requestId, operationId, requestId, operationId,
         billingMode, pricingVersion, refund ? 1 : 0,
         requestId, operationId, actualCost, status, requestId, requestId, operationId),
@@ -99,11 +125,15 @@ async function settleWallet(db, {
       FROM wallet_reservations r JOIN api_usage u ON u.request_id = r.request_id
       WHERE r.request_id = ? AND r.state = 'settling' AND r.operation_id = ? AND ? = 0`)
       .bind(crypto.randomUUID(), `${provider}:${model}`, requestId, operationId, refund ? 1 : 0),
+    ...(mediaEvidence===null?[]:[db.prepare(`UPDATE wallet_media_accounting
+      SET evidence_ref=?, resolution=? WHERE request_id=? AND player_id=?
+      AND EXISTS (SELECT 1 FROM wallet_reservations WHERE ${active})`)
+      .bind(mediaEvidence.ref??null,mediaEvidence.resolution,requestId,playerId,requestId,operationId)]),
     db.prepare(`UPDATE wallet_reservations SET state = ?, operation_id = NULL,
       updated_at = CURRENT_TIMESTAMP WHERE ${active}`)
       .bind(refund ? 'refunded' : 'settled', requestId, operationId),
   ]);
-  return db.prepare(`SELECT r.*, u.status AS settlement_status
+  return db.prepare(`SELECT r.*, u.status AS settlement_status, u.cost_microusd AS actual_cost_microusd
     FROM wallet_reservations r JOIN api_usage u ON u.request_id = r.request_id
     WHERE r.request_id = ? AND r.player_id = ?`).bind(requestId, playerId).first();
 }
@@ -111,6 +141,9 @@ async function settleWallet(db, {
 async function recoverExpiredWalletReservations(db, playerId) {
   // Provider transport is bounded well below thirty minutes. A late response
   // cannot charge a reservation once recovery has claimed/refunded it.
+  // Dedicated media reservations have state media_held and are deliberately
+  // excluded. Do not enable a media route until its bounded reconciliation
+  // policy and provider evidence have been approved and implemented.
   const stale = await db.prepare(`SELECT r.request_id, u.billing_mode, u.pricing_version,
       u.provider, u.model FROM wallet_reservations r
     JOIN api_usage u ON u.request_id = r.request_id
@@ -127,4 +160,28 @@ async function recoverExpiredWalletReservations(db, playerId) {
   }
 }
 
-export { ensureWalletReservations, reserveWallet, settleWallet, recoverExpiredWalletReservations };
+// Unverified expiry is not a claim of a free provider request: record NULL
+// actual cost, never deduct the reserved maximum. Known charges use settlement.
+async function recoverExpiredMediaReservations(db, playerId=null) {
+  let stale;
+  try {
+    stale=await db.prepare(`SELECT r.request_id,r.player_id,u.billing_mode,u.pricing_version,u.provider,u.model
+      FROM wallet_media_accounting a JOIN wallet_reservations r ON r.request_id=a.request_id
+      JOIN api_usage u ON u.request_id=r.request_id AND u.player_id=r.player_id
+      WHERE r.state='media_held' AND u.status='pending'
+        AND a.deadline_at<=datetime('now') AND (? IS NULL OR r.player_id=?)
+      ORDER BY a.deadline_at LIMIT 100`).bind(playerId,playerId).all();
+  } catch (error) {
+    if (/no such table/i.test(String(error?.message||error))) return 0;
+    throw error;
+  }
+  for(const row of stale.results||[]) await settleWallet(db,{
+    requestId:row.request_id,playerId:row.player_id,actualCost:0,
+    status:'media_unverified_released',billingMode:row.billing_mode,pricingVersion:row.pricing_version,
+    provider:row.provider,model:row.model,refund:true,media:true,unverifiedMediaRelease:true,
+    mediaEvidence:{resolution:'deadline_unverified',ref:null}
+  });
+  return stale.results?.length||0;
+}
+
+export { ensureWalletReservations, ensureMediaAccounting, reserveWallet, settleWallet, recoverExpiredWalletReservations, recoverExpiredMediaReservations };

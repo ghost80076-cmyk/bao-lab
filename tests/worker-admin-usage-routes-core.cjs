@@ -117,7 +117,7 @@ assert.doesNotMatch(
   const usageDb = {
     prepare(query) {
       sql.push(query);
-      if (/CREATE TABLE IF NOT EXISTS (api_usage_diagnostics|api_request_traces)/.test(query)) {
+      if (/CREATE TABLE IF NOT EXISTS (api_usage_diagnostics|api_request_traces|wallet_media_accounting)/.test(query)) {
         return {run: async () => ({meta: {changes: 0}})};
       }
       if (/PRAGMA table_info\(api_usage_diagnostics\)/.test(query)) {

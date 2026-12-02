@@ -306,6 +306,37 @@ const WorkerSessionAuth = (() => {
       : null;
   }
   
+  // One account entitlement, independent of wallet balance and legacy tokens.
+  // The admin path initializes the table; existing accounts default to no grant.
+  async function ensureAccountMemberships(db) {
+    await db.prepare(`CREATE TABLE IF NOT EXISTS account_memberships (
+      player_id TEXT PRIMARY KEY,
+      expires_at TEXT,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      reason TEXT
+    )`).run();
+  }
+
+  async function accountMembership(db, player) {
+    if (player?.auth_type!=="session" || !player.enabled || !player.id)
+      return {active:false,expires_at:null};
+    let row;
+    try {
+      row=await db.prepare(`SELECT m.expires_at,
+        CASE WHEN p.enabled=1 AND a.enabled=1 AND datetime(m.expires_at)>datetime('now')
+          THEN 1 ELSE 0 END AS active
+        FROM account_memberships m
+        JOIN accounts a ON a.player_id=m.player_id
+        JOIN players p ON p.id=m.player_id
+        WHERE m.player_id=?`).bind(player.id).first();
+    } catch (error) {
+      // Older/uninitialized deployments remain nonmembers. Fail closed on any
+      // other DB fault as well; don't interrupt existing account/text use.
+      return {active:false,expires_at:null};
+    }
+    return {active:row?.active===1,expires_at:row?.expires_at??null};
+  }
+
   async function createSession(
     db,
     playerId,
@@ -378,6 +409,8 @@ const WorkerSessionAuth = (() => {
     withSessionCookie,
     clearSessionCookie,
     playerFor,
+    ensureAccountMemberships,
+    accountMembership,
     createSession,
   });
 })();
@@ -390,11 +423,15 @@ const {
   withSessionCookie,
   clearSessionCookie,
   playerFor,
+  ensureAccountMemberships,
+  accountMembership,
   createSession,
 } = WorkerSessionAuth;
 
 export {
   WorkerSessionAuth,
+  accountMembership,
+  ensureAccountMemberships,
   clearSessionCookie,
   cookieFrom,
   createSession,

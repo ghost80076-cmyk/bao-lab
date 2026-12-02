@@ -3,13 +3,16 @@ import { ensureRequestTraces, reconciliation } from "./request-trace.js";
 import {
   fail,
   json,
+  readJson,
 } from "./http.js";
+import { reconcileUsdMediaRequest } from "./cost-chat-settlement.js";
+import { ensureMediaAccounting } from "./wallet-reservations.js";
 
 import {
   ensureUsageDiagnostics,
 } from "./usage-diagnostics.js";
 
-// Read-only admin usage history.
+// Admin usage history and verified pending media reconciliation.
 const ADMIN_USAGE_LEGACY_BILLING_MODE = "raw_tokens_v1";
 const ADMIN_USAGE_COST_BILLING_MODE = "cost_usd_v2";
 
@@ -20,6 +23,18 @@ async function adminUsageRoute(
   url,
   db
 ) {
+  // Reuse the existing authenticated admin usage boundary. Do not accept any
+  // pricing contract, player assertion or raw provider response from the UI.
+  if(path==="/admin/usage/media-reconcile" && request.method==="POST") {
+    const body=await readJson(request);
+    if(!body || typeof body!=="object")return fail("invalid_media_evidence");
+    await ensureMediaAccounting(db);
+    const result=await reconcileUsdMediaRequest(db,{
+      requestId:body.request_id,playerId:body.player_id,usage:body.usage,
+      confirmedUnbilled:body.confirmed_unbilled===true,evidenceRef:body.evidence_ref,outcome:body.outcome
+    });
+    return result.ok?json(result):fail(result.error||"media_reconciliation_pending",409);
+  }
   if (
     path ===
       "/admin/usage" &&
@@ -55,6 +70,7 @@ async function adminUsageRoute(
     );
 
     await ensureRequestTraces(db);
+    await ensureMediaAccounting(db);
 
     const rows =
       await db
@@ -86,6 +102,9 @@ async function adminUsageRoute(
             u.status,
             u.created_at,
 
+            a.deadline_at AS media_reconciliation_deadline,
+            a.evidence_ref AS media_evidence_ref,
+            a.resolution AS media_resolution,
             t.generation_id,
             t.attempt_count,
             t.elapsed_ms AS transport_elapsed_ms,
@@ -121,6 +140,7 @@ async function adminUsageRoute(
             ON d.request_id = u.request_id
 
           LEFT JOIN api_request_traces AS t ON t.request_id = u.request_id
+          LEFT JOIN wallet_media_accounting AS a ON a.request_id=u.request_id AND a.player_id=u.player_id
 
           WHERE
             u.player_id = ?
