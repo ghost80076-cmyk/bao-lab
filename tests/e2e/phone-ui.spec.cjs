@@ -32,7 +32,13 @@ test('opt-in launcher isolates existing stories and renders configurable phone a
   await page.locator('#bao-phone-launch').click();
   await expect(page.locator('.bp-lock-clock')).toBeVisible();
   await page.locator('.bp-home-handle').click();
+  await expect(page.locator('.bp-home-brand')).toHaveText('YoruOS');
+  await expect(page.locator('.bp-home-clock')).toBeVisible();
+  await expect(page.locator('.bp-home-details')).not.toHaveAttribute('open','');
+  await expect(page.locator('.bp-notification-summary')).toHaveCount(0);
+  await page.locator('.bp-home-details summary').click();
   await expect(page.locator('.bp-widget')).toContainText(['서울','커피']);
+  await page.locator('.bp-home-details summary').click();
   await page.locator('.bp-apps .bp-icon-kakao').click();
   await expect(page.locator('.bp-friend')).toHaveCount(2);
   await page.locator('.bp-friend').last().click();
@@ -257,7 +263,10 @@ for (const width of [320,1280]) test(`multiple chat recipients, documents and st
   await expect(page.locator('.bp-lock-date')).toHaveText('大燁三年・冬月');
   await page.locator('.bp-home-handle').click();
   await expect(page.locator('.bp-apps .bp-icon')).toHaveCount(3);
-  await expect(page.locator('.bp-dock .bp-icon')).toHaveCount(3);
+  await expect(page.locator('.bp-dock')).toHaveCount(0);
+  await expect(page.locator('.bp-home-clock')).toHaveText('23:17');
+  await expect(page.locator('.bp-home-date')).toHaveText('大燁三年・冬月');
+  await expect(page.locator('.bp-home .bp-home-clock-source')).toHaveText('故事時間');
   await page.locator('.bp-apps .bp-icon-photos').click();
   await page.locator('.bp-photo-item').click();
   await expect(page.locator('.bp-photo-full')).toBeVisible();
@@ -300,6 +309,17 @@ for (const viewport of [{width:320,height:568},{width:390,height:480},{width:144
   const home=overlay.getByRole('button',{name:'返回手機桌面',exact:true});
   expect((await home.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await home.click({position:{x:60,y:5}});await expect(overlay.locator('.bp-apps')).toBeVisible();
+  const appButtons=overlay.locator('.bp-apps .bp-icon');
+  await expect(appButtons).toHaveCount(7);
+  for(const app of await appButtons.all()){
+    const bounds=await app.boundingBox();
+    expect(bounds.width).toBeGreaterThanOrEqual(44);expect(bounds.height).toBeGreaterThanOrEqual(44);
+    await expect(app.locator('svg')).toHaveCount(1);
+  }
+  expect(await overlay.locator('.bp-home-content').evaluate(n=>n.scrollWidth<=n.clientWidth+1)).toBe(true);
+  await appButtons.last().click();
+  await expect(overlay.locator('.bp-app-header')).toContainText('備忘錄');
+  await home.click({position:{x:60,y:5}});
   await close.focus();await page.keyboard.press('Tab');
   expect(await overlay.evaluate(n=>n.contains(document.activeElement))).toBe(true);
   await page.screenshot({path:`test-results/phone-navigation-${viewport.width}.png`});
