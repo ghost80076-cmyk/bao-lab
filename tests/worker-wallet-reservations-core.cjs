@@ -481,13 +481,28 @@ function pending(id) {
   const authDb={...db,prepare(sql){if(sql.includes("FROM auth_sessions s"))return {bind(){return this;},async first(){return httpPlayer;}};
     return db.prepare(sql);}};
   const imageRouteConfig={...flareConfig,media_kind:"image_generation",media_pricing_version:"http-test-v1",
+    media_live_verified:true,media_verified_transports:["provider_direct"],
     image_verified_bounds:{"1:1|medium|text":bound}};
   const nativeRouteConfig={...visionConfig,media_pricing_version:"http-vision-v1",
+    media_live_verified:true,media_verified_transports:["aws_relay"],
     vision_verified_input_upper_bound:2000,vision_verified_request_bytes:10000};
   const httpEnv={...ienv,...venv,MODELS_JSON:JSON.stringify([imageRouteConfig,nativeRouteConfig])};
   assert.equal(modelConfig(httpEnv,"openai",flareConfig.model),null,"image-only models cannot enter text billing");
   sqlite.exec("UPDATE wallets SET balance_microusd=100000 WHERE player_id='p'");
   const enabledRoute=createHostedMediaRoute({releaseReady:()=>true});
+  const {hostedMediaCatalog,reconcileUsdMediaRequest}=await import(pathToFileURL(path.join(__dirname,
+    '../workers/bao-lab-credits-api/modules/cost-chat-settlement.js')).href);
+  const {recoverExpiredMediaReservations}=await import(pathToFileURL(path.join(__dirname,
+    '../workers/bao-lab-credits-api/modules/wallet-reservations.js')).href);
+  assert.deepEqual(await hostedMediaCatalog(httpEnv,db,httpPlayer,{active:true}),{hosted_media_available:false});
+  const releaseEnv={...httpEnv,HOSTED_MEDIA_ENABLED:'1'};
+  const released=await hostedMediaCatalog(releaseEnv,db,httpPlayer,{active:true});
+  assert.equal(released.hosted_media_available,true);
+  assert.deepEqual(released.hosted_image_models,[{provider:'openai',model:flareConfig.model,modes:['1:1|medium|text']}]);
+  assert.deepEqual(released.hosted_vision_models,[{provider:visionConfig.provider,model:visionConfig.model}]);
+  assert.deepEqual(await hostedMediaCatalog(releaseEnv,db,httpPlayer,{active:false}),{hosted_media_available:false});
+  const withoutKey=await hostedMediaCatalog({...releaseEnv,OPENAI_API_KEY:''},db,httpPlayer,{active:true});
+  assert.equal(withoutKey.hosted_image_models.length,0);assert.equal(withoutKey.hosted_vision_models.length,1);
   const postMedia=(handler,route,body)=>handler(new Request("https://worker.test"+route,{
     method:"POST",headers:{authorization:"Bearer test-session","content-type":"application/json"},body:JSON.stringify(body)
   }),httpEnv,authDb);
@@ -534,10 +549,37 @@ function pending(id) {
     assert.equal(vr.status,200);
     assert.equal((await vr.json()).content,"I see it");
     assert.equal(balance(),63800);
+    // Unknown charge is held, then resolved only against its original rate
+    // snapshot and independently reviewed evidence. No automatic provider retry.
+    global.fetch=async()=>{httpCalls++;throw Error("timeout");};
+    const pendingId="12345678-1234-4123-8123-123456789014";
+    const pending=await postMedia(enabledRoute,"/media/generate",{...confirmed,request_id:pendingId});
+    assert.equal(pending.status,202);
+    assert.equal(balance(),28800);
+    const fullId="p:"+pendingId;
+    const snapshot=sqlite.prepare("SELECT * FROM wallet_media_accounting WHERE request_id=?").get(fullId);
+    assert.ok(snapshot.deadline_at);assert.doesNotMatch(snapshot.pricing_snapshot,/quiet park|test-key/);
+    assert.equal((await reconcileUsdMediaRequest(db,{requestId:fullId,playerId:"p",usage:{providerCostMicrousd:2000},outcome:"provider_error"})).ok,false);
+    const reconciled=await reconcileUsdMediaRequest(db,{requestId:fullId,playerId:"p",usage:{providerCostMicrousd:2000},
+      outcome:"provider_error",evidenceRef:"invoice:test-123"});
+    assert.equal(reconciled.charged_microusd,2000);assert.equal(balance(),61800);
+    assert.equal(sqlite.prepare("SELECT evidence_ref FROM wallet_media_accounting WHERE request_id=?").get(fullId).evidence_ref,"invoice:test-123");
+    const repeat=await reconcileUsdMediaRequest(db,{requestId:fullId,playerId:"p",usage:{providerCostMicrousd:2000},
+      outcome:"provider_error",evidenceRef:"invoice:test-123"});
+    assert.equal(repeat.charged_microusd,2000);assert.equal(balance(),61800);
+    const expireId="12345678-1234-4123-8123-123456789015";
+    const expiring=await postMedia(enabledRoute,"/media/generate",{...confirmed,request_id:expireId});
+    assert.equal(expiring.status,202);assert.equal(balance(),26800);
+    sqlite.prepare("UPDATE wallet_media_accounting SET deadline_at=datetime('now','-1 minute') WHERE request_id=?").run("p:"+expireId);
+    await recoverExpiredMediaReservations(db,"p");
+    assert.equal(balance(),61800);
+    const expired=sqlite.prepare("SELECT status,cost_microusd,settled_cost_microusd FROM api_usage WHERE request_id=?").get("p:"+expireId);
+    assert.equal(expired.status,"media_unverified_released");assert.equal(expired.cost_microusd,null);assert.equal(expired.settled_cost_microusd,0);
+    await recoverExpiredMediaReservations(db,"p");assert.equal(balance(),61800);
     sqlite.exec("UPDATE account_memberships SET expires_at=NULL WHERE player_id='p'");
     const revoked=await postMedia(enabledRoute,"/media/quote",{...imgBody,kind:"image_generation"});
     assert.equal(revoked.status,403);
-    assert.equal(httpCalls,2);
+    assert.equal(httpCalls,4);
   } finally {global.fetch=httpFetch;}
 
   console.log('wallet reservation SQL transaction tests passed');
