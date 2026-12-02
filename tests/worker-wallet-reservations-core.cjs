@@ -424,6 +424,26 @@ function pending(id) {
     assert.equal(gemini.usage.charged_microusd,34150);
     assert.equal(balance(),89850);
     assert.equal(imageCalls,5);
+
+    const editBound={...bound,imageInput:1000};
+    const editTrusted=id=>({...imgTrusted(id),trustedUpperBound:editBound,confirmedMaxMicrousd:43000});
+    const noReferenceConsent=await runUsdImageRequest(ienv,db,visionPlayer,{...imgBody,reference:image},editTrusted("edit-no-consent"));
+    assert.equal(noReferenceConsent.model_called,false);
+    assert.equal(imageCalls,5);
+    global.fetch=async(url,init)=>{
+      imageCalls++;
+      assert.equal(String(url),"https://api.openai.com/v1/images/edits");
+      assert.equal(init.headers["content-type"],undefined,"multipart boundary is provided by fetch");
+      assert.equal(init.body.get("model"),flareConfig.model);
+      assert.equal(init.body.get("n"),"1");
+      assert.equal(init.body.get("image[]").type,"image/jpeg");
+      return Response.json({data:[{b64_json:png}],usage:{input_tokens:2000,input_tokens_details:{text_tokens:1000,image_tokens:1000},output_tokens:1000,total_tokens:3000}});
+    };
+    const edited=await runUsdImageRequest(ienv,db,visionPlayer,{...imgBody,reference:image,referenceAuthorized:true},editTrusted("image-edit"));
+    assert.equal(edited.ok,true);
+    assert.equal(edited.usage.charged_microusd,43000);
+    assert.equal(balance(),46850);
+    assert.equal(imageCalls,6);
   } finally {global.fetch=beforeImageFetch;}
 
   console.log('wallet reservation SQL transaction tests passed');
