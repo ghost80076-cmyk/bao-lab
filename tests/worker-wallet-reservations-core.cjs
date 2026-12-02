@@ -171,7 +171,7 @@ function pending(id) {
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM wallet_reservations WHERE state='held'").get().n, 0);
   } finally { global.fetch = originalFetch; }
   // Real wallet SQL + isolated media service boundary. No live transport.
-  const {reserveUsdMediaRequest,settleUsdMediaRequest,runUsdVisionRequest}=await import(pathToFileURL(path.join(__dirname,
+  const {reserveUsdMediaRequest,settleUsdMediaRequest,runUsdVisionRequest,runUsdImageRequest}=await import(pathToFileURL(path.join(__dirname,
     '../workers/bao-lab-credits-api/modules/cost-chat-settlement.js')).href);
   sqlite.exec("UPDATE wallets SET balance_microusd=100000 WHERE player_id='p'");
   const mediaConfig={provider:'openai',model:'gpt-image-test',
@@ -338,6 +338,93 @@ function pending(id) {
     assert.equal(balance(),60850);
     assert.equal(calls,3);
   } finally { global.fetch=beforeVisionFetch; }
+
+  // Complete generation service, one upstream call and actual SQLite wallet.
+  sqlite.exec("UPDATE wallets SET balance_microusd=200000 WHERE player_id='p'");
+  const flareConfig={...mediaConfig,model:"gpt-image-2.6-flare",image_generation_verified:true};
+  const imgBody={provider:"openai",model:flareConfig.model,prompt:"A quiet park",ratio:"1:1",quality:"medium"};
+  const imgTrusted=id=>({memberAuthorized:true,routeVerified:true,config:flareConfig,
+    pricingVersion:"image-test-v1",requestId:id,trustedUpperBound:bound,confirmedMaxMicrousd:35000});
+  const png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==";
+  const ou={input_tokens:1000,input_tokens_details:{text_tokens:1000,image_tokens:0},output_tokens:1000,total_tokens:2000};
+  const ienv={OPENAI_API_KEY:"test-key"};
+  let imageCalls=0;
+  const beforeImageFetch=global.fetch;
+  try {
+    global.fetch=async(url,init)=>{
+      imageCalls++;
+      assert.equal(String(url),"https://api.openai.com/v1/images/generations");
+      assert.equal(init.headers.authorization,"Bearer test-key");
+      assert.equal(init.redirect,"error");
+      const payload=JSON.parse(init.body);
+      assert.deepEqual(payload,{model:flareConfig.model,prompt:"A quiet park",n:1,size:"1024x1024",quality:"medium",output_format:"png"});
+      return Response.json({data:[{b64_json:png}],usage:ou});
+    };
+    const noMember=await runUsdImageRequest(ienv,db,visionPlayer,imgBody,{...imgTrusted("image-no-member"),memberAuthorized:false});
+    assert.equal(noMember.error,"media_membership_required");
+    const unconfirmed=await runUsdImageRequest(ienv,db,visionPlayer,imgBody,{...imgTrusted("image-unconfirmed"),confirmedMaxMicrousd:1});
+    assert.equal(unconfirmed.error,"media_quote_unconfirmed");
+    const invalid=await runUsdImageRequest(ienv,db,visionPlayer,{...imgBody,reference:"https://evil.test/image",referenceAuthorized:true},imgTrusted("image-url"));
+    assert.equal(invalid.error,"invalid_media_request_or_route");
+    const noKey=await runUsdImageRequest({},db,visionPlayer,imgBody,imgTrusted("image-no-key"));
+    assert.equal(noKey.model_called,false);
+    assert.equal(imageCalls,0);
+    assert.equal(balance(),200000);
+    const generated=await runUsdImageRequest(ienv,db,visionPlayer,imgBody,imgTrusted("image-e2e"));
+    assert.equal(generated.ok,true);
+    assert.deepEqual(generated.image,{mime_type:"image/png",data:png});
+    assert.equal(generated.usage.charged_microusd,35000);
+    assert.equal(balance(),165000);
+    assert.equal(imageCalls,1);
+    const dup=await runUsdImageRequest(ienv,db,visionPlayer,imgBody,imgTrusted("image-e2e"));
+    assert.equal(dup.error,"duplicate_media_request");
+    assert.equal(imageCalls,1);
+    global.fetch=async()=>{imageCalls++;return Response.json({error:{code:"moderation_blocked",message:"private upstream text"},
+      usage:{...ou,output_tokens:0,total_tokens:1000}},{status:400});};
+    const reject=await runUsdImageRequest(ienv,db,visionPlayer,imgBody,imgTrusted("image-refused-e2e"));
+    assert.equal(reject.ok,false);
+    assert.equal(reject.usage.charged_microusd,5000);
+    assert.equal(reject.usage.settlement_status,"media_failed_charged");
+    assert.equal(balance(),160000);
+    assert.doesNotMatch(JSON.stringify(reject),/private upstream text/);
+    global.fetch=async()=>{imageCalls++;return Response.json({data:[{url:"https://evil.test/image"}],usage:ou});};
+    const unavailable=await runUsdImageRequest(ienv,db,visionPlayer,imgBody,imgTrusted("image-no-download"));
+    assert.equal(unavailable.ok,false);
+    assert.equal(unavailable.usage.charged_microusd,35000);
+    assert.equal(imageCalls,3,"no arbitrary upstream download");
+    assert.equal(balance(),125000);
+    global.fetch=async()=>{imageCalls++;throw Error("network");};
+    const timeout=await runUsdImageRequest(ienv,db,visionPlayer,imgBody,imgTrusted("image-timeout-e2e"));
+    assert.equal(timeout.usage.settlement_status,"media_reconciliation_pending");
+    assert.equal(timeout.usage.charged_microusd,null);
+    assert.equal(balance(),90000);
+    await settleUsdMediaRequest(db,{requestId:"image-timeout-e2e",playerId:"p",config:flareConfig,
+      pricingVersion:"image-test-v1",usage:{providerCostMicrousd:1000},outcome:"provider_error"});
+    assert.equal(balance(),124000);
+
+    const flashConfig={provider:"gemini",model:"gemini-3.1-flash-lite-image",image_generation_verified:true,
+      text_input_microusd_per_million:250000,image_input_microusd_per_million:250000,
+      text_output_microusd_per_million:1500000,image_output_microusd_per_million:30000000};
+    const gBound={textInput:1000,imageInput:0,textOutput:200,imageOutput:1120};
+    const gBody={provider:"gemini",model:flashConfig.model,prompt:"A quiet park",ratio:"16:9",quality:"1K"};
+    global.fetch=async(url,init)=>{
+      imageCalls++;
+      assert.equal(String(url),"https://relay.test/v1/chat");
+      assert.deepEqual(JSON.parse(init.body),{model:flashConfig.model,payload:{
+        contents:[{role:"user",parts:[{text:"A quiet park"}]}],
+        generationConfig:{responseModalities:["TEXT","IMAGE"],imageConfig:{aspectRatio:"16:9",imageSize:"1K"}}}});
+      return Response.json({candidates:[{content:{parts:[{inlineData:{mimeType:"image/png",data:png}}]}}],
+        usageMetadata:{promptTokenCount:1000,promptTokensDetails:[{modality:"TEXT",tokenCount:1000}],
+          candidatesTokenCount:1120,candidatesTokensDetails:[{modality:"IMAGE",tokenCount:1120}],
+          thoughtsTokenCount:200,totalTokenCount:2320}});
+    };
+    const gemini=await runUsdImageRequest(venv,db,visionPlayer,gBody,{...imgTrusted("image-gemini"),
+      config:flashConfig,trustedUpperBound:gBound,confirmedMaxMicrousd:34150});
+    assert.equal(gemini.ok,true);
+    assert.equal(gemini.usage.charged_microusd,34150);
+    assert.equal(balance(),89850);
+    assert.equal(imageCalls,5);
+  } finally {global.fetch=beforeImageFetch;}
 
   console.log('wallet reservation SQL transaction tests passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
