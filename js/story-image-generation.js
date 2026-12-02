@@ -44,7 +44,7 @@
     customConsent.input.checked=provider.input.value==='custom'&&reusable();
     const hint=()=>{key.input.placeholder=reusable()?'留空沿用本頁圖片金鑰':'貼上自己的圖片 API Key';};
     const config=()=>({provider:provider.input.value==='lantern'?hosted.find(m=>m.model===model.input.value)?.provider:provider.input.value,
-      hosted:provider.input.value==='lantern',model:provider.input.value==='custom'?customModel.input.value.trim():model.input.value,
+      hosted:provider.input.value==='lantern',hostedModes:provider.input.value==='lantern'?(hosted.find(m=>m.model===model.input.value)?.modes||[]):[],model:provider.input.value==='custom'?customModel.input.value.trim():model.input.value,
       endpoint:provider.input.value==='custom'?endpoint.input.value.trim():'',key:provider.input.value==='lantern'?'':key.input.value.trim()||(reusable()?settings.key:''),catalog,
       confirmedRoute:customConsent.input.checked?endpoint.input.value.trim()+'|'+customModel.input.value.trim():''});
     const refresh=()=>{
@@ -277,13 +277,23 @@
     const config=()=>({...connection.config(),ratio:ratio.input.value,quality:quality.input.value,
       referenceAuthorized:authorized.input.checked});
     const updateCaps=()=>{
-      try{const caps=Core.capability(config());options(ratio.input,caps.ratios);options(quality.input,caps.qualities);
+      try{const chosen=config(),caps=Core.capability(chosen),oldRatio=ratio.input.value,oldQuality=quality.input.value;
+        const modes=chosen.hosted?chosen.hostedModes:[];
+        if(chosen.hosted){
+          caps.ratios=caps.ratios.filter(r=>modes.some(m=>m.startsWith(r+"|")));
+          if(!caps.ratios.length)throw Error("此圖片模型尚未開放規格。");
+          caps.reference=modes.some(m=>m.endsWith("|reference"));
+        }
+        options(ratio.input,caps.ratios);if(caps.ratios.includes(oldRatio))ratio.input.value=oldRatio;
+        const availableQuality=chosen.hosted?caps.qualities.filter(q=>modes.some(m=>m.startsWith(ratio.input.value+"|"+q+"|"))):caps.qualities;
+        options(quality.input,availableQuality);if(availableQuality.includes(oldQuality))quality.input.value=oldQuality;
         reference.wrap.hidden=authorized.wrap.hidden=!caps.reference;
         if(!caps.reference){referenceEpoch++;referenceBusy=false;referenceData='';reference.input.value='';authorized.input.checked=false;}
         consistency.textContent=caps.reference?'未選參考圖時僅為文字外觀近似；選擇並授權參考圖可加強一致性，不能保證同一張臉。':'此路徑使用文字外觀近似，不傳送參考圖，也不保證同一張臉。';
       }catch(error){options(ratio.input,['']);options(quality.input,['']);consistency.textContent=error.message;}
       consent.input.checked=false;
     };
+    ratio.input.addEventListener('change',updateCaps);quality.input.addEventListener('change',()=>{consent.input.checked=false;});
     provider.input.addEventListener('change',()=>{referenceEpoch++;referenceBusy=false;referenceData='';reference.input.value='';authorized.input.checked=false;updateCaps();});
     reference.input.addEventListener('change',async()=>{
       const epoch=++referenceEpoch;referenceData='';referenceBusy=false;authorized.input.checked=false;const file=reference.input.files?.[0];if(!file)return;
@@ -302,7 +312,7 @@
       if(!consent.input.checked){status.textContent='請先核對完整提示詞、模型及費用，勾選本次確認。';return;}
       const chosen=config(),snapshot={kind:kind.input.value,characterId:kind.input.value==='selfie'?character.input.value:'',characterName:kind.input.value==='selfie'?people.find(p=>p.id===character.input.value)?.name:'',description:photo.input.value};
       const promptText=prompt.input.value,referenceSnapshot=referenceData;
-      try{if(chosen.hosted){Core.capability(chosen);if(!promptText.trim()||promptText.length>24000||(referenceSnapshot&&!chosen.referenceAuthorized))throw new Error('請確認提示詞及參考圖授權。');}
+      try{if(chosen.hosted){Core.capability(chosen);if(!chosen.hostedModes.includes(chosen.ratio+'|'+chosen.quality+'|'+(referenceSnapshot?'reference':'text')))throw new Error('目前選擇的比例／品質／參考圖模式尚未開放。請改選已開放規格。');if(!promptText.trim()||promptText.length>24000||(referenceSnapshot&&!chosen.referenceAuthorized))throw new Error('請確認提示詞及參考圖授權。');}
         else{if(!validKey(chosen.key))throw new Error('請輸入自己的圖片 API Key。');Core.request(chosen,promptText,referenceSnapshot);}}catch(error){statusError(status)(error);return;}
       connection.commit(chosen);
       controller=new AbortController();generate.disabled=true;cancel.hidden=false;consent.input.checked=false;
