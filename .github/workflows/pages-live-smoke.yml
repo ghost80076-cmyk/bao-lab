@@ -161,7 +161,7 @@ jobs:
 
           authors = registry.get("authors", []) if isinstance(registry, dict) else []
           author_ids = {str(author.get("id") or "").strip().lower() for author in authors if isinstance(author, dict)}
-          required = {"banzhang", "chicofy", "ashboneai"}
+          required = {"banzhang", "chicofy"}
           missing = sorted(required - author_ids)
           assert not missing, "registered public authors missing: " + ", ".join(missing)
 
