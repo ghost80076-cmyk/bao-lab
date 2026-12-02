@@ -674,6 +674,7 @@ const jsonResponse = (body, status = 200) =>
       {text:"Look"},{inlineData:{mimeType:"image/jpeg",data:image.split(",")[1]}}
     ]);
     assert.equal(requests.at(-1).init.redirect,"error");
+    assert.equal(requests.at(-1).init.headers["X-YoruBay-Media"],"vision");
     assert.deepEqual(vgemini.mediaUsage,{input:120,freshInput:80,cached:40,cacheWrite:0,output:30,reasoning:5});
     const emptyConfig={...vconfig,model:"gemini-no-candidates"};
     const vempty=await providerCall(geminiEnv,"gemini",emptyConfig.model,visionMessages,512,null,"","vision",undefined,emptyConfig,vplan);
@@ -690,6 +691,7 @@ const jsonResponse = (body, status = 200) =>
     assert.equal(vrouter.ok,true);
     assert.equal(vrouter.mediaUsage.providerCostMicrousd,123);
     assert.deepEqual(requests.at(-1).body.messages,visionMessages);
+    assert.equal(requests.at(-1).init.headers["X-YoruBay-Media"],undefined,"no private relay marker sent to OpenRouter");
     assert.deepEqual(requests.at(-1).body.provider,{max_price:{prompt:0.3,completion:0.4},allow_fallbacks:false});
     const orBlocked={...orConfig,model:"openai/content-filter"};
     const vb=await providerCall({OPENROUTER_API_KEY:"or-secret"},"openrouter",orBlocked.model,visionMessages,512,null,"","vision",undefined,orBlocked,vplan);
@@ -702,6 +704,7 @@ const jsonResponse = (body, status = 200) =>
     assert.equal(requests.length,countBefore+1,"no automatic retry on the paid Vision path");
     assert.equal(vclaude.mediaUsage,null);
     assert.equal(requests.at(-1).body.messages.at(-1).content[1].image_url.url,image);
+    assert.equal(requests.at(-1).init.headers["X-YoruBay-Media"],"vision");
 
     const failure = providerFailureResponse(
       { category: "provider_http_error", upstreamStatus: 429 },
