@@ -227,7 +227,7 @@
     media_pricing_unverified:"此圖片規格的費用尚未核實。",
     insufficient_wallet_balance:"夜灣燈火不足，本次未呼叫模型。",
     media_quote_unconfirmed:"費用或模型已改變，請重新確認。",
-    media_reconciliation_pending:"本次費用待核對，請勿重複送出。",
+    media_reconciliation_pending:"本次費用待核對（最長預留期限 72 小時；期限後由維護排程解除未能確認的預留），請勿重複送出。",
     duplicate_media_request:"此請求已送出，請勿重複生成。"
   };
   const mediaRequest=async(path,body,signal)=>{
@@ -255,9 +255,17 @@
     return quote;
   };
   const confirmMedia=quote=>window.confirm("模型："+quote.model+"\n本次最高預留 "+(quote.max_microusd/1000).toLocaleString("zh-TW")+" 點燈火\n可用 "+(quote.wallet_balance_microusd/1000).toLocaleString("zh-TW")+" 點\n依實際可驗證消耗結算，拒絕或逾時仍可能計費。確認送出？");
-  const mediaExecute=(kind,body,quote,signal)=>mediaRequest(kind==="vision"?"/media/vision":"/media/generate",{
-    ...body,request_id:crypto.randomUUID(),quote_id:quote.quote_id,confirmed_max_microusd:quote.max_microusd
-  },signal);
+  const mediaExecute=async(kind,body,quote,signal)=>{
+    const requestId=crypto.randomUUID();
+    try{return await mediaRequest(kind==="vision"?"/media/vision":"/media/generate",{
+      ...body,request_id:requestId,quote_id:quote.quote_id,confirmed_max_microusd:quote.max_microusd
+    },signal);}
+    catch(error){
+      if(error?.code==="BAO_HOSTED_MEDIA_ERROR")throw error;
+      const safe=new Error("本次圖片請求已停止等待，供應商仍可能收費。請先核對費用，勿重複送出。（請求 "+requestId+"）");
+      safe.code="BAO_HOSTED_MEDIA_ERROR";throw safe;
+    }
+  };
   const isAccountConnection = config => isEndpoint(config?.baseUrl) && Boolean(hostedProviderFor(config?.model));
   const isPilot = config => config?.type === PROVIDER || config?.route === PROVIDER || isAccountConnection(config);
   const isAccountReady = config => validAccountSession() && isAccountConnection(config);
@@ -400,8 +408,9 @@
       const body={provider:upstreamProvider,model:config.model,messages,request_kind:'chat',max_output_tokens:maxOutput,
         ...(upstreamProvider==='openrouter'?{session_id:hostedSessionId('chat')}:{})};
       const signal=config.signal||API.activeSignal;
+      const owner=window.GameState?.current;
       const quote=await mediaQuote('vision',body,signal);
-      if(signal?.aborted || App.config!==storyConfig || !confirmMedia(quote))throw new Error('已取消圖片請求，未呼叫模型。');
+      if(signal?.aborted || App.config!==storyConfig || window.GameState?.current!==owner || !confirmMedia(quote))throw new Error('已取消圖片請求，未呼叫模型。');
       const data=await mediaExecute('vision',body,quote,signal);
       if(typeof data.content!=='string'||!data.content.trim())throw new Error('未收到圖片回覆，請先核對消耗紀錄。');
       const result={text:data.content,provider:data.provider,model:data.model,finishReason:data.finish_reason||null,
