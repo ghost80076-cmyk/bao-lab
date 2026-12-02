@@ -516,6 +516,49 @@ const WorkerModelPricing = (() => {
         );
   }
   
+  // Dedicated image generation only. Counts are mutually exclusive, normalized
+  // by a trusted provider adapter, never copied from a client quote.
+  // Unknown usage/rates are not zero. No runtime route is enabled here.
+  const imageCostFields = Object.freeze([
+    ["textInput", "text_input_microusd_per_million"],
+    ["imageInput", "image_input_microusd_per_million"],
+    ["textOutput", "text_output_microusd_per_million"],
+    ["imageOutput", "image_output_microusd_per_million"],
+  ]);
+
+  function imageUsageCostMicrousd(config, usage) {
+    if (!config || !usage || typeof usage !== "object") return null;
+    const buckets = [];
+    for (const [countKey, rateKey] of imageCostFields) {
+      const count = usage[countKey];
+      const rate = config[rateKey];
+      if (!Number.isSafeInteger(count) || count < 0 ||
+          !Number.isSafeInteger(rate) || rate < 0) return null;
+      buckets.push([count, rate]);
+    }
+    return costBucketsMicrousd(buckets);
+  }
+
+  function actualImageCostMicrousd(config, usage) {
+    if (!usage || typeof usage !== "object") return null;
+    // A verified, complete upstream cost (including explicit zero) supersedes
+    // token buckets. Missing/invalid upstream cost must not be treated as zero.
+    const cost = usage.providerCostMicrousd;
+    if (cost !== null && cost !== undefined) {
+      return Number.isSafeInteger(cost) && cost >= 0 ? cost : null;
+    }
+    return imageUsageCostMicrousd(config, usage);
+  }
+
+  function reserveImagePlan(config, trustedUpperBound, walletBalance) {
+    if (!Number.isSafeInteger(walletBalance) || walletBalance < 0) return null;
+    // Bounds must cover all billable dimensions, including reference images
+    // and text/thought output where applicable. Do not use a per-image average.
+    const reserveMicrousd = imageUsageCostMicrousd(config, trustedUpperBound);
+    if (reserveMicrousd === null) return null;
+    return { ok: walletBalance >= reserveMicrousd, reserveMicrousd };
+  }
+
   function estimatedPromptTokens(
     messages
   ) {
@@ -568,11 +611,26 @@ const WorkerModelPricing = (() => {
     requestedMaxOutput,
     walletBalance
   ) {
-    const estimatedInputTokens =
-      estimatedPromptTokens(
-        messages
-      );
-  
+    return reservePlanForInput(config, estimatedPromptTokens(messages), requestedMaxOutput, walletBalance);
+  }
+
+  // Native Vision with verified shared text/image input-token pricing only.
+  // The caller must obtain a conservative total input bound (including all
+  // text, image and provider overhead) from the exact authorized route.
+  // Routes with distinct image pricing need an explicit multimodal plan.
+  function reserveVisionPlan(config, trustedTotalInputUpperBound, requestedMaxOutput, walletBalance) {
+    if (config?.vision_shared_input_rate_verified !== true ||
+        !Number.isSafeInteger(trustedTotalInputUpperBound) || trustedTotalInputUpperBound <= 0 ||
+        !Number.isSafeInteger(requestedMaxOutput) || requestedMaxOutput <= 0 ||
+        requestedMaxOutput > MODEL_PRICING_MAX_OUTPUT ||
+        !Number.isSafeInteger(walletBalance) || walletBalance < 0) return null;
+    // Do not let a missing price coerce to zero in the legacy text helper.
+    if (!Number.isSafeInteger(config.input_microusd_per_million) || config.input_microusd_per_million < 0 ||
+        !Number.isSafeInteger(config.output_microusd_per_million) || config.output_microusd_per_million < 0) return null;
+    return reservePlanForInput(config, trustedTotalInputUpperBound, requestedMaxOutput, walletBalance);
+  }
+
+  function reservePlanForInput(config, estimatedInputTokens, requestedMaxOutput, walletBalance) {
     const rates =
       resolvedPricingRates(
         config,
@@ -809,6 +867,10 @@ const WorkerModelPricing = (() => {
     computedUsageCostMicrousd,
     actualUsageCostMicrousd,
     estimatedPromptTokens,
+    imageUsageCostMicrousd,
+    actualImageCostMicrousd,
+    reserveImagePlan,
+    reserveVisionPlan,
     reservePlan,
   });
 })();
@@ -828,6 +890,10 @@ const {
   computedUsageCostMicrousd,
   actualUsageCostMicrousd,
   estimatedPromptTokens,
+  imageUsageCostMicrousd,
+  actualImageCostMicrousd,
+  reserveImagePlan,
+  reserveVisionPlan,
   reservePlan,
 } = WorkerModelPricing;
 
@@ -839,6 +905,10 @@ export {
   computedUsageCostMicrousd,
   costBucketsMicrousd,
   estimatedPromptTokens,
+  imageUsageCostMicrousd,
+  actualImageCostMicrousd,
+  reserveImagePlan,
+  reserveVisionPlan,
   longContextActive,
   modelAllowed,
   modelConfig,
