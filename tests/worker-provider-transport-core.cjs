@@ -652,6 +652,57 @@ const jsonResponse = (body, status = 200) =>
     assert.equal(anthropicRequest.body.max_tokens, 300);
     assert.equal(anthropicRequest.body.system[0].text, "system");
 
+    // Native Vision uses exactly the selected RP model and one generation.
+    const image="data:image/jpeg;base64,"+Buffer.from([
+      255,216,255,192,0,11,8,0,64,0,64,1,1,17,0,255,218,0,8,1,1,0,0,63,0,0,255,217,
+    ]).toString("base64");
+    const visionMessages=[messages[0],{role:"user",content:[
+      {type:"text",text:"Look"},{type:"image_url",image_url:{url:image}}
+    ]}];
+    const vplan={ok:true,estimatedInputTokens:4000,effectiveMaxOutput:512};
+    const vconfig={provider:"gemini",model:"gemini-3-flash-preview",vision_shared_input_rate_verified:true,
+      input_microusd_per_million:500000,output_microusd_per_million:3000000};
+    const before=requests.length;
+    const denied=await providerCall(geminiEnv,"gemini",vconfig.model,visionMessages,512,null,"","vision",undefined,vconfig);
+    assert.equal(denied.category,"media_route_unverified");
+    assert.equal(requests.length,before);
+    const vgemini=await providerCall(geminiEnv,"gemini",vconfig.model,visionMessages,512,null,"","vision",undefined,vconfig,vplan);
+    assert.equal(vgemini.ok,true);
+    assert.equal(requests.length,before+1);
+    assert.equal(requests.at(-1).body.model,vconfig.model);
+    assert.deepEqual(requests.at(-1).body.payload.contents[0].parts,[
+      {text:"Look"},{inlineData:{mimeType:"image/jpeg",data:image.split(",")[1]}}
+    ]);
+    assert.equal(requests.at(-1).init.redirect,"error");
+    assert.deepEqual(vgemini.mediaUsage,{input:120,freshInput:80,cached:40,cacheWrite:0,output:30,reasoning:5});
+    const emptyConfig={...vconfig,model:"gemini-no-candidates"};
+    const vempty=await providerCall(geminiEnv,"gemini",emptyConfig.model,visionMessages,512,null,"","vision",undefined,emptyConfig,vplan);
+    assert.equal(vempty.ok,false);
+    assert.equal(vempty.mediaUsage.input,100);
+    assert.equal(vempty.mediaUsage.output,0);
+    const blockedConfig={...vconfig,model:"gemini-blocked"};
+    const vblocked=await providerCall(geminiEnv,"gemini",blockedConfig.model,visionMessages,512,null,"","vision",undefined,blockedConfig,vplan);
+    assert.equal(vblocked.mediaUsage,null,"missing usage is not zero");
+    const orConfig={provider:"openrouter",model:"openai/test-model",vision_shared_input_rate_verified:true,
+      vision_openrouter_price_guard_verified:true,input_microusd_per_million:100000,output_microusd_per_million:200000,
+      long_context_threshold_tokens:1000,long_context_input_microusd_per_million:300000,long_context_output_microusd_per_million:400000};
+    const vrouter=await providerCall({OPENROUTER_API_KEY:"or-secret"},"openrouter",orConfig.model,visionMessages,512,null,"","vision",undefined,orConfig,vplan);
+    assert.equal(vrouter.ok,true);
+    assert.equal(vrouter.mediaUsage.providerCostMicrousd,123);
+    assert.deepEqual(requests.at(-1).body.messages,visionMessages);
+    assert.deepEqual(requests.at(-1).body.provider,{max_price:{prompt:0.3,completion:0.4},allow_fallbacks:false});
+    const orBlocked={...orConfig,model:"openai/content-filter"};
+    const vb=await providerCall({OPENROUTER_API_KEY:"or-secret"},"openrouter",orBlocked.model,visionMessages,512,null,"","vision",undefined,orBlocked,vplan);
+    assert.equal(vb.ok,false);
+    assert.equal(vb.mediaUsage.providerCostMicrousd,0);
+    const relayClaude={...orConfig,model:"anthropic/claude-sonnet-4.5"};
+    const countBefore=requests.length;
+    const vclaude=await providerCall({...geminiEnv,AWS_OPENROUTER_PLAYERS:"p"},"openrouter",relayClaude.model,visionMessages,512,{id:"p"},"","vision",undefined,relayClaude,vplan);
+    assert.equal(vclaude.ok,false);
+    assert.equal(requests.length,countBefore+1,"no automatic retry on the paid Vision path");
+    assert.equal(vclaude.mediaUsage,null);
+    assert.equal(requests.at(-1).body.messages.at(-1).content[1].image_url.url,image);
+
     const failure = providerFailureResponse(
       { category: "provider_http_error", upstreamStatus: 429 },
       "req-test"
