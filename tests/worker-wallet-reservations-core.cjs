@@ -267,5 +267,14 @@ function pending(id) {
   assert.equal(balance(),63800);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM wallet_reservations WHERE state='media_held'").get().n,0);
 
+  await mediaRequest('media-free-success');
+  assert.equal((await mediaSettle('media-free-success',{outcome:'not_dispatched'})).error,'conflicting_media_usage');
+  const freeSuccess=await mediaSettle('media-free-success',{usage:{providerCostMicrousd:0}});
+  assert.equal(freeSuccess.settlement_status,'ok');
+  assert.equal(freeSuccess.charged_microusd,0);
+  assert.equal(balance(),63800);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE request_id='media-free-success'").get().n,1);
+  assert.equal(sqlite.prepare("SELECT state FROM wallet_reservations WHERE request_id='media-free-success'").get().state,'settled');
+
   console.log('wallet reservation SQL transaction tests passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
