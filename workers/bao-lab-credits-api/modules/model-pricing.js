@@ -103,6 +103,10 @@ const WorkerModelPricing = (() => {
     return modelConfigs(env).find(m=>m?.media_kind==="image_generation" && m.provider===provider && m.model===model) || null;
   }
 
+  // Release requires an explicit server switch and per-route verified evidence.
+  // Existing text configurations remain untouched; no model is enabled by default.
+  function hostedMediaReleased(env) { return env?.HOSTED_MEDIA_ENABLED==="1"; }
+
   function modelAllowed(
     env,
     provider,
@@ -918,6 +922,7 @@ const WorkerModelPricing = (() => {
     modelConfigs,
     modelConfig,
     imageModelConfig,
+    hostedMediaReleased,
     modelAllowed,
     pricingRate,
     longContextActive,
@@ -944,6 +949,7 @@ const {
   modelConfigs,
   modelConfig,
   imageModelConfig,
+  hostedMediaReleased,
   modelAllowed,
   pricingRate,
   longContextActive,
@@ -983,6 +989,7 @@ export {
   modelAllowed,
   modelConfig,
   imageModelConfig,
+  hostedMediaReleased,
   modelConfigs,
   openRouterPriceGuard,
   pricingRate,
