@@ -400,6 +400,9 @@
       add(wrap,icon,$('span','bp-app-name',label));grid.append(wrap);
     });
     content.append(grid);
+    if(window.BAOPhoneStoryCore?.revealedPhones(ownerState?.phoneUI).length){
+      content.append(button('查看過的角色手機','revealed','bp-notification-summary'));
+    }
 
     // Keep authored weather and agenda available without turning the
     // desktop into a mandatory summary of the character's life.
@@ -428,7 +431,24 @@
     const dark = page === 'x';
     add(screen,statusbar(dark));
     const area = $('div','bp-app-page '+(dark?'bp-dark-app':''));
-    if (page === 'notifications') {
+    if (page === 'revealed') {
+      const rows=window.BAOPhoneStoryCore?.revealedPhones(ownerState?.phoneUI)||[];
+      const owners=[...new Map(rows.map(row=>[row.ownerId,row.ownerName])).entries()];
+      const selected=owners.find(([id])=>id===subpage);
+      add(area,appHeader(selected?selected[1]+' 的手機':'查看過的角色手機'));
+      if(selected){
+        area.append($('p','bp-muted','僅回看故事中已經看見的內容，不是即時存取。'));
+        const labels={message:'訊息',note:'筆記',call:'通話',search:'搜尋',schedule:'行程'};
+        for(const row of rows.filter(item=>item.ownerId===selected[0])){
+          const card=$('section','bp-note-item');
+          add(card,$('strong','',labels[row.kind]+(row.time?' · '+row.time:'')),$('p','bp-document',row.text));
+          area.append(card);
+        }
+      }else{
+        for(const [id,name] of owners)area.append(button(name+' 的手機','revealed:'+id,'bp-friend'));
+        if(!owners.length)emptyState(area,'目前沒有查看紀錄','只有故事中實際看見的角色手機內容才會留在這裡。');
+      }
+    } else if (page === 'notifications') {
       add(area,appHeader('手機新動態'));
       if(currentNotices().some(item=>!item.read))renderNotices(area);
       else emptyState(area,'目前沒有未讀動態','故事裡實際收到的新訊息或文件，會在這裡提醒你。');
@@ -1113,7 +1133,7 @@
   }
   function goBack(){
     if(page==='spotify' && expanded){expanded=false;return render();}
-    if(['kakao','photos','notes','x'].includes(page) && subpage){subpage='';return render();}
+    if(['kakao','photos','notes','x','revealed'].includes(page) && subpage){subpage='';return render();}
     return enterHome();
   }
   function onAction(e) {
@@ -1127,6 +1147,11 @@
     if (action==='unlock')return enterHome();
     if (action==='home')return enterHome();
     if (action==='notifications'){page='notifications';subpage='';render();return;}
+    if(action==='revealed'){page='revealed';subpage='';render();return;}
+    if(action.startsWith('revealed:')&&page==='revealed'){
+      const id=action.slice(9);
+      if(window.BAOPhoneStoryCore?.revealedPhones(ownerState?.phoneUI).some(row=>row.ownerId===id)){subpage=id;render();}return;
+    }
     if (action==='back') return goBack();
     if (action.startsWith('app:')) {
       const next=action.slice(4);
@@ -1200,7 +1225,7 @@
     void voicePanel?.refresh();
     if(page==='kakao'&&subpage==='chat')updateContactPresence(root.querySelector('[data-phone-presence]'),config,ownerState,activeThread);
     // Keep active media and focused messaging surfaces intact.
-    if ((page === 'photos' || page === 'notes') || page === 'home' || page === 'lock' || page === 'phone' || page === 'x' ||
+    if ((page === 'photos' || page === 'notes') || page === 'home' || page === 'lock' || page === 'phone' || page === 'x' || page === 'revealed' ||
         (page === 'kakao' && subpage !== 'chat')) render();
   };
   // Read-only exact recipient check for a previously confirmed call
