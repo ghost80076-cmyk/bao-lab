@@ -201,6 +201,25 @@
   const validAccountSession = () => validLegacySession() || accountCookieHint();
   // Authenticated media requests use the same account session; no BYOK key.
   // Never automatically retry a billable request or fall back to another model.
+  let mediaAccess=null;
+  const refreshMediaAccess=async()=>{
+    mediaAccess=null;
+    if(!validAccountSession())return null;
+    try{
+      const token=accountToken(),legacy=/^yb_s_[A-Za-z0-9_-]{30,}$/.test(token);
+      const response=await fetch(BASE+"/me",{credentials:legacy?"omit":"include",
+        headers:legacy?{Authorization:"Bearer "+token}:{},redirect:"error"});
+      if(!response.ok)return null;
+      const profile=await response.json();
+      if(profile?.membership?.active!==true || profile.hosted_media_available!==true)return null;
+      mediaAccess={visionModels:Array.isArray(profile.hosted_vision_models)?profile.hosted_vision_models:[],
+        imageModels:Array.isArray(profile.hosted_image_models)?profile.hosted_image_models:[]};
+      return mediaAccess;
+    }catch{return null;}
+  };
+  const hostedVisionAvailable=config=>validAccountSession() && isAccountConnection(config) &&
+    mediaAccess?.visionModels.some(m=>m?.provider===hostedProviderFor(config.model)&&m?.model===config.model)===true;
+  const hostedImageModels=()=>validAccountSession()?(mediaAccess?.imageModels||[]):[];
   const mediaErrorText={
     unauthorized:"請先登入夜灣帳號。",media_membership_required:"燈火圖片服務需要有效會員資格。",
     hosted_media_unavailable:"燈火圖片服務尚未開放，仍可使用自己的圖片 API。",
@@ -714,7 +733,7 @@
     isAccountConnection,
     isAccountReady,
     prepareAccountConfig,
-    mediaQuote,confirmMedia,mediaExecute,
+    mediaQuote,confirmMedia,mediaExecute,refreshMediaAccess,hostedVisionAvailable,hostedImageModels,
     contextBudget: () => lastContextBudget ? { ...lastContextBudget } : null
   });
 })();
