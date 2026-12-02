@@ -170,5 +170,102 @@ function pending(id) {
     assert.equal(balance(), 970);
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM wallet_reservations WHERE state='held'").get().n, 0);
   } finally { global.fetch = originalFetch; }
+  // Real wallet SQL + isolated media service boundary. No live transport.
+  const {reserveUsdMediaRequest,settleUsdMediaRequest}=await import(pathToFileURL(path.join(__dirname,
+    '../workers/bao-lab-credits-api/modules/cost-chat-settlement.js')).href);
+  sqlite.exec("UPDATE wallets SET balance_microusd=100000 WHERE player_id='p'");
+  const mediaConfig={provider:'openai',model:'gpt-image-test',
+    text_input_microusd_per_million:5000000,image_input_microusd_per_million:8000000,
+    text_output_microusd_per_million:0,image_output_microusd_per_million:30000000};
+  const bound={textInput:1000,imageInput:0,textOutput:0,imageOutput:1000};
+  const mediaRequest=(id,extra={})=>reserveUsdMediaRequest(db,{
+    player,memberAuthorized:true,routeVerified:true,requestId:id,kind:'image_generation',
+    config:mediaConfig,pricingVersion:'media-test-v1',trustedUpperBound:bound,...extra,
+  });
+  const mediaSettle=(id,extra={})=>settleUsdMediaRequest(db,{
+    requestId:id,playerId:'p',config:mediaConfig,pricingVersion:'media-test-v1',
+    outcome:'success',usage:bound,...extra,
+  });
+  assert.equal((await mediaRequest('not-member',{memberAuthorized:false})).error,'media_membership_required');
+  assert.equal((await mediaRequest('unknown-route',{routeVerified:false})).error,'media_route_unverified');
+  assert.equal((await mediaRequest('no-bound',{trustedUpperBound:null})).error,'media_pricing_unverified');
+  assert.equal((await mediaRequest('too-expensive',{trustedUpperBound:{...bound,imageOutput:100000}})).error,'insufficient_wallet_balance');
+  assert.equal(balance(),100000);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM api_usage WHERE request_kind='image_generation'").get().n,0);
+
+  const first=await mediaRequest('media-refused');
+  assert.equal(first.ok,true);
+  assert.equal(first.plan.reserveMicrousd,35000);
+  assert.equal(balance(),65000);
+  assert.equal((await mediaRequest('media-refused')).error,'duplicate_media_request');
+  assert.equal(balance(),65000);
+  assert.equal((await mediaSettle('media-refused',{playerId:'another'})).error,'media_reservation_mismatch');
+  assert.equal((await mediaSettle('media-refused',{pricingVersion:'wrong'})).error,'media_reservation_mismatch');
+  assert.equal((await mediaSettle('media-refused',{outcome:'provider_rejected',usage:null})).settlement_status,'media_reconciliation_pending');
+  assert.equal(balance(),65000);
+  sqlite.exec("UPDATE wallet_reservations SET created_at=datetime('now','-31 minutes') WHERE request_id='media-refused'");
+  await recoverExpiredWalletReservations(db,'p');
+  assert.equal(sqlite.prepare("SELECT state FROM wallet_reservations WHERE request_id='media-refused'").get().state,'media_held');
+  assert.equal(balance(),65000,'legacy timeout must not refund media');
+  await settle('media-refused',0,{refund:true,status:'failed'});
+  assert.equal(balance(),65000,'legacy settlement cannot consume media hold');
+  const rejected=await mediaSettle('media-refused',{outcome:'provider_rejected',usage:{...bound,imageOutput:0}});
+  assert.equal(rejected.charged_microusd,5000);
+  assert.equal(rejected.actual_cost_microusd,5000);
+  assert.equal(rejected.settlement_status,'media_failed_charged');
+  assert.equal(balance(),95000);
+  assert.deepEqual(await mediaSettle('media-refused',{usage:{providerCostMicrousd:10000}}),rejected);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE request_id='media-refused'").get().n,1);
+
+  assert.equal((await mediaRequest('media-success')).ok,true);
+  assert.equal(balance(),60000);
+  const success=await mediaSettle('media-success');
+  assert.equal(success.charged_microusd,35000);
+  assert.equal(success.settlement_status,'ok');
+  assert.equal(balance(),60000);
+
+  await mediaRequest('media-over');
+  const over=await mediaSettle('media-over',{usage:{providerCostMicrousd:40000}});
+  assert.equal(over.actual_cost_microusd,40000);
+  assert.equal(over.charged_microusd,35000,'never exceed authorized reservation');
+  assert.equal(over.settlement_status,'over_budget');
+  assert.equal(balance(),25000);
+  sqlite.exec("UPDATE wallets SET balance_microusd=100000 WHERE player_id='p'");
+
+  await mediaRequest('media-unbilled');
+  assert.equal((await mediaSettle('media-unbilled',{confirmedUnbilled:true})).error,'conflicting_media_usage');
+  const free=await mediaSettle('media-unbilled',{outcome:'provider_error',usage:null,confirmedUnbilled:true});
+  assert.equal(free.charged_microusd,0);
+  assert.equal(free.settlement_status,'media_failed_no_charge');
+  assert.equal(balance(),100000);
+
+  await mediaRequest('media-platform');
+  const platform=await mediaSettle('media-platform',{outcome:'platform_fault'});
+  assert.equal(platform.actual_cost_microusd,35000);
+  assert.equal(platform.charged_microusd,0);
+  assert.equal(balance(),100000);
+
+  await mediaRequest('media-rollback');
+  failLedger=true;
+  await assert.rejects(mediaSettle('media-rollback'),/injected ledger failure/);
+  assert.equal(balance(),65000);
+  assert.equal(sqlite.prepare("SELECT state FROM wallet_reservations WHERE request_id='media-rollback'").get().state,'media_held');
+  failLedger=false;
+  await mediaSettle('media-rollback');
+  assert.equal(balance(),65000);
+
+  const visionConfig={provider:'gemini',model:'vision-test',vision_shared_input_rate_verified:true,
+    input_microusd_per_million:1000000,output_microusd_per_million:2000000};
+  const vision=await mediaRequest('media-vision',{kind:'vision',config:visionConfig,
+    trustedUpperBound:2000,requestedMaxOutput:1000});
+  assert.equal(vision.plan.reserveMicrousd,4000);
+  assert.equal(balance(),61000);
+  const visionUsage={input:1000,freshInput:1000,cached:0,cacheWrite:0,output:100,reasoning:0};
+  assert.equal((await mediaSettle('media-vision',{config:visionConfig,usage:{...visionUsage,input:999}})).settlement_status,'media_reconciliation_pending');
+  const visionResult=await mediaSettle('media-vision',{config:visionConfig,usage:visionUsage});
+  assert.equal(visionResult.charged_microusd,1200);
+  assert.equal(balance(),63800);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM wallet_reservations WHERE state='media_held'").get().n,0);
+
   console.log('wallet reservation SQL transaction tests passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
