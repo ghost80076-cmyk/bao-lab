@@ -286,6 +286,14 @@ function pending(id) {
   // Full internal Vision journey: authenticated session -> exact model ->
   // one mocked upstream generation -> actual transaction -> safe response.
   const visionPlayer={...player,enabled:1,auth_type:'session'};
+  const {ensureAccountMemberships,accountMembership}=await import(pathToFileURL(path.join(__dirname,
+    '../workers/bao-lab-credits-api/modules/session-auth.js')).href);
+  sqlite.exec("CREATE TABLE players(id TEXT PRIMARY KEY,enabled INTEGER); CREATE TABLE accounts(player_id TEXT PRIMARY KEY,enabled INTEGER); INSERT INTO players VALUES('p',1); INSERT INTO accounts VALUES('p',1)");
+  await ensureAccountMemberships(db);
+  assert.equal((await accountMembership(db,visionPlayer)).active,false);
+  sqlite.exec("INSERT INTO account_memberships(player_id,expires_at) VALUES('p','2099-01-01T00:00:00.000Z')");
+  assert.equal((await accountMembership(db,visionPlayer)).active,true);
+  assert.equal((await accountMembership(db,{...visionPlayer,auth_type:'legacy'})).active,false);
   const image="data:image/jpeg;base64,"+Buffer.from([
     255,216,255,192,0,11,8,0,64,0,64,1,1,17,0,255,218,0,8,1,1,0,0,63,0,0,255,217,
   ]).toString("base64");
@@ -309,6 +317,15 @@ function pending(id) {
     const nonMember=await runUsdVisionRequest(venv,db,visionPlayer,{...visionBody,memberAuthorized:true},
       {...trustedVision("nonmember"),memberAuthorized:false});
     assert.equal(nonMember.error,"media_membership_required");
+    assert.equal(calls,0);
+    sqlite.exec("UPDATE account_memberships SET expires_at='2000-01-01T00:00:00.000Z' WHERE player_id='p'");
+    const expiredMember=await runUsdVisionRequest(venv,db,visionPlayer,visionBody,trustedVision("expired-member"));
+    assert.equal(expiredMember.error,"media_membership_required");
+    sqlite.exec("UPDATE account_memberships SET expires_at='2099-01-01T00:00:00.000Z' WHERE player_id='p'");
+    sqlite.exec("UPDATE accounts SET enabled=0 WHERE player_id='p'");
+    const disabledMember=await runUsdVisionRequest(venv,db,visionPlayer,visionBody,trustedVision("disabled-member"));
+    assert.equal(disabledMember.error,"media_membership_required");
+    sqlite.exec("UPDATE accounts SET enabled=1 WHERE player_id='p'");
     assert.equal(calls,0);
     const wrong=await runUsdVisionRequest(venv,db,visionPlayer,{...visionBody,model:"other-model"},trustedVision("wrong-route"));
     assert.equal(wrong.error,"media_route_unverified");
