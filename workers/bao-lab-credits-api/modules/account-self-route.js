@@ -16,6 +16,7 @@ import { hostedMediaCatalog } from "./cost-chat-settlement.js";
 import {
   playerFor,
   accountMembership,
+  accountFounderNumber,
   tokenFrom,
   withSessionCookie,
 } from "./session-auth.js";
@@ -89,6 +90,7 @@ async function meRoute(
         );
 
   const membership=await accountMembership(db,player);
+  const founder_number=await accountFounderNumber(db,player);
   const media=await hostedMediaCatalog(env,db,player,membership);
   const response =
     json({
@@ -107,6 +109,7 @@ async function meRoute(
     auth_type:
       player.auth_type,
     membership,
+    founder_number,
     ...media,
 
     billing_mode:
