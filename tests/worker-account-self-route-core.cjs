@@ -90,6 +90,7 @@ assert.match(
             };
           }
           if (/FROM api_usage/.test(query)) return { n: 7 };
+          if (/FROM account_memberships/.test(query)) return {active:1,expires_at:'2099-01-01T00:00:00.000Z'};
           throw new Error("unexpected query: " + query);
         },
       };
@@ -110,6 +111,8 @@ assert.match(
     username: "nightpilot",
     display_name: "Night Pilot",
     auth_type: "session",
+    membership:{active:true,expires_at:"2099-01-01T00:00:00.000Z"},
+    hosted_media_available:false,
     billing_mode: COST_BILLING_MODE,
     legacy_balance_credits: 765,
     legacy_credit_unit: "100_tokens",
@@ -123,7 +126,9 @@ assert.match(
     response.headers.get("set-cookie") || "",
     new RegExp("^__Host-yorubay_session=" + sessionToken.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&"))
   );
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
+  assert.match(calls[2].query,/datetime\(m.expires_at\)>datetime\('now'\)/);
+  assert.deepEqual(calls[2].args,['player-1']);
   assert.match(calls[1].query, /request_kind\s*=\s*'chat'/);
   assert.deepEqual(calls[1].args, ["player-1"]);
 
