@@ -6,6 +6,7 @@ import {
   estimatedPromptTokens,
   modelConfig,
   openRouterPriceGuard,
+  providerCostMicrousd,
 } from "./model-pricing.js";
 
 import {
@@ -13,6 +14,8 @@ import {
   safeInt,
   usageInt,
 } from "./number-utils.js";
+
+import { normalizeVisionMessages, hostedVisionGeminiParts } from "./chat-input.js";
 
 import {
   playerUsesAwsOpenRouter,
@@ -767,6 +770,38 @@ const WorkerProviderTransport = (() => {
     };
   }
 
+  // Only trusted upstream usage, not an estimated amount or the HTTP outcome.
+  // OpenRouter requires its complete reported cost; a text-only rate estimate
+  // cannot account for additional image/provider charges.
+  function normalizeHostedVisionUsage(provider, payload) {
+    const count = n => Number.isSafeInteger(n) && n>=0 && n<=1_000_000_000;
+    if (provider === "openrouter") {
+      const u=payload?.usage;
+      if (!u || typeof u.cost!=="number" || !Number.isFinite(u.cost) || u.cost<0) return null;
+      const cost=providerCostMicrousd(u.cost);
+      if (!Number.isSafeInteger(cost) || cost>1_000_000_000_000) return null;
+      const input=u.prompt_tokens,output=u.completion_tokens,
+        cached=u.prompt_tokens_details?.cached_tokens??0,
+        cacheWrite=u.prompt_tokens_details?.cache_write_tokens??0,
+        reasoning=u.completion_tokens_details?.reasoning_tokens??0;
+      if (![input,output,cached,cacheWrite,reasoning].every(count) ||
+          cached+cacheWrite>input || reasoning>output) return {providerCostMicrousd:cost};
+      return {input,freshInput:input-cached-cacheWrite,cached,cacheWrite,output,reasoning,providerCostMicrousd:cost};
+    }
+    if (provider !== "gemini") return null;
+    const u=payload?.usageMetadata;
+    if (!u || (u.toolUsePromptTokenCount??0)!==0 ||
+        (u.toolUsePromptTokensDetails?.length??0)!==0 ||
+        (u.serviceTier!==undefined && !["standard","unspecified"].includes(u.serviceTier))) return null;
+    const input=u.promptTokenCount,cached=u.cachedContentTokenCount??0,
+      reasoning=u.thoughtsTokenCount??0,candidates=u.candidatesTokenCount??0,
+      total=u.totalTokenCount;
+    const output=candidates+reasoning;
+    if (![input,cached,reasoning,candidates,total,output].every(count) ||
+        cached>input || input+output!==total) return null;
+    return {input,freshInput:input-cached,cached,cacheWrite:0,output,reasoning};
+  }
+
   async function providerCall(
     env,
     provider,
@@ -777,7 +812,8 @@ const WorkerProviderTransport = (() => {
     sessionId = "",
     requestKind = "chat",
     responseFormat = undefined,
-    pricingSnapshot = undefined
+    pricingSnapshot = undefined,
+    visionPlan = undefined
   ) {
     let attemptCount = 0;
     const fetchGeneration = (...args) => { attemptCount += 1; return fetch(...args); };
@@ -793,16 +829,37 @@ const WorkerProviderTransport = (() => {
         model
       );
   
+    const vision = requestKind === "vision";
+    // The HTTP route is not enabled yet. This internal transport is usable
+    // only after a server-verified reservation for the exact selected route.
+    if (vision) {
+      const prepared=normalizeVisionMessages(messages);
+      if (!prepared || !pricingSnapshot || pricingSnapshot.provider!==provider ||
+          pricingSnapshot.model!==model || pricingSnapshot.vision_shared_input_rate_verified!==true ||
+          !visionPlan || visionPlan.ok!==true ||
+          !Number.isSafeInteger(visionPlan.estimatedInputTokens) || visionPlan.estimatedInputTokens<=0 ||
+          visionPlan.effectiveMaxOutput!==maxOutput || responseFormat!==undefined ||
+          !["gemini","openrouter"].includes(provider) ||
+          (provider==="openrouter" && pricingSnapshot.vision_openrouter_price_guard_verified!==true))
+        return {ok:false,category:"media_route_unverified",attemptCount:0,mediaUsage:null};
+      messages=prepared.messages;
+    } else if (visionPlan!==undefined) {
+      return {ok:false,category:"media_route_unverified",attemptCount:0,mediaUsage:null};
+    }
+
     const openRouterGuard =
       provider ===
         "openrouter"
         ? openRouterPriceGuard(
             configuredModel,
-            estimatedPromptTokens(
+            vision ? visionPlan.estimatedInputTokens : estimatedPromptTokens(
               messages
             )
           )
         : null;
+
+    if (vision && provider==="openrouter" && !openRouterGuard)
+      return {ok:false,category:"media_route_unverified",attemptCount:0,mediaUsage:null};
 
     const openRouterMessages =
       provider ===
@@ -904,7 +961,7 @@ const WorkerProviderTransport = (() => {
                   maxOutput,
   
                 openrouter_provider:
-                  openRouterGuard
+                  vision ? {...openRouterGuard.provider,allow_fallbacks:false} : openRouterGuard
                     ?.provider,
   
                 ...(sessionId
@@ -960,7 +1017,7 @@ const WorkerProviderTransport = (() => {
                   false,
   
                 provider:
-                  openRouterGuard
+                  vision ? {...openRouterGuard.provider,allow_fallbacks:false} : openRouterGuard
                     ?.provider,
   
                 ...(sessionId
@@ -1077,12 +1134,14 @@ const WorkerProviderTransport = (() => {
                   ? "model"
                   : "user",
   
-              parts: [
-                {
-                  text:
-                    m.content,
-                },
-              ],
+              parts: vision && Array.isArray(m.content)
+                ? hostedVisionGeminiParts(m.content)
+                : [
+                  {
+                    text:
+                      m.content,
+                  },
+                ],
             })
           );
   
@@ -1247,6 +1306,7 @@ const WorkerProviderTransport = (() => {
         await fetchGeneration(
           endpoint,
           {          ...init,
+            ...(vision ? {redirect:"error"} : {}),
   
             signal:
               AbortSignal.timeout(
@@ -1299,7 +1359,7 @@ const WorkerProviderTransport = (() => {
     }
   
     if (
-      !response.ok &&
+      !vision && !response.ok &&
       provider ===
         "openrouter" &&
       usingAwsRelay &&
@@ -1416,6 +1476,7 @@ const WorkerProviderTransport = (() => {
     if (
       !response.ok
     ) {
+      const mediaUsage = vision ? normalizeHostedVisionUsage(provider, await response.clone().json().catch(()=>null)) : undefined;
       const providerErrorType = provider === "openrouter" && response.status === 403
         ? openRouterErrorType(await response.clone().json().catch(() => null))
         : null;
@@ -1466,6 +1527,7 @@ const WorkerProviderTransport = (() => {
   
         category,
         providerErrorType,
+        ...(vision ? {mediaUsage} : {}),
   
         upstreamStatus:
           response.status,
@@ -1514,6 +1576,7 @@ const WorkerProviderTransport = (() => {
           ok: false, route, attemptCount, elapsedMs: Math.max(0, Date.now() - transportStartedAt),
           requestBytes, transportTimeoutMs, category: "provider_request_failed",
           providerErrorType: openRouterErrorType(data),
+          ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {}),
           input: usageInt(data.usage?.prompt_tokens),
           output: usageInt(data.usage?.completion_tokens),
         };
@@ -1642,6 +1705,7 @@ const WorkerProviderTransport = (() => {
         generationId:
           generationId ||
           null,
+        ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {}),
 
         category:
           "provider_empty_text",
@@ -1839,6 +1903,7 @@ const WorkerProviderTransport = (() => {
         !!text.trim(),
   
       generationId: data.responseId || null,
+      ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {}),
       text,
   
       input,
