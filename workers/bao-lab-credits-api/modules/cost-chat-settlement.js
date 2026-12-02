@@ -33,6 +33,7 @@ import {
   reserveImagePlan,
   reserveVisionPlan,
   modelConfig,
+  imageModelConfig,
   reservePlan,
   usageForStorage,
 } from "./model-pricing.js";
@@ -940,6 +941,75 @@ async function settleUsdMediaRequest(db, {
       finish_reason:result.finishReason||null,usage:settlement};
   }
 
+  // Public-route preflight uses only server-reviewed exact-route bounds. A
+  // quote contains no prompt/image and must be recomputed before dispatch.
+  async function prepareUsdMediaQuote(env,db,player,kind,body) {
+    if (!(await accountMembership(db,player)).active)
+      return {ok:false,error:"media_membership_required"};
+    if (!player.wallet_enabled || player.wallet_billing_mode!==COST_BILLING_MODE)
+      return {ok:false,error:"wallet_disabled"};
+    if (!body || typeof body!=="object" || !["vision","image_generation"].includes(kind) ||
+        typeof body.provider!=="string" || typeof body.model!=="string")
+      return {ok:false,error:"invalid_media_request"};
+    let config, trustedUpperBound, requestedMaxOutput, normalized;
+    if (kind==="vision") {
+      const selected=await resolveHostedRoute(db,env,body.provider,body.model);
+      if (selected.fallback) return {ok:false,error:"media_route_unverified"};
+      config=modelConfig(env,selected.provider,selected.model);
+      const prepared=normalizeVisionMessages(body.messages);
+      requestedMaxOutput=body.max_output_tokens;
+      const sessionId=normalizeHostedSessionId(body.session_id);
+      if (!prepared || sessionId===null || !integer(requestedMaxOutput,1,8192) ||
+          body.response_format!==undefined ||
+          (body.request_kind!==undefined && body.request_kind!=="chat"))
+        return {ok:false,error:"invalid_media_request"};
+      if (!config || config.vision_shared_input_rate_verified!==true ||
+          !["gemini","openrouter"].includes(config.provider) ||
+          (config.provider==="openrouter" && config.vision_openrouter_price_guard_verified!==true) ||
+          !Number.isSafeInteger(config.vision_verified_input_upper_bound) ||
+          config.vision_verified_input_upper_bound<=0 ||
+          !Number.isSafeInteger(config.vision_verified_request_bytes) ||
+          prepared.bytes>config.vision_verified_request_bytes)
+        return {ok:false,error:"media_route_unverified"};
+      // Bound is a reviewed whole-request upper limit, not base64/token math.
+      trustedUpperBound=config.vision_verified_input_upper_bound;
+      normalized={provider:config.provider,model:config.model,messages:prepared.messages,
+        request_kind:"chat",max_output_tokens:requestedMaxOutput,...(sessionId?{session_id:sessionId}:{})};
+    } else {
+      config=imageModelConfig(env,body.provider,body.model);
+      if (!config || config.image_generation_verified!==true)
+        return {ok:false,error:"media_route_unverified"};
+      normalized={provider:body.provider,model:body.model,prompt:body.prompt,ratio:body.ratio,
+        quality:body.quality,reference:body.reference??null,referenceAuthorized:body.referenceAuthorized===true};
+      if (!prepareHostedImageRequest(env,config,normalized))
+        return {ok:false,error:"invalid_media_request_or_route"};
+      // Exact quality/size/reference-mode bound, not a fixed average image price.
+      const key=body.ratio+"|"+body.quality+"|"+(normalized.reference?"reference":"text");
+      trustedUpperBound=config.image_verified_bounds?.[key];
+      if (!trustedUpperBound || !["textInput","imageInput","textOutput","imageOutput"].every(k=>mediaTokens(trustedUpperBound[k])))
+        return {ok:false,error:"media_pricing_unverified"};
+      if (normalized.reference && trustedUpperBound.imageInput===0)
+        return {ok:false,error:"media_pricing_unverified"};
+    }
+    const pricingVersion=config.media_pricing_version;
+    const priceHash=await boundMediaPricingVersion(config,pricingVersion,kind);
+    if (!priceHash) return {ok:false,error:"media_pricing_unverified"};
+    const plan=kind==="vision"?reserveVisionPlan(config,trustedUpperBound,requestedMaxOutput,Number.MAX_SAFE_INTEGER):
+      reserveImagePlan(config,trustedUpperBound,Number.MAX_SAFE_INTEGER);
+    if (!plan?.ok || !mediaMoney(plan.reserveMicrousd)) return {ok:false,error:"media_pricing_unverified"};
+    const wallet=await db.prepare("SELECT balance_microusd, enabled FROM wallets WHERE player_id=?")
+      .bind(player.id).first();
+    if (!wallet || wallet.enabled!==1 || !mediaMoney(wallet.balance_microusd))
+      return {ok:false,error:"wallet_disabled"};
+    if (wallet.balance_microusd<plan.reserveMicrousd)
+      return {ok:false,error:"insufficient_wallet_balance"};
+    const quoteId=await sha256Hex(JSON.stringify([player.id,kind,priceHash,normalized,trustedUpperBound,plan.reserveMicrousd]));
+    return {ok:true,quote:{quote_id:quoteId,provider:config.provider,model:config.model,
+      max_microusd:plan.reserveMicrousd,wallet_balance_microusd:wallet.balance_microusd,pricing_version:priceHash},
+      normalized,trusted:{memberAuthorized:true,routeVerified:true,config,pricingVersion,trustedUpperBound,
+        confirmedMaxMicrousd:plan.reserveMicrousd}};
+  }
+
   // Server-only image service: the trusted quote must cover the exact prompt,
   // reference, dimensions and quality. Never accept a client-supplied bound.
   async function runUsdImageRequest(env, db, player, body, trusted) {
@@ -978,6 +1048,7 @@ async function settleUsdMediaRequest(db, {
     costUsdChatRoute,
     runUsdImageRequest,
     runUsdVisionRequest,
+    prepareUsdMediaQuote,
     reserveUsdMediaRequest,
     settleUsdMediaRequest,
   });
@@ -987,6 +1058,7 @@ const {
   costUsdChatRoute,
   runUsdImageRequest,
   runUsdVisionRequest,
+  prepareUsdMediaQuote,
   reserveUsdMediaRequest,
   settleUsdMediaRequest,
 } = WorkerCostChatSettlement;
@@ -996,6 +1068,7 @@ export {
   costUsdChatRoute,
   runUsdImageRequest,
   runUsdVisionRequest,
+  prepareUsdMediaQuote,
   reserveUsdMediaRequest,
   settleUsdMediaRequest,
 };
