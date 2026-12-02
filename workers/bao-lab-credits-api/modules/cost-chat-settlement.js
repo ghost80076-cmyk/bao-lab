@@ -837,7 +837,9 @@ async function settleUsdMediaRequest(db, {
     actual_cost_microusd:null,charged_microusd:null,
   };
   const {actualCost,stored}=verified;
-  const refund=outcome==="platform_fault" || actualCost===0;
+  if (outcome==="not_dispatched" && actualCost!==0)
+    return {ok:false,error:"conflicting_media_usage"};
+  const refund=outcome==="platform_fault" || (actualCost===0 && outcome!=="success");
   const status=outcome==="platform_fault"?"media_platform_fault":
     outcome==="success"?"ok":actualCost===0?"media_failed_no_charge":"media_failed_charged";
   const settlement=await settleWallet(db,{
