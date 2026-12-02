@@ -133,5 +133,35 @@ const creditRequest = (requestKey, overrides = {}) => ({
   sqlite.exec('UPDATE wallets SET enabled = 1, balance_microusd = 9000000000000');
   assert.equal((await post(creditRequest(id(6), { payment_reference: '' }))).status, 409);
   assert.equal(balance(), 9000000000000);
+  // Reuse actual SQLite admin route for account entitlement. No wallet mutation.
+  sqlite.exec(`CREATE TABLE players(id TEXT PRIMARY KEY,enabled INTEGER);
+    CREATE TABLE accounts(player_id TEXT PRIMARY KEY,enabled INTEGER);
+    INSERT INTO players VALUES ('${playerId}',1); INSERT INTO accounts VALUES ('${playerId}',1);`);
+  const {accountMembership}=await import(pathToFileURL(path.join(__dirname,
+    '../workers/bao-lab-credits-api/modules/session-auth.js')).href);
+  const memberPath='/admin/players/'+playerId+'/membership';
+  const memberPost=async expiry=>adminPlayerMutationRoute(new Request('https://test.local'+memberPath,{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({expires_at:expiry})
+  }),memberPath,db);
+  const memberPlayer={id:playerId,auth_type:'session',enabled:1};
+  assert.equal((await memberPost('2000-01-01T00:00:00.000Z')).status,400);
+  assert.equal((await memberPost('not-a-date')).status,400);
+  assert.equal((await accountMembership(db,memberPlayer)).active,false);
+  const expiry='2099-01-01T00:00:00.000Z';
+  assert.equal((await memberPost(expiry)).status,200);
+  assert.deepEqual(await accountMembership(db,memberPlayer),{active:true,expires_at:expiry});
+  assert.equal((await memberPost(expiry)).status,200);
+  assert.equal(rows('account_memberships'),1);
+  sqlite.exec('UPDATE accounts SET enabled=0');
+  assert.equal((await accountMembership(db,memberPlayer)).active,false);
+  assert.equal((await memberPost(expiry)).status,409);
+  assert.equal((await memberPost(null)).status,200);
+  sqlite.exec('UPDATE accounts SET enabled=1');
+  assert.equal((await accountMembership(db,memberPlayer)).active,false);
+  assert.equal((await memberPost(expiry)).status,200);
+  assert.equal((await memberPost(null)).status,200);
+  assert.equal((await memberPost(null)).status,200);
+  assert.deepEqual(await accountMembership(db,memberPlayer),{active:false,expires_at:null});
+  assert.equal(balance(),9000000000000);
   console.log('wallet top-up atomicity and idempotency tests passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
