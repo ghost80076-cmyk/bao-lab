@@ -456,6 +456,7 @@ test('ordinary story turns may deliver a due NPC schedule message once, never be
 test('revealed private phones are per-character read-only observations in the existing story save',async({page})=>{
   await ready(page);
   const state=await page.evaluate(({OPEN,CLOSE})=>{
+    App.activeCharacter.phone_ui.userName='玩家';
     App.activeCharacter.phone_ui.contacts=[{id:'xia',name:'小夏'},{id:'man',name:'林曼'}];
     const a={ownerId:'xia',ownerName:'小夏',id:'n1',kind:'search',text:'雨港咖啡',quote:'小夏讓你看手機搜尋紀錄：雨港咖啡。'};
     const b={ownerId:'man',ownerName:'林曼',id:'n1',kind:'note',text:'週末買書',quote:'林曼讓你看手機備忘錄：週末買書。'};
