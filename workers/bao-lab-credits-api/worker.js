@@ -125,6 +125,7 @@ import {
 import {
   WorkerChatDispatch,
   chatRoute,
+  mediaRoute,
 } from "./modules/chat-dispatch.js";
 
 import {
@@ -407,6 +408,10 @@ export default {
             env,
             db
           );
+      }
+
+      else if (["/media/quote","/media/generate","/media/vision"].includes(url.pathname) && request.method==="POST") {
+        response=await mediaRoute(request,env,db);
       }
 
       else if (
