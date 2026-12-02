@@ -15,6 +15,7 @@ import {
   maxOutputForRequest,
   normalizeHostedSessionId,
   normalizeMessages,
+  normalizeVisionMessages,
   normalizeResponseFormat,
 } from "./chat-input.js";
 
@@ -851,8 +852,56 @@ async function settleUsdMediaRequest(db, {
   return report(settlement);
 }
 
+  // Server-only end-to-end Vision service. HTTP dispatch remains closed until
+  // a real membership entitlement, provider-backed input bound, exact pricing
+  // snapshot and bounded reconciliation policy are wired. The trusted argument
+  // is NEVER request JSON. No automatic model or provider substitution.
+  async function runUsdVisionRequest(env, db, player, body, trusted) {
+    if (!trusted || trusted.memberAuthorized !== true || player?.auth_type !== 'session' || !player.enabled)
+      return {ok:false,error:'media_membership_required',model_called:false};
+    const {config,pricingVersion,requestId,trustedUpperBound,routeVerified}=trusted;
+    const prepared=normalizeVisionMessages(body?.messages);
+    const maxOutput=body?.max_output_tokens ?? 2048;
+    if (!prepared || (body.request_kind!==undefined && body.request_kind!=='chat') ||
+        body.response_format!==undefined || !integer(maxOutput,1,maxOutputForRequest(body.provider,'chat')))
+      return {ok:false,error:'invalid_media_request',model_called:false};
+    const sessionId=normalizeHostedSessionId(body.session_id);
+    if (sessionId===null) return {ok:false,error:'invalid_session_id',model_called:false};
+    if (routeVerified!==true || !config || config.provider!==body.provider || config.model!==body.model ||
+        !['gemini','openrouter'].includes(config.provider) || config.vision_shared_input_rate_verified!==true ||
+        (config.provider==='openrouter' && config.vision_openrouter_price_guard_verified!==true))
+      return {ok:false,error:'media_route_unverified',model_called:false};
+    // Reject before reserving if credentials for the EXISTING selected route
+    // are missing. The provider adapter remains responsible for transport checks.
+    const held=await reserveUsdMediaRequest(db,{player,memberAuthorized:true,routeVerified,requestId,
+      kind:'vision',config,pricingVersion,trustedUpperBound,requestedMaxOutput:maxOutput});
+    if (!held.ok) return {...held,model_called:false};
+    let result;
+    try {
+      result=await providerCall(env,config.provider,config.model,prepared.messages,
+        held.plan.effectiveMaxOutput,player,sessionId,'vision',undefined,config,held.plan);
+    } catch {
+      // A transport exception may occur after dispatch: no automatic refund.
+      result={ok:false,category:'provider_network_error',attemptCount:null,mediaUsage:null};
+    }
+    const notDispatched=result.attemptCount===0 || (result.attemptCount===undefined &&
+      ['relay_not_configured','provider_not_configured','invalid_model','invalid_provider','media_route_unverified'].includes(result.category));
+    const outcome=notDispatched?'not_dispatched':result.ok?'success':
+      result.blockedStage || result.providerErrorType?'provider_rejected':'provider_error';
+    const settlement=await settleUsdMediaRequest(db,{requestId,playerId:player.id,config,pricingVersion,
+      usage:result.mediaUsage??null,outcome,confirmedUnbilled:notDispatched});
+    // Only safe response metadata; never expose upstream errors, raw payloads,
+    // image bytes, hidden thoughts or credentials in settlement or diagnostics.
+    return {ok:result.ok===true && settlement.ok===true,request_id:requestId,
+      provider:config.provider,model:config.model,model_called:!notDispatched,
+      ...(result.ok && settlement.ok ? {content:result.text} :
+        {error:settlement.ok?providerFailureCode(result):settlement.error||'media_reconciliation_pending'}),
+      finish_reason:result.finishReason||null,usage:settlement};
+  }
+
   return Object.freeze({
     costUsdChatRoute,
+    runUsdVisionRequest,
     reserveUsdMediaRequest,
     settleUsdMediaRequest,
   });
@@ -860,6 +909,7 @@ async function settleUsdMediaRequest(db, {
 
 const {
   costUsdChatRoute,
+  runUsdVisionRequest,
   reserveUsdMediaRequest,
   settleUsdMediaRequest,
 } = WorkerCostChatSettlement;
@@ -867,6 +917,7 @@ const {
 export {
   WorkerCostChatSettlement,
   costUsdChatRoute,
+  runUsdVisionRequest,
   reserveUsdMediaRequest,
   settleUsdMediaRequest,
 };
