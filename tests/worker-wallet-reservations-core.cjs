@@ -196,7 +196,13 @@ function pending(id) {
   const first=await mediaRequest('media-refused');
   assert.equal(first.ok,true);
   assert.equal(first.plan.reserveMicrousd,35000);
+  assert.match(first.pricingVersion,/^media-v1:[a-f0-9]{64}$/);
+  assert.equal(sqlite.prepare("SELECT pricing_version FROM api_usage WHERE request_id='media-refused'").get().pricing_version,first.pricingVersion);
   assert.equal(balance(),65000);
+  assert.equal((await mediaSettle('media-refused',{config:{...mediaConfig,text_input_microusd_per_million:9000000}})).error,'media_reservation_mismatch');
+  assert.equal((await mediaSettle('media-refused',{config:{...mediaConfig,image_output_microusd_per_million:0}})).error,'media_reservation_mismatch');
+  assert.equal(balance(),65000,"changed rates cannot settle an existing hold");
+  assert.equal((await mediaRequest('media-invalid-rate',{config:{...mediaConfig,text_output_microusd_per_million:null}})).error,'media_pricing_unverified');
   assert.equal((await mediaRequest('media-refused')).error,'duplicate_media_request');
   assert.equal(balance(),65000);
   assert.equal((await mediaSettle('media-refused',{playerId:'another'})).error,'media_reservation_mismatch');
@@ -213,6 +219,7 @@ function pending(id) {
   assert.equal(rejected.charged_microusd,5000);
   assert.equal(rejected.actual_cost_microusd,5000);
   assert.equal(rejected.settlement_status,'media_failed_charged');
+  assert.equal(rejected.pricing_version,first.pricingVersion);
   assert.equal(balance(),95000);
   assert.deepEqual(await mediaSettle('media-refused',{usage:{providerCostMicrousd:10000}}),rejected);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE request_id='media-refused'").get().n,1);
