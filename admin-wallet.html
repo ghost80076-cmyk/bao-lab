@@ -635,7 +635,7 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
       (missingCharge?"｜未能確認美元實扣 "+missingCharge+" 筆":"")+
       (missingUpstream?"｜無上游成本資料 "+missingUpstream+" 筆":"")+
       "。合計僅包含目前載入的紀錄，不等於全部歷史或 Google 實際帳單。";
-    var statusLabels={ok:"成功",failed:"失敗",over_budget:"超額",unverified:"未確認",unverified_refunded:"未確認，已退回",pricing_error:"計費錯誤",denied:"拒絕",refunded:"已退回"};
+    var statusLabels={ok:"成功",failed:"失敗",over_budget:"超額",unverified:"未確認",unverified_refunded:"未確認，已退回",pricing_error:"計費錯誤",denied:"拒絕",refunded:"已退回",pending:"待確認",media_failed_charged:"失敗，按用量扣款",media_failed_no_charge:"確認無費用",media_platform_fault:"平台責任",media_unverified_released:"成本未確認，解除預留"};
     $("usage-rows").innerHTML=usageRows.length?usageRows.map(function(row){
       var isLegacy=row.billing_mode==="raw_tokens_v1";
       var charge=isLegacy
@@ -652,12 +652,34 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
         '<td>'+escapeHTML(usageToken(row.output_tokens))+' / '+escapeHTML(usageToken(row.reasoning_tokens))+'</td>'+
         '<td class="money"><b>'+escapeHTML(charge)+'</b></td>'+
         '<td class="money">'+escapeHTML(usageUsd(row.provider_cost_usd))+'</td>'+
-        '<td>'+escapeHTML(statusLabels[row.status]||row.status||"—")+'</td>'+
+        '<td>'+escapeHTML(statusLabels[row.status]||row.status||"—")+
+          (row.media_reconciliation_deadline?'<span class="usage-detail">對帳期限 '+escapeHTML(formatDate(row.media_reconciliation_deadline))+'</span>':'')+
+          (row.media_evidence_ref?'<span class="usage-detail">憑證 '+escapeHTML(row.media_evidence_ref)+'</span>':'')+
+          (row.status==="pending"&&row.media_reconciliation_deadline?'<button type="button" class="secondary" data-media-reconcile="'+escapeHTML(row.request_id)+'">核對實際費用</button>':'')+'</td>'+
         '<td><span class="usage-detail">'+escapeHTML(usageDiagnostic(row))+'</span></td>'+
       '</tr>';
     }).join(""):'<tr><td colspan="10" class="player-empty">沒有這位玩家的用量紀錄。</td></tr>';
     $("usage-more").hidden=!usageHasMore;
   }
+  $("usage-rows").addEventListener("click",async function(event){
+    var btn=event.target.closest("[data-media-reconcile]");if(!btn||!selected||!adminToken)return;
+    var row=usageRows.find(r=>r.request_id===btn.dataset.mediaReconcile);
+    if(!row||row.status!=="pending"||!row.media_reconciliation_deadline)return;
+    var playerId=selected.id;
+    var evidence=prompt("請填入已查證且對應本筆請求的供應商帳單／交易憑證編號（不要填金鑰、網址或原始內容）",row.generation_id||"");
+    if(evidence===null)return;
+    if(!/^[A-Za-z0-9._:-]{1,200}$/.test(evidence)){setMessage("usage-message","請填入有效憑證編號。");return;}
+    var value=prompt("請輸入供應商已確認的本次實際美元費用。只有已確認未收費才填 0；未知費用請取消。","");
+    if(value===null)return;
+    if(!/^\d+(?:\.\d{1,6})?$/.test(value.trim())){setMessage("usage-message","必須是已核對的美元金額（最多六位小數）。");return;}
+    var cost=microusdFromUsd(value);if(cost===null)return;
+    if(!confirm("確認已核對憑證 "+evidence+"，本次實際成本 "+usageUsd(cost/1000000)+"？已驗證消耗按原報價上限結算，不會重複扣款。"))return;
+    btn.disabled=true;
+    try{await api("/admin/usage/media-reconcile",{method:"POST",body:JSON.stringify({request_id:row.request_id,player_id:playerId,
+      usage:{providerCostMicrousd:cost},confirmed_unbilled:cost===0,evidence_ref:evidence,outcome:"provider_error"})});
+      await refreshPlayers(playerId);await loadPlayerUsage(0);setMessage("usage-message","已完成憑證對帳。",true);
+    }catch(e){setMessage("usage-message","對帳失敗："+e.message);}finally{btn.disabled=false;}
+  });
   async function loadPlayerUsage(page){
     if(!selected||!adminToken) return;
     var playerId=selected.id;
