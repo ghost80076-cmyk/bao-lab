@@ -46,6 +46,8 @@ import {
 
 import {
   providerCall,
+  prepareHostedImageRequest,
+  hostedImageCall,
   providerFailureCode,
   providerFailureResponse,
 } from "./provider-transport.js";
@@ -899,8 +901,43 @@ async function settleUsdMediaRequest(db, {
       finish_reason:result.finishReason||null,usage:settlement};
   }
 
+  // Server-only image service: the trusted quote must cover the exact prompt,
+  // reference, dimensions and quality. Never accept a client-supplied bound.
+  async function runUsdImageRequest(env, db, player, body, trusted) {
+    if (!trusted || trusted.memberAuthorized!==true || player?.auth_type!=="session" || !player.enabled)
+      return {ok:false,error:"media_membership_required",model_called:false};
+    const {config,pricingVersion,requestId,trustedUpperBound,routeVerified}=trusted;
+    if (routeVerified!==true || !config || config.image_generation_verified!==true ||
+        config.provider!==body?.provider || config.model!==body?.model)
+      return {ok:false,error:"media_route_unverified",model_called:false};
+    const spec=prepareHostedImageRequest(env,config,body);
+    if (!spec) return {ok:false,error:"invalid_media_request_or_route",model_called:false};
+    // Explicit confirmation of an exact server-side quote, not a blanket
+    // permission to charge an amount supplied by the browser.
+    const quote=reserveImagePlan(config,trustedUpperBound,Number.MAX_SAFE_INTEGER);
+    if (!quote?.ok || !mediaMoney(quote.reserveMicrousd) ||
+        trusted.confirmedMaxMicrousd!==quote.reserveMicrousd)
+      return {ok:false,error:"media_quote_unconfirmed",model_called:false};
+    const held=await reserveUsdMediaRequest(db,{player,memberAuthorized:true,routeVerified,requestId,
+      kind:"image_generation",config,pricingVersion,trustedUpperBound});
+    if (!held.ok) return {...held,model_called:false};
+    const result=await hostedImageCall(spec);
+    const notDispatched=result.attemptCount===0;
+    const outcome=notDispatched?"not_dispatched":result.ok?"success":
+      result.blockedStage?"provider_rejected":"provider_error";
+    const settlement=await settleUsdMediaRequest(db,{requestId,playerId:player.id,config,pricingVersion,
+      usage:result.mediaUsage??null,outcome,confirmedUnbilled:notDispatched});
+    // The generated image travels only in the response, never the ledger.
+    return {ok:result.ok===true && settlement.ok===true,request_id:requestId,
+      provider:config.provider,model:config.model,model_called:!notDispatched,
+      ...(result.ok && settlement.ok ? {image:result.image} :
+        {error:settlement.ok?result.category:settlement.error||"media_reconciliation_pending"}),
+      usage:settlement};
+  }
+
   return Object.freeze({
     costUsdChatRoute,
+    runUsdImageRequest,
     runUsdVisionRequest,
     reserveUsdMediaRequest,
     settleUsdMediaRequest,
@@ -909,6 +946,7 @@ async function settleUsdMediaRequest(db, {
 
 const {
   costUsdChatRoute,
+  runUsdImageRequest,
   runUsdVisionRequest,
   reserveUsdMediaRequest,
   settleUsdMediaRequest,
@@ -917,6 +955,7 @@ const {
 export {
   WorkerCostChatSettlement,
   costUsdChatRoute,
+  runUsdImageRequest,
   runUsdVisionRequest,
   reserveUsdMediaRequest,
   settleUsdMediaRequest,
