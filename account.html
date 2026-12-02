@@ -515,7 +515,8 @@ body{min-height:100vh;background:#101118;color:#f5f1ff}
       '<div class="yb-row"><span>顯示名稱</span><b id="v-display"></b></div>'+
       '<div class="yb-row"><span>帳號</span><b id="v-user"></b></div>'+
       '<div class="yb-row"><span>玩家編號</span><b id="v-id"></b></div>'+
-      '<div class="yb-row"><span>會員資格</span><b id="v-membership"></b></div></div>'+
+      '<div class="yb-row" id="v-founder-row" hidden><span>創始會員</span><b id="v-founder"></b></div>'+
+       '<div class="yb-row"><span>會員資格</span><b id="v-membership"></b></div></div>'+
       '<div class="yb-note">我的燈火</div><div class="yb-wallet" id="v-wallet"></div>'+
       '<div class="yb-note" id="v-billing"></div>'+
       '<div class="yb-actions"><button class="yb-secondary" id="copy-id">複製玩家編號</button><button class="yb-secondary" id="refresh">同步最新燈火</button></div>'+
@@ -529,6 +530,11 @@ body{min-height:100vh;background:#101118;color:#f5f1ff}
     document.getElementById("v-display").textContent=profile.display_name||"—";
     document.getElementById("v-user").textContent=profile.username||"—";
     document.getElementById("v-id").textContent=profile.public_id||"—";
+    const founder=Number(profile.founder_number);
+    const hasFounder=Number.isInteger(founder)&&founder>=1&&founder<=100;
+    document.getElementById("v-founder-row").hidden=!hasFounder;
+    document.getElementById("v-founder-row").style.display=hasFounder?"":"none";
+    document.getElementById("v-founder").textContent=hasFounder?"No. "+String(founder).padStart(3,"0"):"";
     document.getElementById("v-membership").textContent=profile.membership?.active===true?"有效至 "+new Date(profile.membership.expires_at).toLocaleDateString("zh-TW",{timeZone:"Asia/Taipei"}):"未具會員資格";
     document.getElementById("v-wallet").textContent=points(profile.wallet_balance_usd);
     document.getElementById("v-billing").textContent=profile.billing_mode==="cost_usd_v2"?"依實際模型使用量消耗燈火":"目前帳號仍在舊測試額度模式";
