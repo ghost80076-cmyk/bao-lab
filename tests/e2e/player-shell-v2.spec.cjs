@@ -68,6 +68,12 @@ test.describe('Player 2.0 shell', () => {
       await expect(create).toBeVisible();
       await expect(create).toHaveAttribute('href', 'character-studio.html');
       await expect(create).toHaveText('創卡');
+      const author = page.locator('.topbar nav a[href="author"]');
+      const navStyles = ['background-color', 'border-top-width', 'border-top-style', 'border-top-color', 'font-weight', 'color', 'padding'];
+      for (const property of navStyles) {
+        const expected = await author.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property);
+        await expect(create).toHaveCSS(property, expected);
+      }
       const rect = await create.boundingBox();
       expect(rect).not.toBeNull();
       expect(rect.x).toBeGreaterThanOrEqual(0);
