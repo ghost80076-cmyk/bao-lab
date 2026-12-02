@@ -86,7 +86,7 @@ async function chatRoute(
   // dispatcher is exercised with an explicit server-only test dependency.
   // Production also requires per-route verified evidence in the pricing registry.
   // Browser parameters cannot enable the server switch.
-  function createHostedMediaRoute({releaseReady=hostedMediaReleased}={}) {
+  function createHostedMediaRoute({releaseReady=env=>hostedMediaReleased(env)}={}) {
     return async function mediaRoute(request,env,db) {
       const player=await playerFor(request,db);
       if (!player || !player.enabled || player.auth_type!=="session")
