@@ -1,5 +1,6 @@
 import { recordRequestTrace } from "./request-trace.js";
 import { sha256Hex } from "./crypto.js";
+import { accountMembership } from "./session-auth.js";
 
 import {
   ensureWalletReservations,
@@ -897,7 +898,7 @@ async function settleUsdMediaRequest(db, {
   // snapshot and bounded reconciliation policy are wired. The trusted argument
   // is NEVER request JSON. No automatic model or provider substitution.
   async function runUsdVisionRequest(env, db, player, body, trusted) {
-    if (!trusted || trusted.memberAuthorized !== true || player?.auth_type !== 'session' || !player.enabled)
+    if (!trusted || trusted.memberAuthorized !== true || !(await accountMembership(db,player)).active)
       return {ok:false,error:'media_membership_required',model_called:false};
     const {config,pricingVersion,requestId,trustedUpperBound,routeVerified}=trusted;
     const prepared=normalizeVisionMessages(body?.messages);
@@ -942,7 +943,7 @@ async function settleUsdMediaRequest(db, {
   // Server-only image service: the trusted quote must cover the exact prompt,
   // reference, dimensions and quality. Never accept a client-supplied bound.
   async function runUsdImageRequest(env, db, player, body, trusted) {
-    if (!trusted || trusted.memberAuthorized!==true || player?.auth_type!=="session" || !player.enabled)
+    if (!trusted || trusted.memberAuthorized!==true || !(await accountMembership(db,player)).active)
       return {ok:false,error:"media_membership_required",model_called:false};
     const {config,pricingVersion,requestId,trustedUpperBound,routeVerified}=trusted;
     if (routeVerified!==true || !config || config.image_generation_verified!==true ||
