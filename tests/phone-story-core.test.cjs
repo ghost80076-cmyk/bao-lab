@@ -342,3 +342,26 @@ test('ordinary story NPC group photo offer requires matching members and sender'
   const missing={...reply,phonePatch:{...reply.phonePatch,threads:[{id:'g',messages:reply.phonePatch.threads[0].messages}]}};
   assert.deepEqual(Core.groupPhotoExchanges([user,missing],target),[]);
 });
+
+
+test('revealed NPC phone observations remain separate and require exact visible identity and prose',()=>{
+  const display={userName:'玩家',contactName:'林曼',contacts:[{id:'xia',name:'小夏'}]};
+  const row={ownerId:'xia',ownerName:'小夏',id:'n1',kind:'search',text:'雨港咖啡',quote:'小夏讓你看手機搜尋紀錄：雨港咖啡。'};
+  const patch=Core.normalizePatch({revealedPhones:[row]});
+  assert.ok(patch);
+  assert.equal(Core.visibleRevealed(patch,display,'未看見任何手機',true),null);
+  assert.equal(Core.visibleRevealed(patch,display,row.quote,false),null);
+  assert.equal(Core.visibleRevealed(patch,{...display,contacts:[]},row.quote,true),null);
+  const state={};
+  assert.equal(Core.apply(state,Core.visibleRevealed(patch,display,row.quote,true),'r1'),true);
+  assert.equal(Core.apply(state,patch,'r1'),false);
+  assert.equal(Core.revealedPhones(state.phoneUI)[0].text,row.text);
+  assert.deepEqual(state.phoneUI.chat,[]);
+  assert.deepEqual(state.phoneUI.notes,[]);
+  assert.deepEqual(Core.notifications(state.phoneUI),[]);
+  Core.apply(state,{chat:[{text:'普通訊息'}]},'r2');
+  assert.equal(Core.revealedPhones(state.phoneUI).length,1);
+  Core.apply(state,patch,'r3');
+  assert.equal(Core.revealedPhones(state.phoneUI).length,1);
+  assert.deepEqual(Core.revealedPhones(JSON.parse(JSON.stringify(state.phoneUI))),Core.revealedPhones(state.phoneUI));
+});
