@@ -417,6 +417,7 @@ function pending(id) {
     global.fetch=async(url,init)=>{
       imageCalls++;
       assert.equal(String(url),"https://relay.test/v1/chat");
+      assert.equal(init.headers["X-YoruBay-Media"],"image_generation");
       assert.deepEqual(JSON.parse(init.body),{model:flashConfig.model,payload:{
         contents:[{role:"user",parts:[{text:"A quiet park"}]}],
         generationConfig:{responseModalities:["TEXT","IMAGE"],imageConfig:{aspectRatio:"16:9",imageSize:"1K"}}}});
