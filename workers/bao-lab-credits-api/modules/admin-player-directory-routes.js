@@ -14,6 +14,8 @@ import {
   globalBillingMode,
 } from "./runtime-config.js";
 
+import { ensureAccountMemberships } from "./session-auth.js";
+
 // Admin player list/create subroutes. This module is only reached after admin auth.
 const ADMIN_PLAYER_DIRECTORY_COST_BILLING_MODE = "cost_usd_v2";
 
@@ -35,6 +37,7 @@ async function adminPlayerDirectoryRoute(
     request.method ===
       "GET"
   ) {
+    await ensureAccountMemberships(db);
     const rows =
       await db
         .prepare(
@@ -60,6 +63,9 @@ async function adminPlayerDirectoryRoute(
             a.display_name,
             a.enabled
               AS account_enabled,
+            m.expires_at AS membership_expires_at,
+            CASE WHEN p.enabled=1 AND a.enabled=1 AND datetime(m.expires_at)>datetime('now')
+              THEN 1 ELSE 0 END AS membership_active,
 
             (
               SELECT e.action
@@ -94,6 +100,8 @@ async function adminPlayerDirectoryRoute(
           LEFT JOIN accounts a
             ON a.player_id =
               p.id
+
+          LEFT JOIN account_memberships m ON m.player_id=p.id
 
           ORDER BY
             p.created_at DESC
