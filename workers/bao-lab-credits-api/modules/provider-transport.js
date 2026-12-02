@@ -1310,7 +1310,7 @@ const WorkerProviderTransport = (() => {
         await fetchGeneration(
           endpoint,
           {          ...init,
-            ...(vision ? {redirect:"error"} : {}),
+            ...(vision ? {redirect:"error", ...(route==="aws_relay"?{headers:{...init.headers,"X-YoruBay-Media":"vision"}}:{})} : {}),
   
             signal:
               AbortSignal.timeout(
@@ -1999,7 +1999,7 @@ const WorkerProviderTransport = (() => {
     const payload={contents:[{role:"user",parts:[{text:body.prompt},...(reference?[{inlineData:{mimeType:"image/jpeg",data:reference}}]:[])]}],
       generationConfig:{responseModalities:["TEXT","IMAGE"],imageConfig:{aspectRatio:ratio,imageSize:quality}}};
     return {endpoint:new URL("/v1/chat",base).href,provider,model,
-      init:{method:"POST",headers:{authorization:"Bearer "+env.BAO_INTERNAL_TOKEN,"content-type":"application/json"},
+      init:{method:"POST",headers:{authorization:"Bearer "+env.BAO_INTERNAL_TOKEN,"content-type":"application/json","X-YoruBay-Media":"image_generation"},
         body:JSON.stringify({model,payload}),redirect:"error"}};
   }
 
