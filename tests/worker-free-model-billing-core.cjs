@@ -10,7 +10,7 @@ const instrumented =
     /export\s+default\s+\{/,
     "const __workerDefault = {"
   ) +
-  "\nreturn { reservePlan, actualUsageCostMicrousd, computedUsageCostMicrousd, imageUsageCostMicrousd, actualImageCostMicrousd, reserveImagePlan, reserveVisionPlan };";
+  "\nreturn { reservePlan, actualUsageCostMicrousd, computedUsageCostMicrousd, imageUsageCostMicrousd, actualImageCostMicrousd, reserveImagePlan, reserveVisionPlan, normalizeOpenAIImageUsage, normalizeGeminiImageUsage };";
 
 const {
   reservePlan,
@@ -20,6 +20,8 @@ const {
   actualImageCostMicrousd,
   reserveImagePlan,
   reserveVisionPlan,
+  normalizeOpenAIImageUsage,
+  normalizeGeminiImageUsage,
 } = new Function(instrumented)();
 
 const messages = [
@@ -166,5 +168,39 @@ assert.equal(reserveVisionPlan({...vision,input_microusd_per_million:null},2000,
 const long = {...vision,long_context_threshold_tokens:1000,long_context_input_microusd_per_million:4_000_000,long_context_output_microusd_per_million:18_000_000};
 assert.equal(reserveVisionPlan(long,2000,1000,100000).reserveMicrousd,26000);
 assert.equal(reserveVisionPlan({...vision,provider:"openrouter",openrouter_max_prompt_microusd_per_million:3_000_000},2000,1000,100000).inputReserveMicrousd,6000);
+
+// Exact provider response schemas; no generated image or live charge required.
+const openAIUsage={input_tokens:2000,input_tokens_details:{text_tokens:1000,image_tokens:1000},
+  output_tokens:1000,total_tokens:3000};
+assert.deepEqual(normalizeOpenAIImageUsage({usage:openAIUsage}),{textInput:1000,imageInput:1000,textOutput:0,imageOutput:1000});
+assert.equal(imageUsageCostMicrousd(flare,normalizeOpenAIImageUsage({usage:openAIUsage})),43000);
+assert.deepEqual(normalizeOpenAIImageUsage({usage:{...openAIUsage,output_tokens_details:{text_tokens:100,image_tokens:900}}}),
+  {textInput:1000,imageInput:1000,textOutput:100,imageOutput:900});
+assert.deepEqual(normalizeOpenAIImageUsage({usage:{input_tokens:2000,input_tokens_details:openAIUsage.input_tokens_details,output_tokens:0,total_tokens:2000}}),
+  {textInput:1000,imageInput:1000,textOutput:0,imageOutput:0});
+for(const bad of [{}, {usage:{...openAIUsage,total_tokens:1}}, {usage:{...openAIUsage,input_tokens_details:{text_tokens:1,image_tokens:1}}},
+  {usage:{...openAIUsage,input_tokens_details:{...openAIUsage.input_tokens_details,cached_tokens:100}}},
+  {usage:{...openAIUsage,output_tokens_details:{text_tokens:0,image_tokens:900}}},
+  {usage:openAIUsage,svg_usage:{}}, {usage:{...openAIUsage,output_tokens:"1000"}}]) {
+  assert.equal(normalizeOpenAIImageUsage(bad),null);
+}
+const gu={promptTokenCount:1000,promptTokensDetails:[{modality:"TEXT",tokenCount:600},{modality:"IMAGE",tokenCount:400}],
+  candidatesTokenCount:1220,candidatesTokensDetails:[{modality:"TEXT",tokenCount:100},{modality:"IMAGE",tokenCount:1120}],
+  thoughtsTokenCount:100,totalTokenCount:2320};
+assert.deepEqual(normalizeGeminiImageUsage({usageMetadata:gu}),{textInput:600,imageInput:400,textOutput:200,imageOutput:1120});
+assert.equal(imageUsageCostMicrousd(lite,normalizeGeminiImageUsage({usageMetadata:gu})),34150);
+assert.deepEqual(normalizeGeminiImageUsage({promptFeedback:{blockReason:"SAFETY"},usageMetadata:{
+  promptTokenCount:1000,promptTokensDetails:gu.promptTokensDetails,totalTokenCount:1000}}),
+  {textInput:600,imageInput:400,textOutput:0,imageOutput:0});
+assert.equal(imageUsageCostMicrousd(lite,normalizeGeminiImageUsage({usageMetadata:{
+  promptTokenCount:1000,promptTokensDetails:gu.promptTokensDetails,totalTokenCount:1000}})),250);
+for(const bad of [{}, {usageMetadata:{...gu,totalTokenCount:1}},
+  {usageMetadata:{...gu,candidatesTokensDetails:undefined}},
+  {usageMetadata:{...gu,promptTokensDetails:[{modality:"TEXT",tokenCount:500},{modality:"TEXT",tokenCount:500}]}},
+  {usageMetadata:{...gu,promptTokensDetails:[{modality:"AUDIO",tokenCount:1000}]}},
+  {usageMetadata:{...gu,cachedContentTokenCount:100}},
+  {usageMetadata:{...gu,toolUsePromptTokenCount:100}},
+  {usageMetadata:{...gu,serviceTier:"flex"}},
+  {usageMetadata:gu,continuationToken:"next"}]) assert.equal(normalizeGeminiImageUsage(bad),null);
 
 console.log("worker free-model billing core test passed");
