@@ -172,6 +172,21 @@
     // Worldbooks contain story lore, not support links: keep their existing
     // button and click handler together with the other world tools.
     move(sidebar.querySelector('[data-open-worldbook-library]'), targets.world);
+    // Player-authored supplements use the existing worldbook owner, not memory notes.
+    let supplement = sidebar.querySelector('#bao-story-supplements-entry');
+    if (!supplement) {
+      supplement = document.createElement('button');
+      supplement.type = 'button';
+      supplement.id = 'bao-story-supplements-entry';
+      supplement.className = 'secondary';
+      supplement.textContent = '故事補充（Mod）';
+      supplement.addEventListener('click', () => {
+        if (!window.GameState?.current) return;
+        if (window.YoruWorldbookLibrary?.openSupplements) window.YoruWorldbookLibrary.openSupplements();
+        else window.alert('故事補充仍在載入，請稍後再試。');
+      });
+    }
+    move(supplement, targets.world);
     // Persona manager injects its entry next to save slots; classify the same
     // live button as a people tool without replacing its click handler.
     move(sidebar.querySelector('#bao-actor-entry'), targets.world);
@@ -278,6 +293,7 @@
     if (['quick-commands', 'narrative'].includes(source.dataset.baoOpen)) button.dataset.toolRoute = source.dataset.baoOpen;
     const keywords = {
       'bao-actor-entry': '我的人物 人物庫 玩家身份 玩家角色 NPC AI人物 角色',
+      'bao-story-supplements-entry': 'Mod 故事補充 自訂世界書 筆記本 城鎮 地點 人物 規則',
       'bao-long-instructions-entry': '長期指令 自訂指令 提示詞 prompt 系統提示詞 AI規則',
       'save-slot-button': '故事 存檔 儲存',
       'story-branch-button': '章節 分支 劇情',

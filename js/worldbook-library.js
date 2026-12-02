@@ -6,6 +6,9 @@
   const core = window.YoruWorldbookLibraryCore;
   const MAX_INSTALLED = 6;
   const MAX_TOTAL_BYTES = 3500000;
+  const SUPPLEMENT_ID = "yorubay-player-story-supplements";
+  const SUPPLEMENT_SOURCE = "yorubay-player-story-supplements";
+  const isSupplement = pack => pack?.meta?.id === SUPPLEMENT_ID && pack?.meta?.source === SUPPLEMENT_SOURCE && pack?.meta?.visibility === "private";
   let catalogPromise;
   const esc = value => App.escapeHTML(String(value ?? ""));
   const story = () => GameState.current;
@@ -157,6 +160,62 @@
     return true;
   }
   function save() { App.saveStory?.(false); }
+  // A single private native pack holds all player-authored supplements.
+  // No memorySlots writes, new storage schema, or independent prompt wrapper.
+  function supplements(expectedStory = story()) {
+    if (!expectedStory || story() !== expectedStory) return [];
+    const pack = expectedStory.worldbookLibrary?.installed?.find(isSupplement);
+    return pack ? core.normalizePack(pack).entries : [];
+  }
+  function changeSupplement(action, input = {}, expectedStory = story()) {
+    if (!expectedStory || story() !== expectedStory) throw new Error("故事已切換，請重新開啟。");
+    const current = expectedStory.worldbookLibrary || {version:1, enabled:[], installed:[], pinned:{}};
+    if (current.version !== 1 || !Array.isArray(current.installed) || !Array.isArray(current.enabled) || !current.pinned)
+      throw new Error("世界書資料格式異常，未修改原資料。");
+    const occupied = current.installed.filter(pack => pack?.meta?.id === SUPPLEMENT_ID);
+    if (occupied.length > 1 || occupied.some(pack => !isSupplement(pack)) ||
+        Object.prototype.hasOwnProperty.call(current.pinned, SUPPLEMENT_ID))
+      throw new Error("既有世界書 ID 衝突，未修改原資料。");
+    const entries = supplements(expectedStory);
+    const index = entries.findIndex(entry => entry.id === input.id);
+    if (action === "add" || action === "edit") {
+      if (action === "edit" && index < 0) throw new Error("找不到補充資料。");
+      const title = String(input.title || "").trim(), content = String(input.content || "").trim();
+      if (!title || title.length > 100 || !content || content.length > 12000)
+        throw new Error("請填寫標題與內容（標題最多 100 字，內容最多 12000 字）。");
+      let id = input.id;
+      if (action === "add") {
+        let sequence = 1;
+        while (entries.some(entry => entry.id === "supplement-" + sequence)) sequence++;
+        id = "supplement-" + sequence;
+      }
+      const entry = { id, title, content, mode:"foundation", enabled:action === "edit" ? entries[index].enabled : false,
+        knowledge_scope:"shared" };
+      if (action === "edit") entries[index] = entry; else entries.push(entry);
+    } else if (action === "toggle" || action === "remove") {
+      if (index < 0) throw new Error("找不到補充資料。");
+      if (action === "toggle") {
+        if (typeof input.enabled !== "boolean") throw new Error("啟用狀態無效。");
+        entries[index] = {...entries[index], enabled:input.enabled};
+      } else entries.splice(index, 1);
+    } else throw new Error("不支援的補充操作。");
+    const installed = current.installed.filter(pack => !isSupplement(pack));
+    const enabled = current.enabled.filter(id => id !== SUPPLEMENT_ID);
+    if (entries.length) {
+      if (installed.length >= MAX_INSTALLED) throw new Error("本故事已達 6 份私人世界書上限。");
+      const pack = core.normalizePack({schema:core.SCHEMA,version:1,
+        meta:{id:SUPPLEMENT_ID,name:"故事補充（Mod）",world:"general",classification:"reference",visibility:"private",source:SUPPLEMENT_SOURCE},
+        entries});
+      installed.push(pack);
+      if (pack.entries.some(entry => entry.enabled)) enabled.push(SUPPLEMENT_ID);
+    }
+    const next = {...current, installed, enabled};
+    if (enabled.length > 128 || JSON.stringify(next).length > MAX_TOTAL_BYTES)
+      throw new Error("本故事世界書已達容量上限，未保存修改。");
+    expectedStory.worldbookLibrary = next;
+    save();
+    return supplements(expectedStory);
+  }
   function setRecallMode(mode, expectedStory = story()) {
     if (!expectedStory || story() !== expectedStory || !["auto", "scene", "off"].includes(mode)) return false;
     cfg().recallMode = mode;
@@ -409,6 +468,65 @@
     }
   `;
   document.head.appendChild(style);
+  function openSupplements() {
+    const owner = story();
+    if (!owner) { alert("請先開始或讀取一個故事。"); return; }
+    document.querySelector(".ylb-backdrop")?.remove();
+    const opener = document.activeElement;
+    const backdrop = document.createElement("div");
+    backdrop.className = "ylb-backdrop";
+    backdrop.innerHTML = '<section class="ylb-modal" role="dialog" aria-modal="true" aria-labelledby="ylb-supplement-title"><header class="ylb-head"><h2 id="ylb-supplement-title">故事補充（Mod）</h2><button type="button" data-close>關閉</button></header><div class="ylb-body"><p>自行補充目前故事的城鎮、地點、人物與世界規則。這裡不是記憶整理，也不修改原作者作品。只放可共用的背景，不放角色私密資訊。</p><p>新增預設關閉；啟用後透過原有世界書背景資料提供給故事模型，共用每輪最多 4 條、2200 字的召回預算，可能節錄或省略。停用保留資料，不能撤回已傳送內容。</p><div data-supplement-list></div><form class="ylb-mystery-form" data-supplement-form><label>標題<input name="title" maxlength="100" required placeholder="例如：港口城鎮"></label><label>補充內容<textarea name="content" maxlength="12000" required rows="5" placeholder="填寫人物、地點、規則或世界背景"></textarea></label><button type="submit">新增補充</button><button type="button" data-cancel-edit hidden>取消編輯</button></form><p role="status" data-supplement-status></p></div></section>';
+    document.body.appendChild(backdrop);
+    const close = () => { backdrop.remove(); if (opener?.isConnected) opener.focus?.(); };
+    backdrop.querySelector("[data-close]").onclick = close;
+    backdrop.addEventListener("click", event => { if (event.target === backdrop) close(); });
+    backdrop.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+    const listing = backdrop.querySelector("[data-supplement-list]");
+    const form = backdrop.querySelector("[data-supplement-form]");
+    const status = backdrop.querySelector("[data-supplement-status]");
+    const submit = form.querySelector('[type="submit"]');
+    const cancel = form.querySelector("[data-cancel-edit]");
+    let editing = null;
+    const reset = () => { editing = null; form.reset(); submit.textContent = "新增補充"; cancel.hidden = true; };
+    cancel.onclick = reset;
+    const run = (action, input) => {
+      if (!backdrop.isConnected || story() !== owner) { status.textContent = "故事已切換，請重新開啟。"; return false; }
+      try { changeSupplement(action, input, owner); render(); status.textContent = "已更新目前故事的補充資料。"; return true; }
+      catch (error) { status.textContent = error.message; return false; }
+    };
+    function render() {
+      listing.replaceChildren();
+      if (story() !== owner) return;
+      const entries = supplements(owner);
+      if (!entries.length) listing.textContent = "尚無補充資料，可在下方新增。";
+      for (const entry of entries) {
+        const row = document.createElement("article");
+        row.className = "ylb-collection";
+        row.dataset.supplementId = entry.id;
+        const label = document.createElement("label");
+        const toggle = document.createElement("input");
+        toggle.type = "checkbox"; toggle.checked = entry.enabled;
+        toggle.setAttribute("aria-label", "啟用 " + entry.title);
+        const title = document.createElement("strong"); title.textContent = entry.title;
+        label.append(toggle, title); row.append(label);
+        const preview = document.createElement("p"); preview.textContent = entry.content; row.append(preview);
+        const actions = document.createElement("div"); actions.className = "ylb-footer";
+        const edit = document.createElement("button"); edit.type = "button"; edit.textContent = "編輯";
+        edit.onclick = () => { if (story() !== owner) return; editing = entry.id; form.elements.title.value = entry.title; form.elements.content.value = entry.content; submit.textContent = "保存修改"; cancel.hidden = false; form.elements.title.focus(); };
+        const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "刪除";
+        remove.onclick = () => { if (confirm("刪除補充「" + entry.title + "」？") && run("remove",{id:entry.id}) && editing === entry.id) reset(); };
+        toggle.onchange = () => { if (!run("toggle",{id:entry.id,enabled:toggle.checked})) toggle.checked = !toggle.checked; };
+        actions.append(edit, remove); row.append(actions); listing.append(row);
+      }
+    }
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (run(editing ? "edit" : "add",{id:editing,title:form.elements.title.value,content:form.elements.content.value})) reset();
+    };
+    try { render(); } catch (error) { status.textContent = error.message; }
+    backdrop.querySelector("[data-close]").focus();
+  }
+
   function open() {
     if (!story()) { alert("請先開始或讀取一個故事。"); return; }
     document.querySelector(".ylb-backdrop")?.remove();
@@ -536,7 +654,7 @@
       if (!backdrop.isConnected) return;
       const config = cfg(), available = await all();
       if (!backdrop.isConnected || !config || story() !== openedStory) return;
-      const packs = available.filter(pack => !pack.meta.legacy || config.enabled?.includes(pack.meta.id));
+      const packs = available.filter(pack => !isSupplement(pack) && (!pack.meta.legacy || config.enabled?.includes(pack.meta.id)));
       listing.replaceChildren();
       const enabled = config.enabled || [];
       const renderConditions = (pack, target) => {
@@ -726,6 +844,7 @@
         const data = JSON.parse(await file.text());
         const pack = data.schema === core.SCHEMA ? core.normalizePack(data) : core.migrateLegacy(data, file.name.replace(/\.json$/i, ""));
         pack.meta.visibility = "private"; // Never let a local import claim publication.
+        if (pack.meta.id === SUPPLEMENT_ID) throw new Error("此 ID 保留給故事補充工具。");
         const config = cfg();
         if (!config) throw new Error("故事已結束");
         if ((config.installed || []).length >= MAX_INSTALLED) throw new Error("每個故事最多匯入 6 份私人世界書");
@@ -778,5 +897,5 @@
   }).observe(document.body, { childList: true, subtree: true });
   attach();
   injectChatEntry();
-  window.YoruWorldbookLibrary = Object.freeze({ open, select: core.select, loadCatalog, all, signals, setCondition, setRecallMode, groupPacks });
+  window.YoruWorldbookLibrary = Object.freeze({ open, openSupplements, supplements, changeSupplement, select: core.select, loadCatalog, all, signals, setCondition, setRecallMode, groupPacks });
 })();
