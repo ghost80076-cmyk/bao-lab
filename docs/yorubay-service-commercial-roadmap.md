@@ -165,6 +165,15 @@ OpenRouter 模型目錄的 `architecture.input_modalities` 只作能力證據之
 - 部署時仍須確認既有兩個 MODELS_JSON shard 的 5KB 容量、AWS 的實際模型 allowlist、供應商帳單與特定路徑的最大用量。未獲證據不得把合成測試向量填成 verified bounds。先以小額、一般向合成素材測試，授權預算後才呼叫真實供應商。
 - 本輪只改既有錢包、管理員消耗頁、故事輸入及圖片面板，無新增玩家設定、會員價格、訂閱金流或伺服器。正式路由目前仍關閉。
 
+### 5.5 GPT 生圖改採 OpenRouter 優先（2026-12-02，維護者已同意）
+
+- 沿用既有 OpenRouter 帳戶及 Worker secret，直接呼叫專用 POST /api/v1/images；不需要新的 OpenAI Key 或 EC2。Flare 為預設推薦，Sunburst 為高品質候選；保留既有官方直連及 Gemini，不自動跨路由 fallback。
+- 僅一張 PNG、已開放比例及 low/medium/high、至多一張經授權 JPEG 參考圖。OpenRouter 端點目錄確認 Flare 的 input_text / input_image / output_image 單位費率分別為每百萬 token 5 / 8 / 30 USD；Sunburst 另行核實端點。只接受可信 usage.cost 作為 OpenRouter 生圖結算依據，缺少或無效成本保持待對帳，不套用其他供應商用量格式或假定免費。
+- 重用 #1103 會員、Wallet、報價、原始費率、異常對帳與原生圖面板。玩家選擇既有燈火即可，不需載入公開 BYOK 目錄或填入自己的金鑰。保持 BYOK、故事讀圖、既有文字服務及本機相簿不變。平台不保存提示詞或圖像。
+- 正式上限及供應商帳單須完成真實驗收；未確認前不啟用付費路由、不使用測試費率、不修改正式 bindings、不發出付費請求。預留上限限制玩家實扣，不把它當成上游費用硬上限。首批驗收先 Flare；Sunburst 須獨立通過，不依 Flare 推定上限。
+- 官方依據：https://openrouter.ai/api/v1/images/models/openai/gpt-image-2.6-flare/endpoints ；https://openrouter.ai/blog/tutorials/image-generation/ ；https://openrouter.ai/openai/gpt-image-2.6-sunburst 。
+
+
 特別是即時通話：不以瀏覽器的五分鐘上限或短效憑證到期當成金額上限、單一 Session 保證或上游停止。先驗證供應商能否建立並管理具約束的 Session、可信上報用量、後端中止及防止重用／並發；不足即不開放代付。音訊可直連供應商時優先研究不經平台全量代理，但不得預先保證特定協議可滿足安全與計費。未獲批准不新增 GPU、自營模型服務、付費 proxy、憑證簽發服務或正式基礎設施。
 
 ## 6. Local-first、資料所有權與世界連續性
