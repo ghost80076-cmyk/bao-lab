@@ -171,7 +171,7 @@ function pending(id) {
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM wallet_reservations WHERE state='held'").get().n, 0);
   } finally { global.fetch = originalFetch; }
   // Real wallet SQL + isolated media service boundary. No live transport.
-  const {reserveUsdMediaRequest,settleUsdMediaRequest}=await import(pathToFileURL(path.join(__dirname,
+  const {reserveUsdMediaRequest,settleUsdMediaRequest,runUsdVisionRequest}=await import(pathToFileURL(path.join(__dirname,
     '../workers/bao-lab-credits-api/modules/cost-chat-settlement.js')).href);
   sqlite.exec("UPDATE wallets SET balance_microusd=100000 WHERE player_id='p'");
   const mediaConfig={provider:'openai',model:'gpt-image-test',
@@ -275,6 +275,69 @@ function pending(id) {
   assert.equal(balance(),63800);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE request_id='media-free-success'").get().n,1);
   assert.equal(sqlite.prepare("SELECT state FROM wallet_reservations WHERE request_id='media-free-success'").get().state,'settled');
+
+  // Full internal Vision journey: authenticated session -> exact model ->
+  // one mocked upstream generation -> actual transaction -> safe response.
+  const visionPlayer={...player,enabled:1,auth_type:'session'};
+  const image="data:image/jpeg;base64,"+Buffer.from([
+    255,216,255,192,0,11,8,0,64,0,64,1,1,17,0,255,218,0,8,1,1,0,0,63,0,0,255,217,
+  ]).toString("base64");
+  const visionBody={provider:"gemini",model:"vision-test",max_output_tokens:1000,
+    messages:[{role:"user",content:[{type:"text",text:"Look"},{type:"image_url",image_url:{url:image}}]}]};
+  const trustedVision=id=>({memberAuthorized:true,routeVerified:true,config:visionConfig,
+    pricingVersion:"vision-test-v1",requestId:id,trustedUpperBound:2000});
+  const venv={AWS_RELAY_URL:"https://relay.test",BAO_INTERNAL_TOKEN:"test-only"};
+  let calls=0;
+  const beforeVisionFetch=global.fetch;
+  try {
+    global.fetch=async (url,init)=>{
+      calls++;
+      assert.equal(String(url),"https://relay.test/v1/chat");
+      const upstream=JSON.parse(init.body);
+      assert.equal(upstream.model,"vision-test");
+      assert.equal(upstream.payload.contents[0].parts[1].inlineData.data,image.split(",")[1]);
+      return Response.json({candidates:[{content:{parts:[{text:"I see it"}]}}],
+        usageMetadata:{promptTokenCount:1000,candidatesTokenCount:100,totalTokenCount:1100}});
+    };
+    const nonMember=await runUsdVisionRequest(venv,db,visionPlayer,{...visionBody,memberAuthorized:true},
+      {...trustedVision("nonmember"),memberAuthorized:false});
+    assert.equal(nonMember.error,"media_membership_required");
+    assert.equal(calls,0);
+    const wrong=await runUsdVisionRequest(venv,db,visionPlayer,{...visionBody,model:"other-model"},trustedVision("wrong-route"));
+    assert.equal(wrong.error,"media_route_unverified");
+    assert.equal(calls,0);
+    const done=await runUsdVisionRequest(venv,db,visionPlayer,visionBody,trustedVision("vision-e2e"));
+    assert.equal(done.ok,true);
+    assert.equal(done.content,"I see it");
+    assert.equal(done.usage.charged_microusd,1200);
+    assert.equal(balance(),62600);
+    assert.equal(calls,1);
+    const duplicate=await runUsdVisionRequest(venv,db,visionPlayer,visionBody,trustedVision("vision-e2e"));
+    assert.equal(duplicate.error,"duplicate_media_request");
+    assert.equal(calls,1);
+    global.fetch=async()=>{calls++;return Response.json({promptFeedback:{blockReason:"SAFETY"},
+      usageMetadata:{promptTokenCount:1000,totalTokenCount:1000}})};
+    const blocked=await runUsdVisionRequest(venv,db,visionPlayer,visionBody,trustedVision("vision-blocked"));
+    assert.equal(blocked.ok,false);
+    assert.equal(blocked.usage.charged_microusd,1000);
+    assert.equal(blocked.usage.settlement_status,"media_failed_charged");
+    assert.equal(balance(),61600);
+    global.fetch=async()=>{calls++;throw new Error("simulated timeout");};
+    const unknown=await runUsdVisionRequest(venv,db,visionPlayer,visionBody,trustedVision("vision-timeout"));
+    assert.equal(unknown.ok,false);
+    assert.equal(unknown.usage.settlement_status,"media_reconciliation_pending");
+    assert.equal(unknown.usage.charged_microusd,null);
+    assert.equal(balance(),57600);
+    const settled=await settleUsdMediaRequest(db,{requestId:"vision-timeout",playerId:"p",config:visionConfig,
+      pricingVersion:"vision-test-v1",usage:{providerCostMicrousd:750},outcome:"provider_error"});
+    assert.equal(settled.charged_microusd,750);
+    assert.equal(balance(),60850);
+    const notSent=await runUsdVisionRequest({},db,visionPlayer,visionBody,trustedVision("vision-missing-key"));
+    assert.equal(notSent.model_called,false);
+    assert.equal(notSent.usage.charged_microusd,0);
+    assert.equal(balance(),60850);
+    assert.equal(calls,3);
+  } finally { global.fetch=beforeVisionFetch; }
 
   console.log('wallet reservation SQL transaction tests passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
