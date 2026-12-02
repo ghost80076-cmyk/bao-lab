@@ -526,6 +526,63 @@ const WorkerModelPricing = (() => {
     ["imageOutput", "image_output_microusd_per_million"],
   ]);
 
+  // Exact direct Images / generateContent usage schemas; no billing inferred
+  // from HTTP status, presence of an image, or the client. Null = reconcile.
+  const validMediaCount = n => Number.isSafeInteger(n) && n >= 0;
+  const mediaSumMatches = (total, ...counts) =>
+    validMediaCount(total) && counts.every(validMediaCount) &&
+    counts.reduce((s,n)=>s+BigInt(n),0n)===BigInt(total);
+
+  function normalizeOpenAIImageUsage(payload) {
+    const u=payload?.usage;
+    // SVG authoring has its own billing and is not part of this contract.
+    if (!u || payload.svg_usage != null) return null;
+    const i=u.input_tokens_details, o=u.output_tokens_details;
+    if (!i || !mediaSumMatches(u.input_tokens,i.text_tokens,i.image_tokens) ||
+        !mediaSumMatches(u.total_tokens,u.input_tokens,u.output_tokens)) return null;
+    // The dedicated Images API documents output_tokens as image output when
+    // output details are absent; if supplied, reconcile both buckets.
+    const textOutput=o===undefined || o===null ? 0 : o.text_tokens;
+    const imageOutput=o===undefined || o===null ? u.output_tokens : o.image_tokens;
+    if (!mediaSumMatches(u.output_tokens,textOutput,imageOutput)) return null;
+    // New cache/other billable dimensions require their own reviewed rates.
+    if (Object.keys(i).some(k=>!["text_tokens","image_tokens"].includes(k)) ||
+        (o && Object.keys(o).some(k=>!["text_tokens","image_tokens"].includes(k)))) return null;
+    return {textInput:i.text_tokens,imageInput:i.image_tokens,textOutput,imageOutput};
+  }
+
+  function splitGeminiImageModalities(total, details) {
+    if (!validMediaCount(total)) return null;
+    if (details===undefined && total===0) return {TEXT:0,IMAGE:0};
+    if (!Array.isArray(details) || details.length>2) return null;
+    const counts={TEXT:0,IMAGE:0}, seen=new Set();
+    for (const part of details) {
+      if (!part || !["TEXT","IMAGE"].includes(part.modality) ||
+          seen.has(part.modality) || !validMediaCount(part.tokenCount)) return null;
+      seen.add(part.modality); counts[part.modality]=part.tokenCount;
+    }
+    return mediaSumMatches(total,counts.TEXT,counts.IMAGE) ? counts : null;
+  }
+
+  function normalizeGeminiImageUsage(payload) {
+    const u=payload?.usageMetadata;
+    if (!u) return null;
+    // Direct, non-cached, non-tool generateContent only. Never substitute
+    // a standard rate for cache, tool, continuation or alternate service tier.
+    if ((u.cachedContentTokenCount??0)!==0 || (u.toolUsePromptTokenCount??0)!==0 ||
+        (u.cacheTokensDetails?.length??0)!==0 || (u.toolUsePromptTokensDetails?.length??0)!==0 ||
+        (u.serviceTier!==undefined && !["standard","unspecified"].includes(u.serviceTier)) ||
+        payload.continuationToken != null) return null;
+    const candidates=u.candidatesTokenCount===undefined ? 0 : u.candidatesTokenCount;
+    const thoughts=u.thoughtsTokenCount===undefined ? 0 : u.thoughtsTokenCount;
+    if (!mediaSumMatches(u.totalTokenCount,u.promptTokenCount,candidates,thoughts)) return null;
+    const input=splitGeminiImageModalities(u.promptTokenCount,u.promptTokensDetails);
+    const output=splitGeminiImageModalities(candidates,u.candidatesTokensDetails);
+    if (!input || !output || !Number.isSafeInteger(output.TEXT+thoughts)) return null;
+    return {textInput:input.TEXT,imageInput:input.IMAGE,
+      textOutput:output.TEXT+thoughts,imageOutput:output.IMAGE};
+  }
+
   function imageUsageCostMicrousd(config, usage) {
     if (!config || !usage || typeof usage !== "object") return null;
     const buckets = [];
@@ -867,6 +924,8 @@ const WorkerModelPricing = (() => {
     computedUsageCostMicrousd,
     actualUsageCostMicrousd,
     estimatedPromptTokens,
+    normalizeOpenAIImageUsage,
+    normalizeGeminiImageUsage,
     imageUsageCostMicrousd,
     actualImageCostMicrousd,
     reserveImagePlan,
@@ -890,6 +949,8 @@ const {
   computedUsageCostMicrousd,
   actualUsageCostMicrousd,
   estimatedPromptTokens,
+  normalizeOpenAIImageUsage,
+  normalizeGeminiImageUsage,
   imageUsageCostMicrousd,
   actualImageCostMicrousd,
   reserveImagePlan,
@@ -905,6 +966,8 @@ export {
   computedUsageCostMicrousd,
   costBucketsMicrousd,
   estimatedPromptTokens,
+  normalizeOpenAIImageUsage,
+  normalizeGeminiImageUsage,
   imageUsageCostMicrousd,
   actualImageCostMicrousd,
   reserveImagePlan,
