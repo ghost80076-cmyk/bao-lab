@@ -19,7 +19,7 @@ async function ensureWalletReservations(db) {
   ]);
 }
 
-async function reserveWallet(db, requestId, playerId, amount) {
+async function reserveWallet(db, requestId, playerId, amount, { media = false } = {}) {
   if (!Number.isSafeInteger(amount) || amount < 0 || amount > 1_000_000_000_000) {
     throw new RangeError("invalid_wallet_reservation_amount");
   }
@@ -29,24 +29,24 @@ async function reserveWallet(db, requestId, playerId, amount) {
       (request_id, player_id, reserved_microusd, state, operation_id)
       SELECT ?, player_id, ?, 'reserving', ? FROM wallets
       WHERE player_id = ? AND enabled = 1 AND balance_microusd >= ?
-        AND EXISTS (SELECT 1 FROM api_usage WHERE request_id = ? AND status = 'pending')
+        AND EXISTS (SELECT 1 FROM api_usage WHERE request_id = ? AND player_id = ? AND status = 'pending')
       ON CONFLICT(request_id) DO NOTHING`)
-      .bind(requestId, amount, operationId, playerId, amount, requestId),
+      .bind(requestId, amount, operationId, playerId, amount, requestId, playerId),
     db.prepare(`UPDATE wallets SET balance_microusd = balance_microusd - ?,
       updated_at = CURRENT_TIMESTAMP WHERE player_id = ?
       AND EXISTS (SELECT 1 FROM wallet_reservations WHERE request_id = ?
         AND state = 'reserving' AND operation_id = ?) AND ? > 0`)
       .bind(amount, playerId, requestId, operationId, amount),
-    db.prepare(`UPDATE wallet_reservations SET state = 'held', operation_id = NULL
+    db.prepare(`UPDATE wallet_reservations SET state = ?, operation_id = NULL
       WHERE request_id = ? AND state = 'reserving' AND operation_id = ?`)
-      .bind(requestId, operationId),
+      .bind(media ? 'media_held' : 'held', requestId, operationId),
   ]);
   return results[0].meta.changes > 0;
 }
 
 async function settleWallet(db, {
   requestId, playerId, actualCost, stored = {}, status = 'ok',
-  billingMode, pricingVersion, provider, model, refund = false,
+  billingMode, pricingVersion, provider, model, refund = false, media = false,
 }) {
   if (!Number.isSafeInteger(actualCost) || actualCost < 0 ||
       actualCost > 1_000_000_000_000) {
@@ -57,15 +57,16 @@ async function settleWallet(db, {
   const active = `request_id = ? AND state = 'settling' AND operation_id = ?`;
   await db.batch([
     db.prepare(`UPDATE wallet_reservations SET state = 'settling', operation_id = ?,
-      charged_microusd = MIN(?, reserved_microusd +
+      charged_microusd = MIN(?, reserved_microusd + CASE WHEN ? = 1 THEN 0 ELSE
         COALESCE((SELECT CASE WHEN enabled = 1 THEN MAX(balance_microusd, 0)
-          ELSE 0 END FROM wallets WHERE player_id = ?), 0)),
+          ELSE 0 END FROM wallets WHERE player_id = ?), 0) END),
       balance_before_microusd = (SELECT balance_microusd FROM wallets WHERE player_id = ?)
         + reserved_microusd,
       updated_at = CURRENT_TIMESTAMP
-      WHERE request_id = ? AND player_id = ? AND state = 'held'
-        AND EXISTS (SELECT 1 FROM api_usage WHERE request_id = ? AND status = 'pending')`)
-      .bind(operationId, charge, playerId, playerId, requestId, playerId, requestId),
+      WHERE request_id = ? AND player_id = ? AND state = ?
+        AND EXISTS (SELECT 1 FROM api_usage WHERE request_id = ? AND player_id = ? AND status = 'pending')`)
+      .bind(operationId, charge, media ? 1 : 0, playerId, playerId, requestId, playerId,
+        media ? 'media_held' : 'held', requestId, playerId),
     db.prepare(`UPDATE wallet_reservations
       SET balance_after_microusd = balance_before_microusd - charged_microusd
       WHERE ${active}`).bind(requestId, operationId),
@@ -103,7 +104,7 @@ async function settleWallet(db, {
       updated_at = CURRENT_TIMESTAMP WHERE ${active}`)
       .bind(refund ? 'refunded' : 'settled', requestId, operationId),
   ]);
-  return db.prepare(`SELECT r.*, u.status AS settlement_status
+  return db.prepare(`SELECT r.*, u.status AS settlement_status, u.cost_microusd AS actual_cost_microusd
     FROM wallet_reservations r JOIN api_usage u ON u.request_id = r.request_id
     WHERE r.request_id = ? AND r.player_id = ?`).bind(requestId, playerId).first();
 }
@@ -111,6 +112,9 @@ async function settleWallet(db, {
 async function recoverExpiredWalletReservations(db, playerId) {
   // Provider transport is bounded well below thirty minutes. A late response
   // cannot charge a reservation once recovery has claimed/refunded it.
+  // Dedicated media reservations have state media_held and are deliberately
+  // excluded. Do not enable a media route until its bounded reconciliation
+  // policy and provider evidence have been approved and implemented.
   const stale = await db.prepare(`SELECT r.request_id, u.billing_mode, u.pricing_version,
       u.provider, u.model FROM wallet_reservations r
     JOIN api_usage u ON u.request_id = r.request_id
