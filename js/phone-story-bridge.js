@@ -35,9 +35,14 @@
     });
   };
   const scopedActivity=(patch,user,prose,voiceScope)=>{
-    const candidate=scopedPresence(patch);
-    if(!candidate?.scheduledMessages)return candidate;
     const ordinary=user?.role==='user'&&!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(user.content||'').trim())&&!voiceScope;
+    let candidate=scopedPresence(patch);
+    if(candidate?.revealedPhones){
+      const state=GameState.current,display=Core.mergeDisplay(activePhone(),state?.phoneUI);
+      const visible=window.BAOPhoneInteractionCore?.forPrompt(display,state?.phoneInteractions);
+      candidate=Core.visibleRevealed(candidate,visible,prose,ordinary);
+    }
+    if(!candidate?.scheduledMessages)return candidate;
     return Core.visibleScheduled(candidate,ordinary?scheduleTargets():[],prose);
   };
   const originalAdd = Chat.add.bind(Chat);
