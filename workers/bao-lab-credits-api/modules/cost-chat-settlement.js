@@ -1,4 +1,5 @@
 import { recordRequestTrace } from "./request-trace.js";
+import { sha256Hex } from "./crypto.js";
 
 import {
   ensureWalletReservations,
@@ -733,6 +734,39 @@ async function costUsdChatRoute(
   });
 }
 
+// Bind an immutable server price contract to the existing ledger version field.
+// Keep the full SHA-256 within the existing 80-character version contract;
+// no schema change, prompt, image, credential or player data is included.
+const mediaRateKeys = Object.freeze([
+  "input_microusd_per_million","output_microusd_per_million",
+  "cache_read_microusd_per_million","cache_write_microusd_per_million",
+  "openrouter_max_prompt_microusd_per_million","openrouter_max_completion_microusd_per_million",
+  "long_context_threshold_tokens","long_context_input_microusd_per_million",
+  "long_context_output_microusd_per_million","long_context_cache_read_microusd_per_million",
+  "long_context_cache_write_microusd_per_million","long_context_openrouter_max_prompt_microusd_per_million",
+  "long_context_openrouter_max_completion_microusd_per_million",
+  "text_input_microusd_per_million","image_input_microusd_per_million",
+  "text_output_microusd_per_million","image_output_microusd_per_million",
+]);
+async function boundMediaPricingVersion(config, version, kind) {
+  if (!config || typeof version!=="string" || !version || version.length>80 ||
+      !["vision","image_generation"].includes(kind)) return null;
+  const rates=mediaRateKeys.map(key=>config[key]===undefined?null:config[key]);
+  // Avoid the legacy text price coercion (null -> 0, numeric strings -> number)
+  // for any explicitly supplied media rate. Missing optional rates stay absent.
+  if (mediaRateKeys.some(key=>config[key]!==undefined &&
+      (!Number.isSafeInteger(config[key]) || config[key]<0))) return null;
+  const required=kind==="vision"?
+    ["input_microusd_per_million","output_microusd_per_million"]:
+    ["text_input_microusd_per_million","image_input_microusd_per_million",
+      "text_output_microusd_per_million","image_output_microusd_per_million"];
+  if (required.some(key=>!Number.isSafeInteger(config[key]) || config[key]<0)) return null;
+  return "media-v1:"+await sha256Hex(JSON.stringify([version,kind,config.provider,config.model,
+    config.vision_shared_input_rate_verified===true,
+    config.vision_openrouter_price_guard_verified===true,
+    config.image_generation_verified===true,rates]));
+}
+
 // Internal paid-media transaction boundary. No HTTP handler calls this yet.
 // All authorization, route, price version, bounds and usage MUST originate
 // from trusted server-side checks/adapters, never the browser request body.
@@ -748,6 +782,8 @@ async function reserveUsdMediaRequest(db, {
       typeof pricingVersion !== "string" || !pricingVersion || pricingVersion.length>80 ||
       typeof requestId !== "string" || !requestId || requestId.length>120)
     return {ok:false,error:"media_route_unverified"};
+  const boundVersion=await boundMediaPricingVersion(config,pricingVersion,kind);
+  if (!boundVersion) return {ok:false,error:"media_pricing_unverified"};
   await ensureWalletReservations(db);
   const wallet=await db.prepare("SELECT balance_microusd, enabled FROM wallets WHERE player_id = ?")
     .bind(player.id).first();
@@ -762,7 +798,7 @@ async function reserveUsdMediaRequest(db, {
   const inserted=await db.prepare(`INSERT INTO api_usage
     (request_id,player_id,provider,model,request_kind,status,billing_mode,pricing_version)
     VALUES (?,?,?,?,?,'pending',?,?) ON CONFLICT(request_id) DO NOTHING`)
-    .bind(requestId,player.id,config.provider,config.model,kind,COST_BILLING_MODE,pricingVersion).run();
+    .bind(requestId,player.id,config.provider,config.model,kind,COST_BILLING_MODE,boundVersion).run();
   // A duplicate ID must not dispatch the upstream request again.
   if (!inserted.meta.changes) return {ok:false,error:"duplicate_media_request"};
   const reserved=await reserveWallet(db,requestId,player.id,plan.reserveMicrousd,{media:true});
@@ -771,7 +807,7 @@ async function reserveUsdMediaRequest(db, {
       .bind(requestId,player.id).run();
     return {ok:false,error:"insufficient_wallet_balance"};
   }
-  return {ok:true,requestId,plan};
+  return {ok:true,requestId,plan,pricingVersion:boundVersion};
 }
 
 const mediaMoney = n => Number.isSafeInteger(n) && n>=0 && n<=1_000_000_000_000;
@@ -816,13 +852,15 @@ async function settleUsdMediaRequest(db, {
     WHERE r.request_id=? AND r.player_id=?`).bind(requestId,playerId).first();
   if (!row || !["vision","image_generation"].includes(row.request_kind) ||
       row.billing_mode!==COST_BILLING_MODE || config?.provider!==row.provider ||
-      config?.model!==row.model || pricingVersion!==row.pricing_version)
+      config?.model!==row.model || !row.pricing_version ||
+      (await boundMediaPricingVersion(config,pricingVersion,row.request_kind))!==row.pricing_version)
     return {ok:false,error:"media_reservation_mismatch"};
   const report=settlement=>({
     ok:true,request_id:requestId,settlement_status:settlement.settlement_status,
     actual_cost_microusd:settlement.actual_cost_microusd,
     charged_microusd:settlement.charged_microusd,
     wallet_balance_microusd:settlement.balance_after_microusd,
+    pricing_version:row.pricing_version,
   });
   if (["settled","refunded"].includes(row.state)) return report(row);
   if (row.state!=="media_held" || row.settlement_status!=="pending" ||
@@ -847,7 +885,7 @@ async function settleUsdMediaRequest(db, {
     outcome==="success"?"ok":actualCost===0?"media_failed_no_charge":"media_failed_charged";
   const settlement=await settleWallet(db,{
     requestId,playerId,actualCost,stored,status,refund,media:true,
-    billingMode:COST_BILLING_MODE,pricingVersion,provider:row.provider,model:row.model,
+    billingMode:COST_BILLING_MODE,pricingVersion:row.pricing_version,provider:row.provider,model:row.model,
   });
   if (!settlement || !["settled","refunded"].includes(settlement.state))
     return {ok:false,error:"media_settlement_not_committed"};
