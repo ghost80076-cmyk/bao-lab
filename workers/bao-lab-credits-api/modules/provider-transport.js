@@ -2054,7 +2054,9 @@ const WorkerProviderTransport = (() => {
       const blocked=Boolean(payload?.promptFeedback?.blockReason ||
         ["SAFETY","IMAGE_SAFETY","PROHIBITED_CONTENT","BLOCKLIST"].includes(payload?.candidates?.[0]?.finishReason) ||
         ["content_policy_violation","moderation_blocked"].includes(payload?.error?.code));
-      return {ok:!!image,attemptCount:1,category:image?null:blocked?"provider_content_rejected":"provider_image_unavailable",
+      return {ok:!!image,attemptCount:1,route:spec.provider==="gemini"?"aws_relay":"provider_direct",
+        generationId:response.headers.get("x-request-id")||payload?.responseId||null,
+        category:image?null:blocked?"provider_content_rejected":"provider_image_unavailable",
         blockedStage:blocked?"output":null,mediaUsage,...(image?{image}:{})};
     } catch {
       return {ok:false,attemptCount:1,category:"provider_network_error",mediaUsage:null};
