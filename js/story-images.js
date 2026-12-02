@@ -161,6 +161,7 @@
     try { return await next(config, payload, ...rest); }
     catch (error) {
       if (error?.code === 'BAO_ABORTED') throw error;
+      if (error?.code === 'BAO_HOSTED_MEDIA_ERROR' && Core.capability(config)==='hosted') throw error;
       // Providers can echo request data in errors; never expose image bytes.
       const raw = String(error?.message || '');
       const reason = error?.code === 'BAO_PROVIDER_BLOCKED' ? '供應商拒絕此次內容。'
