@@ -174,6 +174,7 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
       <div class="row"><span>顯示名稱</span><b id="p-display"></b></div>
       <div class="row"><span>目前 YoruBay 點數</span><b id="p-wallet"></b></div>
       <div class="row"><span>帳號狀態</span><b id="p-status"></b></div>
+      <div class="row"><span>創始會員</span><b id="p-founder"></b></div>
       <div class="row"><span>會員資格</span><b id="p-membership"></b></div>
       <div class="actions"><button id="membership-grant" class="secondary" type="button">設定會員到期時間</button><button id="membership-revoke" class="danger" type="button">取消會員資格</button></div>
       <p class="note">僅管理會員資格，不會收費或增加燈火；代管圖片服務尚未開放。</p>
@@ -492,6 +493,10 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
     if(player&&player.wallet_enabled!=null&&Number(player.wallet_enabled)===0) return ["錢包停用","status-low"];
     return ["正常","status-ok"];
   }
+  function founderLabel(player){
+    var n=Number(player&&player.founder_number);
+    return Number.isInteger(n)&&n>=1&&n<=100?"創始會員 No. "+String(n).padStart(3,"0"):"";
+  }
   function renderPlayerList(){
     var area=$("player-list-area");
     var body=$("player-list-body");
@@ -501,7 +506,7 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
     var sort=String($("player-list-sort")?.value||"newest");
     var list=players.filter(function(p){
       if(!query) return true;
-      return [p.public_id,p.username,p.display_name,p.id]
+      return [p.public_id,p.username,p.display_name,p.id,founderLabel(p)]
         .some(function(v){return String(v||"").toLowerCase().includes(query);});
     }).slice();
     if(sort==="balance-desc"){
@@ -517,7 +522,7 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
       var selectedClass=selected&&selected.id===p.id?" selected-player-row":"";
       return '<tr class="'+selectedClass+'" data-player-row="'+escapeHTML(p.id)+'">'+
         '<td><b>'+escapeHTML(p.username||"—")+'</b></td>'+
-        '<td><code>'+escapeHTML(p.public_id||"—")+'</code></td>'+
+        '<td><code>'+escapeHTML(p.public_id||"—")+'</code>'+(founderLabel(p)?'<span class="status-note">'+escapeHTML(founderLabel(p))+'</span>':"")+'</td>'+
         '<td>'+escapeHTML(p.display_name||"—")+'</td>'+
         '<td class="wallet"><b>'+escapeHTML(points(p.wallet_balance_usd))+'</b></td>'+
         '<td><span class="status-pill '+st[1]+'">'+st[0]+'</span>'+
@@ -858,6 +863,7 @@ code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
     $("p-wallet").textContent=points(selected.wallet_balance_usd);
     var st=playerStatusLabel(selected);
     $("p-status").textContent=st[0];
+    $("p-founder").textContent=founderLabel(selected)||"—";
     $("p-membership").textContent=Number(selected.membership_active)===1?"有效至 "+formatDate(selected.membership_expires_at):selected.membership_expires_at?"未生效／已到期":"未授予";
     $("membership-grant").disabled=!selected.username||Number(selected.enabled)!==1||Number(selected.account_enabled)!==1;
     $("membership-revoke").disabled=!selected.membership_expires_at;
