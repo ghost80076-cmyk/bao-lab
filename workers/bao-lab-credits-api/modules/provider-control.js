@@ -92,6 +92,9 @@ const WorkerProviderControl = (() => {
                   WHEN provider_cost_microusd IS NOT NULL
                     THEN provider_cost_microusd
 
+                  WHEN request_kind IN ('vision','image_generation')
+                    AND cost_microusd IS NOT NULL THEN cost_microusd
+
                   WHEN status IN (
                     'ok',
                     'over_budget'
