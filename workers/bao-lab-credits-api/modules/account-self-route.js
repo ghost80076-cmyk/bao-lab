@@ -14,6 +14,7 @@ import {
 
 import {
   playerFor,
+  accountMembership,
   tokenFrom,
   withSessionCookie,
 } from "./session-auth.js";
@@ -102,6 +103,8 @@ async function meRoute(
 
     auth_type:
       player.auth_type,
+    membership: await accountMembership(db,player),
+    hosted_media_available: false,
 
     billing_mode:
       billingModeForPlayer(
