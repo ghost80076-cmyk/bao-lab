@@ -139,7 +139,7 @@
     const heading = pane.querySelector(".memory-pane-title h3");
     const copy = pane.querySelector(".memory-pane-title p");
     if (heading) heading.textContent = "必記事項";
-    if (copy && root.dataset?.memoryNotesStale!=="true") copy.textContent = "只放重要約定、關係與規則；筆記依啟用狀態與知情範圍載入，可展開各筆設定提供對象。";
+    if (copy && root.dataset?.memoryNotesStale!=="true") copy.textContent = "可補充城鎮、地點、人物、世界規則或重要約定。勾選的筆記才會依知情範圍加入後續模型上下文並占用 Token；取消勾選即停止提供，內容仍保留。";
     pane.querySelector(".memory-pill")?.remove();
     pane.querySelectorAll(".memory-note-meta span:first-child").forEach(node => node.textContent = "只屬於目前故事");
     const add = pane.querySelector("[data-add-note]");
@@ -330,7 +330,7 @@
 
     const tabs = {
       context: ["記憶狀態", "看 AI 現在怎麼記"],
-      notes: ["必記事項", "指定不能忘記的內容"],
+      notes: ["必記事項", "故事補充／自訂設定"],
       canon: ["劇情檔案", "長篇故事的重要事實"],
       chapters: ["章節回憶", "核對並保存長篇章節"]
     };
@@ -361,8 +361,8 @@
   };
 
   const originalOpen = window.BAOMemoryWorkbench.open.bind(window.BAOMemoryWorkbench);
-  window.BAOMemoryWorkbench.open = function() {
-    const result = originalOpen();
+  window.BAOMemoryWorkbench.open = function(...args) {
+    const result = originalOpen(...args);
     simplify(document.querySelector(".memory-desk-backdrop"));
     return result;
   };
