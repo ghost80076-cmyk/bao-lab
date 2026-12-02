@@ -91,10 +91,12 @@
     // prompt, reference image or key. Do not switch a player's chosen BYOK.
     const refreshHosted=async()=>{
       await pilot?.refreshMediaAccess?.();if(dead)return;
-      hosted=pilot?.hostedImageModels?.()||[];const previous=provider.input.value;
+      const next=pilot?.hostedImageModels?.()||[];
+      if(JSON.stringify(next)===JSON.stringify(hosted))return;
+      hosted=next;const previous=provider.input.value;
       options(provider.input,providerOptions());provider.input.value=previous==='lantern'&&!hosted.length?'openai':previous;
       if(settings.provider==='lantern'&&hosted.length&&providerEpoch===0)provider.input.value='lantern';
-      refresh();
+      if(provider.input.value==='lantern'||previous==='lantern')refresh();
     };
     return {provider,model,customModel,endpoint,customConsent,key,discover,config,refresh,commit,dispose,refreshHosted};
   }
