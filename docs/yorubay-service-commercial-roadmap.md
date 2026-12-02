@@ -101,6 +101,60 @@
 - 驗收：會員／非會員／不足額／過期資格的伺服器端拒絕、同輪圖片格式與原生 Vision 單次請求、成功／拒絕／取消／逾時／無用量／重複請求的結算矩陣、價格版本與實際扣款回傳、BYOK 及文字回歸、本機媒體保存與隱私邊界。先以模擬測試，再經授權進行真實供應商帳單比對；未驗證不得開啟付費路由。
 - 開發先後：先盤點並建立可驗證的成本基準及既有結算擴充，再接會員資格與燈火 Vision／生圖，最後整合既有玩家入口。先完成成本配套，不擴張成完整會員商業系統或新語音／影片工程。
 
+### 5.3 2026-12-02 圖片路由與供應商成本基準（USD Standard，同步互動請求）
+
+開發者確認：讀圖跟隨玩家正在使用的故事模型；生圖使用獨立生圖模型，GPT Image 2.6 Flare 為預設推薦，保留 Gemini 3.1 Flash Lite Image／Flash Image 選項，Sunburst／Gemini 3 Pro Image 為進階候選。Claude 用於原生讀圖與 RP，不宣稱具備原生生圖。不得因偏好 GPT 而額外呼叫 GPT 讀圖，或改變玩家的故事模型。復用既有生圖提示詞組裝、單張生成、參考圖授權、故事／Phone 相簿與個人圖片服務設定；不新增第二套設定。
+
+**讀圖優先驗收：** 以 main 的 `data/presets/models.json`（本次讀取 blob `033db9bcdeaba9dc43ebfd5f53deecb7de13eb09`）為候選來源，共 23 個 hosted 記錄，不代表均已部署或可付費。
+
+| 現行 hosted 模型群 | 順序與能力確認 |
+| --- | --- |
+| 官方 Gemini 3 Flash／3.1 Pro／3.8 Flash | 優先驗證原生 inlineData、圖片 Token、usageMetadata 與長上下文費率；沿用玩家選擇的官方路由 |
+| OpenRouter Gemini 4 Hydrogen／Neon | 驗證實際端點的圖片輸入、用量、圖片相關費率及價格上限 |
+| OpenRouter Claude Haiku 4.5、Sonnet 4.6／5／5.5、Opus 4.6／5.5 | 優先驗證 image_url、實際端點 Vision、成本及 explicit cache；舊 Sonnet 4.5 保留相容，不列入首批上線，須另確認退役後可用性 |
+| OpenRouter GPT-6 Luna／GPT-6.2 Sol／GPT-5.6 Luna | 同一模型原生 Vision，驗證實際端點、圖片計量及長上下文價格 |
+| OpenRouter Gemma 4 31B／Qwen 3.7 Flash／MiniMax M3／Grok 4.5／MiMo V2.6 Flash | 逐一以精確 ID 及端點驗證，不以品牌推定能力 |
+| OpenRouter GLM-5.2／DeepSeek V4.1 Flash 1017／V4 Flash 0731 | 未驗證前依文字路徑處理，不默認附圖或呼叫其他模型 |
+
+OpenRouter 模型目錄的 `architecture.input_modalities` 只作能力證據之一，仍須檢查允許的實際 provider 端點、費率及路由；不能把模型級聯集視為所有端點皆支援。任何未知、已退役、未部署、價格保護不完整或不支援圖片的路徑，維持禁止代管圖片請求；不影響原文字服務。首批不是固定綁定單一 RP 模型。
+
+**生圖供應商成本快照（查核 2026-12-02；非玩家售價、非帳單或最大費用）：**
+
+| 官方模型 ID | 文字／圖片輸入 USD／百萬 token | 文字／思考輸出 USD／百萬 token | 圖片輸出 USD／百萬 token | 單張圖片輸出參考 |
+| --- | --- | --- | --- | --- |
+| gpt-image-2.6-flare（預設推薦） | 5／8 | 不適用 | 30 | 依品質、尺寸與實際 output tokens；不寫死單價 |
+| gemini-3.1-flash-lite-image | 0.25／0.25 | 1.50 | 30 | 1K：0.0336 |
+| gemini-3.1-flash-image | 0.50／0.50 | 3 | 60 | 1K：0.0672；2K：0.1008；4K：0.1512 |
+| gemini-3-pro-image（進階候選） | 2／2 | 12 | 120 | 1K／2K 約 0.134；4K 約 0.24 |
+| gpt-image-2.6-sunburst（進階候選） | 以精確型號官方費率另核 | 不適用 | 30（官方 2.6 指南） | 需獨立品質／尺寸成本實測，不沿用 Flare 張數估價 |
+
+以上 Gemini 單張數字只含圖片輸出，另計文字／圖片輸入與實際文字／思考輸出，不將近似單張價當作固定總費。Flash Lite 先保留既有 1K 限制；不擴張既有生圖品質與尺寸 UI。直接 OpenAI Images API 採一般輸入費率，除非真實帳單與回傳明確支持快取折扣；不假設 Responses API 快取價適用直連。OpenRouter 生圖價格、費用及端點另核，不直接套官方價。模型 Key 及組織驗證資格須於後端確認，禁止將平台 Key 發給玩家。
+
+官方來源（2026-12-02）：
+- https://developers.openai.com/api/docs/models/gpt-image-2.6-flare
+- https://developers.openai.com/api/docs/guides/image-generation
+- https://developers.openai.com/api/docs/guides/image-cost-calculator
+- https://ai.google.dev/gemini-api/docs/pricing
+- https://platform.claude.com/docs/en/build-with-claude/vision
+- https://openrouter.ai/docs/api/api-reference/models/get-models
+- https://openrouter.ai/blog/tutorials/send-image-to-llm/
+
+**既有程式阻塞與最小接入：**
+- `js/story-images-core.js` 目前拒絕 hosted，`workers/bao-lab-credits-api/modules/chat-input.js` 的 normalizeMessages 只接受 string content（MAX_PROMPT_BYTES 192,000）。BYOK 圖片附件可達 270,000 字元，不能直接解禁或整體放寬文字上限；須維持文字上限並獨立限制一張經驗證的圖片、實際序列化總容量及 AWS/Worker 接收限制。
+- `workers/bao-lab-credits-api/modules/model-pricing.js` 的 estimatedPromptTokens 只迭代文字字元，reservePlan 依該估算預留。不能將 Base64 當文字 token；須依精確模型圖片 token 計量／可驗證上限計算，必要時包含整次長上下文費率；拒絕未知成本而非估零。
+- 原生 Vision：使用現有 provider usage 與價格表；若總 input 已含圖片，不再疊加一次。OpenRouter 可信總成本優先，確認圖片／請求等額外費率亦受價格防護；目前文字 prompt/completion 上限不能直接推定涵蓋所有圖片費率。
+- 生圖：重用既有 `js/story-image-generation-core.js` 已有的 OpenAI Images generations／edits 與 Gemini generateContent 請求形狀；以後端獨立受控生圖路徑執行，非改寫既有 BYOK client 使其持有平台 Key。只提交必要圖片提示、已授權參考圖，不傳整段故事、不另呼叫 RP 模型、不自動重試。
+- 結算統一使用現有整數 microUSD Wallet 與 request ledger；驗證用量的互斥費用桶，精確加總後向上取整至 microUSD。若供應商回傳可信完整成本，使用該成本，不再疊加估算。未回傳用量不可默認為零或扣滿預留。保留 §5.1 的成本責任與有界對帳規則。
+
+**可重現的成本驗收向量（合成用量，非實際帳單）：**
+- Flare：1000 文字輸入、0 圖片輸入、1000 圖片輸出 token → 35,000 microUSD；增加 1000 參考圖輸入 token → 43,000 microUSD。
+- Gemini Flash Lite Image：1000 合計輸入、200 文字／思考輸出、1120 圖片輸出 token → 34,150 microUSD。
+- Gemini Flash Image：同樣用量 → 68,300 microUSD；圖像輸出已包含於總 output 時應先拆分，不能重複加總。
+- Claude 官方 Vision 文件的 Haiku 4.5 1000×1000 範例約 1300 視覺 token；以 1 USD／百萬輸入 token 為例約 1300 microUSD（不含故事文字與回覆）。OpenRouter 真正路由的成本仍需單獨驗證。
+- 明確測試未知 usage、零費用、審查拒絕但有費用、重複請求、價格變動、參考圖授權及餘額不足。上述數值僅為後續測試 fixture，尚未執行 runtime 或真實供應商帳單驗收。
+
+本節補齊價格基準與接入順序，不改現行 registry/allowlist、費率、扣款或前端功能。正式燈火價格與預扣上限仍須以真實供應商可驗證成本及現有 Wallet 換算契約決定；未具備這些條件不得開啟平台付費請求。
+
 特別是即時通話：不以瀏覽器的五分鐘上限或短效憑證到期當成金額上限、單一 Session 保證或上游停止。先驗證供應商能否建立並管理具約束的 Session、可信上報用量、後端中止及防止重用／並發；不足即不開放代付。音訊可直連供應商時優先研究不經平台全量代理，但不得預先保證特定協議可滿足安全與計費。未獲批准不新增 GPU、自營模型服務、付費 proxy、憑證簽發服務或正式基礎設施。
 
 ## 6. Local-first、資料所有權與世界連續性
