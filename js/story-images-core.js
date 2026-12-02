@@ -100,6 +100,9 @@
   function assertCapability(config) {
     const state = capability(config);
     if (['supported', 'confirmed'].includes(state)) return;
+    // Real member and route eligibility is checked by the Worker on every quote.
+    // The old/unreleased account response never enables this path.
+    if (state === 'hosted' && typeof window !== 'undefined' && window.BAOCreditsPilot?.hostedVisionAvailable?.(config) === true) return;
     throw failure(state === 'hosted' ? '燈火目前只支援文字；請改用自己的 Vision API 或移除圖片。'
       : state === 'protocol' ? '此 API 協議尚未支援圖片；請改用 OpenAI-compatible 或 Gemini Vision 連線。'
       : state === 'unsupported' ? '目前模型不支援圖片；請更換 Vision 模型或移除圖片。'
