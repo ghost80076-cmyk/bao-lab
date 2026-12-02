@@ -8,7 +8,7 @@
 .bp-screen button{cursor:pointer}
 .bp-screen button:disabled{cursor:default;opacity:.93}
 .bp-screen button:focus-visible,.bp-screen input:focus-visible{outline:3px solid #5b96ff;outline-offset:2px}
-.bp-wallpaper{background-image:linear-gradient(135deg,#35546f,#ad7b8b 52%,#3f4979);background-size:cover;background-position:center;color:#fff}
+.bp-wallpaper{background-image:radial-gradient(ellipse at 72% 64%,rgba(214,170,115,.19),transparent 32%),radial-gradient(ellipse at 18% 24%,#373052 0%,transparent 55%),linear-gradient(165deg,#121222 5%,#262442 49%,#191b34 65%,#10111f 100%);background-size:cover;background-position:center;color:#fff}
 .bp-statusbar{position:absolute;z-index:6;top:0;left:0;right:0;height:40px;display:flex;align-items:center;justify-content:space-between;padding:10px 28px 0;font-size:13px;font-weight:650;color:inherit;pointer-events:none}
 .bp-status-dark{color:#fff}
 .bp-home-handle{position:absolute;z-index:20;bottom:7px;left:50%;transform:translateX(-50%);height:5px;width:120px;border:0;border-radius:6px;background:currentColor;color:inherit;opacity:.8;padding:0}
@@ -266,3 +266,30 @@
 
 .bp-contact-presence{flex:none;font-size:12px;color:inherit;opacity:.8;padding:2px 0}
 .bp-contact-presence[hidden]{display:none!important}
+
+/* YoruOS story desktop: an atmospheric, wallpaper-first surface. Only the
+   home and lock skins change; app internals and author wallpaper remain intact. */
+.bp-home-content{position:absolute;inset:0 0 max(48px,calc(44px + env(safe-area-inset-bottom)));overflow-y:auto;overscroll-behavior:contain;padding:max(21px,env(safe-area-inset-top)) 20px 12px;display:flex;flex-direction:column;align-items:stretch;gap:14px;scrollbar-width:thin;color:#f6efe7}
+.bp-home-content>*{flex-shrink:0;min-width:0}
+.bp-home-brand{font-family:Georgia,serif;font-size:15px;letter-spacing:.16em;color:var(--yoru-lantern-bright,#e2b66d);padding-right:48px;text-shadow:0 1px 5px #000}
+.bp-home-time{text-align:center;padding:clamp(6px,3dvh,25px) 0;text-shadow:0 2px 9px #090915}
+.bp-home-clock{font-family:Georgia,'Times New Roman',serif;font-size:clamp(36px,12vw,64px);line-height:1.06;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bp-home-date{font-size:14px;line-height:1.6;overflow-wrap:anywhere;margin:6px 0 0}
+.bp-home-clock-source{display:block;font-size:11px;color:#f0dfc8;line-height:1.5;text-shadow:0 1px 5px #000;margin-top:4px}
+.bp-home .bp-notification-summary{align-self:center;min-height:44px;width:fit-content;max-width:100%;padding:8px 18px;border-radius:999px;border:1px solid #c9a87888;background:#221c32ed;color:#f6e6c8;box-shadow:0 3px 12px #0003}
+.bp-home .bp-apps,.bp-home.bp-has-notifications .bp-apps{margin-top:auto;max-height:none;overflow:visible;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 8px;padding:10px 0 8px}
+.bp-home .bp-app-wrap{gap:7px;min-width:0}
+.bp-home .bp-icon{width:min(62px,100%);height:58px;min-height:44px;min-width:44px;border-radius:17px;border:1px solid #b8a5cf6b;background:linear-gradient(160deg,#34304c,#211f33 74%,#382a3c);color:#e8cba5;box-shadow:0 4px 12px #08081766,inset 0 1px 0 #ffffff0d;transition:transform 120ms ease,border-color 120ms ease}
+.bp-home .bp-icon svg{width:27px;height:27px;flex:none}
+.bp-home .bp-icon:active{transform:scale(.96)}
+.bp-home .bp-icon:focus-visible,.bp-home .bp-notification-summary:focus-visible,.bp-home-details summary:focus-visible{outline:2px solid var(--yoru-lantern-bright,#e2b66d);outline-offset:3px}
+.bp-home .bp-app-name{font-size:11px;color:#f6efe7;text-shadow:0 1px 5px #000,0 1px 2px #000;line-height:1.35}
+.bp-home-details{background:#171525e8;border:1px solid #ac9cb44d;border-radius:14px;color:#f6efe7;padding:0 10px}
+.bp-home-details summary{min-height:44px;line-height:1.5;padding:12px 2px;cursor:pointer;font-size:12px}
+.bp-home-details .bp-widgets{margin:0 0 10px;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.bp-home-details .bp-widget{height:auto;min-height:0;padding:10px;border-radius:12px;background:#2a2639;backdrop-filter:none;-webkit-backdrop-filter:none;overflow-wrap:anywhere}
+.bp-home-details .bp-temp{font-size:24px;line-height:1.2}
+.bp-home-details .bp-agenda{margin-top:8px}
+.bp-home .bp-home-handle::after,.bp-lock .bp-home-handle::after{height:3px;background:linear-gradient(90deg,transparent,var(--yoru-lantern-bright,#e2b66d),transparent);opacity:1}
+@media(max-height:600px){.bp-home-content{padding-inline:16px;gap:8px}.bp-home-time{padding:5px 0}.bp-home-clock{font-size:40px}.bp-home .bp-apps{gap:10px 8px}.bp-home .bp-icon{height:48px;width:min(54px,100%);border-radius:13px}.bp-home .bp-icon svg{width:24px;height:24px}}
+@media(prefers-reduced-motion:reduce){.bp-home .bp-icon{transition:none}}

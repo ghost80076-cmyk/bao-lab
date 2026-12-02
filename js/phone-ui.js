@@ -299,10 +299,12 @@
     const date = storyClock?.date || config.storyDate || new Intl.DateTimeFormat(config.locale, {month:'long',day:'numeric',weekday:'long'}).format(now);
     root.querySelectorAll('[data-phone-clock]').forEach(node => { if (node.textContent !== time) node.textContent = time; });
     root.querySelectorAll('[data-phone-date]').forEach(node => { if (node.textContent !== date) node.textContent = date; });
+    const sourceLabel = storyClock || config.storyTime || config.storyDate ? '故事時間' : '裝置時間';
+    root.querySelectorAll('[data-phone-clock-source]').forEach(node => { if (node.textContent !== sourceLabel) node.textContent = sourceLabel; });
   }
   const wallpaper = node => {
     node.classList.add('bp-wallpaper');
-    if (config.wallpaper) node.style.backgroundImage = 'linear-gradient(180deg,rgba(14,17,27,.16),rgba(10,16,33,.48)),url("' + config.wallpaper + '")';
+    if (config.wallpaper) node.style.backgroundImage = (page === 'home' ? 'linear-gradient(180deg,rgba(15,13,30,.52),rgba(12,12,26,.25) 45%,rgba(12,12,26,.78))' : 'linear-gradient(180deg,rgba(14,17,27,.16),rgba(10,16,33,.48))') + ',url("' + config.wallpaper + '")';
   };
   function statusbar(dark = false) {
     const bar = $('div', 'bp-statusbar' + (dark ? ' bp-status-dark' : ''));
@@ -339,46 +341,83 @@
     const stack = $('div', 'bp-lock-main');
     const stamp = $('div', 'bp-lock-clock'); stamp.dataset.phoneClock = '';
     const date = $('div', 'bp-lock-date'); date.dataset.phoneDate = '';
-    add(stack, date, stamp, $('div', 'bp-lock-label', config.userName));
+    const source=$('span','bp-home-clock-source');source.dataset.phoneClockSource='';
+    add(stack, date, stamp, source, $('div', 'bp-lock-label', config.userName));
     add(screen, stack, $('div', 'bp-lock-hint', '向上滑動解鎖'));
     renderNotices(screen);
   }
+  // The story phone is a desktop, not a world-state dashboard. Reuse the
+  // existing author-controlled apps, clock and access-filtered notification list.
+  const homeIconPaths = Object.freeze({
+    phone:['M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.7 3a2 2 0 0 1-.5 2L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2-.5l3 .7a2 2 0 0 1 1.7 2z'],
+    kakao:['M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3-.5L4 21l1.5-5a8.5 8.5 0 1 1 15-4.5z','M8 11.5h.01 M12 11.5h.01 M16 11.5h.01'],
+    x:['M5 4h4l10 16h-4L5 4z','M19 4 5 20'],
+    instagram:['M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z','M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z','M17.5 6.5h.01'],
+    spotify:['M9 18V5l11-2v13','M9 18c0 1.7-1.8 3-4 3s-3-1.3-3-3 1.8-3 4-3 3 1.3 3 3z','M20 16c0 1.7-1.8 3-4 3s-3-1.3-3-3 1.8-3 4-3 3 1.3 3 3z'],
+    photos:['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z','M3 17l5-5 4 4 3-3 6 6','M16 7a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z'],
+    notes:['M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z','M8 7h8 M8 11h8 M8 15h5']
+  });
+  function storyHomeIcon(id) {
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');
+    svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');
+    svg.setAttribute('stroke-width','1.5');svg.setAttribute('stroke-linecap','round');
+    svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');
+    svg.setAttribute('focusable','false');
+    homeIconPaths[id].forEach(d=>{
+      const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('d',d);svg.append(path);
+    });
+    return svg;
+  }
   function renderHome() {
-    wallpaper(screen); add(screen, statusbar());
-    const widgets = $('div', 'bp-widgets');
-    const weather = $('section', 'bp-widget');
-    add(weather, $('div','bp-widget-label', '天氣 · ' + (config.weather.place || '—')),
-      $('div','bp-temp',config.weather.temp || '—'),
-      $('div','',config.weather.desc || ' '),
-      $('div','bp-muted','最高 ' + (config.weather.high || '—') + '  最低 ' + (config.weather.low || '—')));
-    const agenda = $('section', 'bp-widget');
-    add(agenda, $('div','bp-widget-label','行程'));
-    (config.events.length ? config.events.slice(0,2) : [{time:'—',title:'沒有行程'}]).forEach(ev =>
-      add(agenda,$('div','bp-agenda', (ev.time || '') + '  ' + (ev.title || ''))));
-    add(widgets,weather,agenda);
+    wallpaper(screen);
+    const content=$('div','bp-home-content');
+    const brand=$('div','bp-home-brand','YoruOS');
+    const stamp=$('div','bp-home-clock');stamp.dataset.phoneClock='';
+    const date=$('div','bp-home-date');date.dataset.phoneDate='';
+    const clockSource=$('span','bp-home-clock-source');clockSource.dataset.phoneClockSource='';
+    const clockGroup=$('div','bp-home-time');
+    add(clockGroup,stamp,date,clockSource);
+    add(content,brand,clockGroup);
+
     const unread=currentNotices().filter(item=>!item.read).length;
-    screen.classList.toggle('bp-has-notifications',unread>0);
-    if(unread)widgets.append(button('查看新動態 · '+unread,'notifications','bp-notification-summary'));
-    add(screen,widgets);
-    const grid = $('div', 'bp-apps');
-    const apps = [
-      ['phone','☎','電話'],['kakao','●','KakaoTalk'],['x','𝕏','X'],['instagram','◎','Instagram'],
-      ['spotify','♫','Spotify'],['photos','✿','相簿'],['notes','▤','備忘錄']
-    ].filter(([id]) => config.apps.includes(id));
-    apps.forEach(([id,glyph,label]) => {
-      const wrap = $('div','bp-app-wrap');
-      const icon = button(glyph,'app:'+id,'bp-icon bp-icon-'+id);
+    if(unread) {
+      const notice=button('查看新動態 · '+unread,'notifications','bp-notification-summary');
+      content.append(notice);
+    }
+
+    const grid=$('div','bp-apps');
+    const apps=[
+      ['phone','電話'],['kakao','KakaoTalk'],['x','X'],['instagram','Instagram'],
+      ['spotify','Spotify'],['photos','相簿'],['notes','備忘錄']
+    ].filter(([id])=>config.apps.includes(id));
+    apps.forEach(([id,label])=>{
+      const wrap=$('div','bp-app-wrap');
+      const icon=button('','app:'+id,'bp-icon bp-icon-'+id);
       icon.setAttribute('aria-label',label);
-      add(wrap, icon, $('span','bp-app-name',label)); grid.append(wrap);
+      icon.append(storyHomeIcon(id));
+      add(wrap,icon,$('span','bp-app-name',label));grid.append(wrap);
     });
-    add(screen,grid);
-    const dock = $('div','bp-dock');
-    apps.slice(0,4).map(([id,glyph])=>[id,glyph]).forEach(([id,glyph]) => {
-      const b = button(glyph,'app:'+id,'bp-icon bp-icon-'+id);
-      b.setAttribute('aria-label',apps.find(app=>app[0]===id)[2]);
-      dock.append(b);
-    });
-    add(screen,dock);
+    content.append(grid);
+
+    // Keep authored weather and agenda available without turning the
+    // desktop into a mandatory summary of the character's life.
+    const widgets=$('div','bp-widgets');
+    const weather=$('section','bp-widget');
+    add(weather,$('div','bp-widget-label','天氣 · '+(config.weather.place||'—')),
+      $('div','bp-temp',config.weather.temp||'—'),
+      $('div','',config.weather.desc||' '),
+      $('div','bp-muted','最高 '+(config.weather.high||'—')+'  最低 '+(config.weather.low||'—')));
+    const agenda=$('section','bp-widget');
+    add(agenda,$('div','bp-widget-label','行程'));
+    (config.events.length?config.events.slice(0,2):[{time:'—',title:'沒有行程'}]).forEach(ev=>
+      add(agenda,$('div','bp-agenda',(ev.time||'')+'  '+(ev.title||''))));
+    add(widgets,weather,agenda);
+    const details=$('details','bp-home-details');
+    add(details,$('summary','','天氣與行程'),widgets);
+    content.append(details);
+    screen.append(content);
   }
   function appHeader(title, dark=false) {
     const header = $('header','bp-app-header');
