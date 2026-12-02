@@ -24,7 +24,7 @@ assert(index.includes('src="js/app.js?v=22"'));
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-memory"'), 'chapter workbench must not block story sends');
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-recall"'), 'optional recall must not block story sends');
 assert(siteUI.indexOf('js/episodic-memory.js?v=6') < siteUI.indexOf('js/chapter-memory-recall.js?v=1'), 'chapter recall must follow knowledge resolver');
-assert(siteUI.indexOf('js/chapter-memory-core.js?v=1') < siteUI.indexOf('js/memory-workbench-simplify.js?v=9'), 'chapter dependency must load before simplified workbench');
+assert(siteUI.indexOf('js/chapter-memory-core.js?v=1') < siteUI.indexOf('js/memory-workbench-simplify.js?v=8'), 'chapter dependency must load before simplified workbench');
 assert(siteUI.includes('js/full-story-memory-rebuild.js?v=6'));
 const appSource = read("js/app.js");
 const bridge = read("js/global-bridge.js");
