@@ -1961,10 +1961,11 @@ const WorkerProviderTransport = (() => {
     const ratio=body.ratio, quality=body.quality;
     const openai=provider==="openai" && model==="gpt-image-2.6-flare";
     const gemini=provider==="gemini" && ["gemini-3.1-flash-lite-image","gemini-3.1-flash-image"].includes(model);
-    if (!openai && !gemini) return null;
+    const openrouter=provider==="openrouter" && ["openai/gpt-image-2.6-flare","openai/gpt-image-2.6-sunburst"].includes(model);
+    if (!openai && !gemini && !openrouter) return null;
     // Only approved initial models; higher-cost candidates remain BYOK.
     const sizes={"1:1":"1024x1024","3:2":"1536x1024","2:3":"1024x1536"};
-    if (openai && (!Object.hasOwn(sizes,ratio) || !["low","medium","high"].includes(quality))) return null;
+    if ((openai || openrouter) && (!Object.hasOwn(sizes,ratio) || !["low","medium","high"].includes(quality))) return null;
     if (gemini && (!["1:1","16:9","9:16","4:3","3:4"].includes(ratio) ||
         !(model==="gemini-3.1-flash-lite-image"?["1K"]:["1K","2K","4K"]).includes(quality))) return null;
     let reference=null;
@@ -1989,6 +1990,18 @@ const WorkerProviderTransport = (() => {
         data=form; endpoint="https://api.openai.com/v1/images/edits";
       }
       return {endpoint,init:{method:"POST",headers,body:data,redirect:"error"},provider,model};
+    }
+    // The dedicated OpenRouter image endpoint is independent of chat/EC2.
+    // Only the exact approved GPT model, one PNG, no provider fallback,
+    // no user-controlled endpoint, passthrough parameters or external URLs.
+    if (openrouter) {
+      if (typeof env.OPENROUTER_API_KEY!=="string" || !env.OPENROUTER_API_KEY.trim() || /[\r\n]/.test(env.OPENROUTER_API_KEY)) return null;
+      const payload={model,prompt:body.prompt,n:1,aspect_ratio:ratio,quality,output_format:"png",
+        response_format:"b64_json",provider:{only:["openai"],allow_fallbacks:false},
+        ...(reference?{input_references:[{type:"image_url",image_url:{url:"data:image/jpeg;base64,"+reference}}]}:{})};
+      return {endpoint:"https://openrouter.ai/api/v1/images",provider,model,
+        init:{method:"POST",headers:{authorization:"Bearer "+env.OPENROUTER_API_KEY,"content-type":"application/json"},
+          body:JSON.stringify(payload),redirect:"error"}};
     }
     // Gemini currently uses the same AWS relay as hosted text. Do not create
     // an independent Google credential path just for image generation.
@@ -2027,8 +2040,8 @@ const WorkerProviderTransport = (() => {
         !Array.isArray(candidates[0]?.content?.parts))) return null;
     const records=provider==="gemini" ? candidates[0].content.parts
       .filter(p=>!p?.thought && p?.inlineData).map(p=>({data:p.inlineData.data,mime:p.inlineData.mimeType}))
-      : Array.isArray(payload?.data)?payload.data.map(p=>({data:p?.b64_json,mime:"image/png"})):null;
-    if (!records || records.length!==1) return null;
+      : Array.isArray(payload?.data)?payload.data.map(p=>({data:p?.b64_json,mime:provider==="openrouter"?(p?.media_type??"image/png"):"image/png"})):null;
+    if (!records || records.length!==1 || (provider==="openrouter" && records[0].mime!=="image/png")) return null;
     const {data,mime}=records[0], limit=16*1024*1024;
     if (!["image/png","image/jpeg","image/webp"].includes(mime) || typeof data!=="string" ||
         !data.length || data.length>Math.ceil(limit/3)*4 || data.length%4 ||
@@ -2049,13 +2062,20 @@ const WorkerProviderTransport = (() => {
     try {
       response=await fetch(spec.endpoint,{...spec.init,signal:AbortSignal.timeout(170_000)});
       const payload=await readHostedImageJson(response);
-      const mediaUsage=spec.provider==="openai"?normalizeOpenAIImageUsage(payload):normalizeGeminiImageUsage(payload);
-      const image=response.ok?hostedGeneratedImage(payload,spec.provider):null;
+      // For OpenRouter the reported USD cost is authoritative; do not
+      // infer charge from OpenAI/Gemini usage or an absent/null/string cost.
+      const cost=payload?.usage?.cost;
+      const routerCost=typeof cost==="number" && Number.isFinite(cost) && cost>=0 ? providerCostMicrousd(cost) : null;
+      const mediaUsage=spec.provider==="openrouter"?
+        (routerCost===null?null:{providerCostMicrousd:routerCost}):
+        spec.provider==="openai"?normalizeOpenAIImageUsage(payload):normalizeGeminiImageUsage(payload);
+      const image=response.ok && (spec.provider!=="openrouter" || (payload?.model===undefined || payload.model===spec.model))?hostedGeneratedImage(payload,spec.provider):null;
       const blocked=Boolean(payload?.promptFeedback?.blockReason ||
         ["SAFETY","IMAGE_SAFETY","PROHIBITED_CONTENT","BLOCKLIST"].includes(payload?.candidates?.[0]?.finishReason) ||
-        ["content_policy_violation","moderation_blocked"].includes(payload?.error?.code));
-      return {ok:!!image,attemptCount:1,route:spec.provider==="gemini"?"aws_relay":"provider_direct",
-        generationId:response.headers.get("x-request-id")||payload?.responseId||null,
+        ["content_policy_violation","moderation_blocked"].includes(payload?.error?.code) ||
+        (spec.provider==="openrouter" && openRouterErrorType(payload)));
+      return {ok:!!image,attemptCount:1,route:spec.provider==="gemini"?"aws_relay":spec.provider==="openrouter"?"direct_openrouter":"provider_direct",
+        generationId:(spec.provider==="openrouter"?payload?.id:null)||response.headers.get("x-request-id")||payload?.responseId||null,
         category:image?null:blocked?"provider_content_rejected":"provider_image_unavailable",
         blockedStage:blocked?"output":null,mediaUsage,...(image?{image}:{})};
     } catch {
