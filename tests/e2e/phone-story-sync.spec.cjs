@@ -451,3 +451,37 @@ test('ordinary story turns may deliver a due NPC schedule message once, never be
   expect(result.schedule.status).toBe('ready');
   await expect(page.locator('#bao-phone-launch')).toHaveAttribute('data-unread','1');
 });
+
+
+test('revealed private phones are per-character read-only observations in the existing story save',async({page})=>{
+  await ready(page);
+  const state=await page.evaluate(({OPEN,CLOSE})=>{
+    App.activeCharacter.phone_ui.contacts=[{id:'xia',name:'小夏'},{id:'man',name:'林曼'}];
+    const a={ownerId:'xia',ownerName:'小夏',id:'n1',kind:'search',text:'雨港咖啡',quote:'小夏讓你看手機搜尋紀錄：雨港咖啡。'};
+    const b={ownerId:'man',ownerName:'林曼',id:'n1',kind:'note',text:'週末買書',quote:'林曼讓你看手機備忘錄：週末買書。'};
+    Chat.add('user','我想看看小夏和林曼願意給我看的手機內容。');
+    Chat.add('assistant',a.quote+b.quote+OPEN+JSON.stringify({revealedPhones:[a,b]})+CLOSE);
+    Chat.add('user','我等在門外。');
+    Chat.add('assistant','她沒有讓你查看手機。'+OPEN+JSON.stringify({revealedPhones:[{...a,id:'hidden',text:'不應出現',quote:'小夏的秘密是不應出現。'}]})+CLOSE);
+    App.saveStory(false);
+    return {rows:BAOPhoneStoryCore.revealedPhones(GameState.current.phoneUI),saved:BAOPhoneStoryCore.revealedPhones(Storage.loadStory()?.state?.phoneUI)};
+  },{OPEN,CLOSE});
+  expect(state.rows).toHaveLength(2);
+  expect(state.saved).toEqual(state.rows);
+  await page.locator('#bao-phone-launch').click();
+  await page.locator('.bp-home-handle').click();
+  await page.getByRole('button',{name:'查看過的角色手機',exact:true}).click();
+  await page.getByRole('button',{name:'小夏 的手機',exact:true}).click();
+  await expect(page.locator('.bp-app-page')).toContainText('雨港咖啡');
+  await expect(page.locator('.bp-app-page')).not.toContainText('週末買書');
+  await expect(page.locator('.bp-app-page')).not.toContainText('不應出現');
+  await expect(page.locator('.bp-app-page form')).toHaveCount(0);
+  await page.locator('.bp-back').click();
+  await page.getByRole('button',{name:'林曼 的手機',exact:true}).click();
+  await expect(page.locator('.bp-app-page')).toContainText('週末買書');
+  await expect(page.locator('.bp-app-page')).not.toContainText('雨港咖啡');
+  await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-kakao').click();
+  await page.locator('.bp-friend').last().click();
+  await expect(page.locator('.bp-thread')).not.toContainText('雨港咖啡');
+});
