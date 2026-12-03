@@ -171,7 +171,7 @@
     const cleanup=()=>{cleanups.forEach(fn=>fn());cleanups=[];};
     const paint=async()=>{
       try{
-        const records=await Assets.list(current.storyId);
+        const records=(await Assets.list(current.storyId)).filter(r=>!window.BAOPhoneStoryCore?.isPrivatePhotoLink(r));
         if(dead || !container.isConnected)return;
         cleanup();grid.replaceChildren();
         const rows=all.input.checked&&!phone?records:Assets.visible(records,current,phone?'inPhone':null).filter(r=>!scene || r.messageId===scene.id);
@@ -343,12 +343,12 @@
           save.disabled=true;
           try{if(!sameScope(current))throw new Error('故事已改變，請下載圖片後在正確故事匯入。');
             if(dm && !dm.valid())throw new Error('分享位置或照片提議已改變。');
-            await Assets.save(prepared,{...current,...snapshot,...(dm?{dmKey:dm.key,dmOffer:dm.signature,characterName:dm.name,characterId:dm.senderId}:{}),title:title.input.value,createdAt:new Date().toISOString(),provider:chosen.provider,model:chosen.model,inStory:story.input.checked,inPhone:phone.input.checked});
+            await Assets.save(prepared,{...current,...snapshot,...(dm?{dmKey:dm.key,dmOffer:dm.signature,characterName:dm.name,characterId:dm.senderId}:{}),title:title.input.value,createdAt:new Date().toISOString(),provider:chosen.provider,model:chosen.model,inStory:!dm?.privateDevice&&story.input.checked,inPhone:!dm?.privateDevice&&phone.input.checked});
             if(dm){dm.delivered();view.dismiss();return;}
             status.textContent='圖片與引用已保存到本機。跨裝置請使用「故事＋生成圖片」備份。';
           }catch(error){statusError(status)(error);}finally{save.disabled=false;}
         });
-        if(dm){story.input.checked=false;story.wrap.hidden=true;}
+        if(dm){story.input.checked=false;story.wrap.hidden=true;if(dm.privateDevice){phone.input.checked=false;phone.wrap.hidden=true;}}
          if(autoDeliver){
            // Persist before displaying delivery; on a local write failure keep the paid result for retry/download.
            try{
