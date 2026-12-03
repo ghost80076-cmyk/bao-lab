@@ -461,3 +461,29 @@ test('private device activity persists without becoming player knowledge until a
   const invalid='她走開了。'+Core.OPEN+JSON.stringify({privatePhoneUpdates:[{text:'PRIVATE_SECRET'}]})+Core.CLOSE;
   assert.deepEqual(Core.extract(invalid),{text:'她走開了。',patch:null});
 });
+
+
+test('private photo records require acquisition and exact selected source before visualizing',()=>{
+  const display={userName:'玩家',contacts:[{id:'xia',name:'小夏'},{id:'man',name:'林曼'}]};
+  const owner={ownerId:'xia',ownerName:'小夏'};
+  const photo={...owner,id:'p1',kind:'photo',text:'雨夜窗邊的灰色外套',quote:'小夏用手機拍下一張照片。',time:'晚上'};
+  const state={};
+  const first=Core.visiblePrivateActivity(Core.normalizePatch({privatePhoneUpdates:[{...photo,src:'https://invalid.test/secret.png'}]}),display,photo.quote,true,{role:'user',content:'我看書。'},state.phoneUI);
+  assert.equal(Core.apply(state,first,'original'),true);
+  assert.equal(Core.privatePhoneRecords(state.phoneUI)[0].src,undefined);
+  assert.deepEqual(Core.revealedPhones(state.phoneUI),[]);
+  const access={...owner,kinds:['photo'],quote:'你打開小夏的手機相簿。'};
+  const attempt={role:'user',content:Core.inspectionDraft(owner,'peek')};
+  const patch=Core.visiblePrivateActivity(Core.normalizePatch({privatePhoneAccess:[access]}),display,access.quote,true,attempt,state.phoneUI);
+  assert.equal(Core.apply(state,patch,'inspect'),true);
+  const row=Core.revealedPhones(state.phoneUI)[0];
+  const messages=[{role:'assistant',id:'original',phonePatch:first}];
+  const ref=Core.privatePhotoRef(row,messages);
+  assert.equal(ref.messageId,'original');
+  assert.equal(Core.isPrivatePhotoLink({dmKey:ref.key}),true);
+  assert.equal(Core.isPrivatePhotoLink({dmKey:'ordinary'}),false);
+  assert.equal(Core.privatePhotoRef({...row,ownerId:'man',ownerName:'林曼'},messages),null);
+  assert.equal(Core.privatePhotoRef({...row,text:'替換的照片'},messages),null);
+  assert.equal(Core.privatePhotoRef(row,[{...messages[0],variants:[{phonePatch:null}],activeVariant:0}]),null);
+  assert.equal(Core.privatePhotoRef(row,[]),null);
+});

@@ -25,6 +25,17 @@ These instructions apply to Codex working in this repository. They coordinate th
 - Preserve local-first, free/BYOK and existing approved Lantern routes. Proposed managed services are not authorization to change billing, mint platform-paid credentials, add infrastructure, route player secrets through the backend or alter privacy. Membership, platform fees, prices and launch dates remain undecided.
 - Reuse the existing shared service and billing architecture where applicable. If cost, authorization, data routing or business-model boundaries are unresolved, document the difference and obtain the maintainer's decision before implementing that change. Existing local/BYOK feature completion may proceed within its approved scope.
 
+## 產品與設計規範
+
+- 產品或 UI 工作先讀 [PRODUCT.md](PRODUCT.md) 與 [DESIGN.md](DESIGN.md)，再查相關原始契約；摘要不覆蓋維護者決策或現行程式。
+- 玩家介面以自然易懂的用詞、故事優先、最少必要操作及進階能力按需展開為原則。不得將工程內部名稱直接當作玩家文案、重複設定或為簡化而刪除功能；必要安全、權限、資料及費用資訊仍須清楚。
+- 優先沿用現有互動及視覺 Skills，再按具體問題選用已匯入的 Emil Skills（詳見 [.agents/skills/README.md](.agents/skills/README.md)）。Taste 僅作選用參考，Figma MCP 延後評估；不自動安裝額外 Skills、套件、Hooks 或 MCP。
+- `mobile-native`、`gestures` 補強觸控、手機平台差異與手勢；`animation-performance`、`remove-animations`、`apple-design` 補強動態與互動細節；`break-ui`、`fix-layout-shift` 補強有明確缺口的極端資料與版面位移驗收；`prototype` 僅供已授權的設計方案比較。保持 game-ui-ux 的狀態責任與 Impeccable 的品牌責任，不重複審查、不另造框架。
+- `learn-taste` 為手動選用的設計回饋整理流程；在設計工作結束且有實際修正時，可提出候選規則，僅記錄維護者確認的規則及理由，未確認的理由不得寫入正式規範。既有規則優先修正，不重複建立；可測試的規則另提可執行檢查，仍須符合已核准範圍。
+- 上游 Skill 為參考，不覆蓋夜灣契約。極端資料與原型僅使用合成資料、既有測試環境或開發限定入口，不上正式站；不自動執行上游 shifts.cjs、不新增 Playwright/ffmpeg/其他依賴、不掃描真實玩家資料或付費服務。只測受影響範圍，真機與模擬分開回報。
+- 已核准的設計修正與原因記入原始責任文件或 DESIGN.md；不將提案自行升格為核准需求，也不因本規範另開全站改名或改版。
+
+
 ## Choose the smallest useful Skill set
 
 | Work requested | Primary Skill | When to combine |
