@@ -215,7 +215,7 @@
 .bp-empty-action{min-height:44px;padding:8px 12px;border:1px solid currentColor;border-radius:10px;color:inherit;background:transparent;font:inherit;font-size:13px;cursor:pointer}
 
 .bp-lock .bp-notifications{position:absolute;top:42%;left:14px;right:14px;margin:0;max-height:calc(58% - 100px)}
-.bp-notification-summary{grid-column:1/-1;min-height:44px;padding:8px 12px;border:1px solid #a99cbf;border-radius:12px;background:rgba(18,22,33,.88);color:#fff;font:inherit;font-size:13px;cursor:pointer}
+.bp-notification-summary,.bp-inspection-entry{grid-column:1/-1;min-height:44px;padding:8px 12px;border:1px solid #a99cbf;border-radius:12px;background:rgba(18,22,33,.88);color:#fff;font:inherit;font-size:13px;cursor:pointer}
 .bp-home.bp-has-notifications .bp-apps{max-height:calc(100% - 400px)}
 .bp-photo-grid>.bp-empty{grid-column:1/-1}
 
@@ -276,13 +276,13 @@
 .bp-home-clock{font-family:Georgia,'Times New Roman',serif;font-size:clamp(36px,12vw,64px);line-height:1.06;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .bp-home-date{font-size:14px;line-height:1.6;overflow-wrap:anywhere;margin:6px 0 0}
 .bp-home-clock-source{display:block;font-size:11px;color:#f0dfc8;line-height:1.5;text-shadow:0 1px 5px #000;margin-top:4px}
-.bp-home .bp-notification-summary{align-self:center;min-height:44px;width:fit-content;max-width:100%;padding:8px 18px;border-radius:999px;border:1px solid #c9a87888;background:#221c32ed;color:#f6e6c8;box-shadow:0 3px 12px #0003}
+.bp-home .bp-notification-summary,.bp-home .bp-inspection-entry{align-self:center;min-height:44px;width:fit-content;max-width:100%;padding:8px 18px;border-radius:999px;border:1px solid #c9a87888;background:#221c32ed;color:#f6e6c8;box-shadow:0 3px 12px #0003}
 .bp-home .bp-apps,.bp-home.bp-has-notifications .bp-apps{margin-top:auto;max-height:none;overflow:visible;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 8px;padding:10px 0 8px}
 .bp-home .bp-app-wrap{gap:7px;min-width:0}
 .bp-home .bp-icon{width:min(62px,100%);height:58px;min-height:44px;min-width:44px;border-radius:17px;border:1px solid #b8a5cf6b;background:linear-gradient(160deg,#34304c,#211f33 74%,#382a3c);color:#e8cba5;box-shadow:0 4px 12px #08081766,inset 0 1px 0 #ffffff0d;transition:transform 120ms ease,border-color 120ms ease}
 .bp-home .bp-icon svg{width:27px;height:27px;flex:none}
 .bp-home .bp-icon:active{transform:scale(.96)}
-.bp-home .bp-icon:focus-visible,.bp-home .bp-notification-summary:focus-visible,.bp-home-details summary:focus-visible{outline:2px solid var(--yoru-lantern-bright,#e2b66d);outline-offset:3px}
+.bp-home .bp-icon:focus-visible,.bp-home .bp-notification-summary:focus-visible,.bp-home .bp-inspection-entry:focus-visible,.bp-home-details summary:focus-visible{outline:2px solid var(--yoru-lantern-bright,#e2b66d);outline-offset:3px}
 .bp-home .bp-app-name{font-size:11px;color:#f6efe7;text-shadow:0 1px 5px #000,0 1px 2px #000;line-height:1.35}
 .bp-home-details{background:#171525e8;border:1px solid #ac9cb44d;border-radius:14px;color:#f6efe7;padding:0 10px}
 .bp-home-details summary{min-height:44px;line-height:1.5;padding:12px 2px;cursor:pointer;font-size:12px}
