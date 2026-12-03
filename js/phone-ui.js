@@ -405,7 +405,7 @@
     content.append(grid);
     const hasRevealed=window.BAOPhoneStoryCore?.revealedPhones(ownerState?.phoneUI).length;
     if(hasRevealed||inspectionOwners().length){
-      content.append(button(hasRevealed?'查看過的角色手機':'探索角色手機','revealed','bp-notification-summary'));
+      content.append(button(hasRevealed?'查看過的角色手機':'探索角色手機','revealed','bp-inspection-entry'));
     }
 
     // Keep authored weather and agenda available without turning the
