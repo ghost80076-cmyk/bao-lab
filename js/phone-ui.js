@@ -435,6 +435,7 @@
     ['message','訊息','kakao'],['call','通話紀錄','phone'],['note','手札','notes'],
     ['search','搜尋紀錄','search'],['schedule','日程','calendar'],['photo','相簿','photos']
   ]);
+  const revealedAppMatches=(row,kind)=>row.kind===kind||(kind==='message'&&row.kind==='voice');
   const revealedRows=()=>window.BAOPhoneStoryCore?.revealedPhones(ownerState?.phoneUI)||[];
   const inspectionOwners=()=>window.BAOPhoneStoryBridge?.inspectionOwners?.()||[];
   function stageInspection(mode){
@@ -498,6 +499,25 @@
       card.append(generate);
     }).catch(()=>{if(!dead&&card.isConnected)status.textContent='本機圖片庫讀取失敗，請重新開啟相簿。';});
   }
+  function mountPrivateVoice(card,row,cleanups){
+    const voice=window.BAOStoryVoice,state=ownerState,character=ownerCharacter;
+    add(card,$('strong','bp-voice-bubble-title','語音訊息'),
+      $('p','bp-revealed-hint','以角色的裝置聲線合成 · 並非原始錄音'));
+    const transcript=$('details','bp-voice-transcript');
+    add(transcript,$('summary','','查看語音文字'),$('div','bp-document',row.text));
+    card.append(transcript);
+    if(!voice?.playPrivatePhoneVoice){card.append($('p','bp-revealed-hint','目前無法播放，仍可閱讀語音文字。'));return;}
+    const status=$('small','bp-revealed-hint');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+    const play=$('button','bp-empty-action','播放語音（裝置）'),stop=$('button','bp-empty-action','停止播放');
+    play.type=stop.type='button';
+    const controls=$('div','bp-voice-read-controls');add(controls,play,stop);add(card,controls,status);
+    let cancel=null,dead=false;
+    const active=()=>!dead&&card.isConnected&&root&&page==='revealed'&&revealedKind==='message'&&subpage===row.ownerId&&
+      ownerState===state&&GameState.current===state&&App.activeCharacter===character;
+    play.onclick=()=>{if(!active())return;cancel?.();cancel=voice.playPrivatePhoneVoice({row,active,status:t=>{if(active())status.textContent=t;}})||null;};
+    stop.onclick=()=>{cancel?.();cancel=null;status.textContent='已停止播放。';};
+    cleanups.push(()=>{dead=true;cancel?.();cancel=null;});
+  }
   function renderRevealed(area){
     const candidates=inspectionOwners();
     if(revealedKind==='inspect'){
@@ -531,22 +551,22 @@
       return;
     }
     const ownRows=rows.filter(row=>row.ownerId===selected[0]);
-    const apps=revealedApps.filter(([kind])=>ownRows.some(row=>row.kind===kind));
+    const apps=revealedApps.filter(([kind])=>ownRows.some(row=>revealedAppMatches(row,kind)));
     const active=apps.find(([kind])=>kind===revealedKind);
     if(active){
       add(area,appHeader(selected[1]+' · '+active[1]),
         $('p','bp-revealed-hint','先前在故事中取得的內容 · 非即時存取'));
       const cleanups=[],photoScope=active[0]==='photo'?window.BAOImageAssets?.scope():null;
       const photoRecords=photoScope?.storyId?window.BAOImageAssets.list(photoScope.storyId):Promise.resolve([]);
-      if(active[0]==='photo'){
-        imageCollectionCleanup=()=>cleanups.forEach(fn=>fn());
-        // Prevent an unhandled rejection when an album has no valid source rows.
-        void photoRecords.catch(()=>{});
-      }
-      for(const row of ownRows.filter(item=>item.kind===active[0]).reverse()){
+      // Dispose local media playback and image handles whenever this view
+      // is replaced or closed; no private audio continues in the background.
+      if(active[0]==='photo'||active[0]==='message')imageCollectionCleanup=()=>cleanups.forEach(fn=>fn());
+      if(active[0]==='photo')void photoRecords.catch(()=>{});
+      for(const row of ownRows.filter(item=>revealedAppMatches(item,active[0])).reverse()){
         const card=$('section','bp-note-item bp-revealed-record');
         if(row.time)card.append($('small','bp-revealed-hint',row.time));
-        card.append($('p','bp-document',row.text));
+        if(row.kind==='voice')mountPrivateVoice(card,row,cleanups);
+        else card.append($('p','bp-document',row.text));
         area.append(card);
         if(active[0]==='photo')mountPrivatePhoto(card,row,photoScope,photoRecords,cleanups);
       }
@@ -1291,7 +1311,7 @@
     }
     if(action.startsWith('revealed-app:')&&page==='revealed'){
       const kind=action.slice(13);
-      if(revealedRows().some(row=>row.ownerId===subpage&&row.kind===kind)){revealedKind=kind;render();}return;
+      if(revealedApps.some(([app])=>app===kind)&&revealedRows().some(row=>row.ownerId===subpage&&revealedAppMatches(row,kind))){revealedKind=kind;render();}return;
     }
     if (action==='back') return goBack();
     if (action.startsWith('app:')) {

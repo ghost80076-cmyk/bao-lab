@@ -1539,3 +1539,48 @@ test('confirmed call and schedule survive current checkpoint, branch isolation a
  });
  expect(outcome).toEqual({early:0,late:1,restored:1,restoredEarly:0,restoredLate:1,lateTask:true,restoredTask:true,restoredLateTask:true,earlyTask:false,distinct:true,removed:true,originalUnchanged:true,secret:false,author:false});
 });
+
+
+test('acquired private phone voice plays only the chosen owner locally, stops on exit and respects rollback',async({page})=>{
+ await setup(page,320);
+ const requests=[];await page.route(/https:\/\/(?:text|tts)\.example\.invalid\//,route=>{requests.push(route.request().url());return route.abort();});
+ await page.evaluate(()=>{
+   App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A'},{id:'b',name:'B'}],threads:[]};
+   localStorage.setItem('yorubay-device-voice-v1',JSON.stringify({[JSON.stringify(['voice-test','a'])]:{language:'ja-JP',voiceURI:'ja',rate:.9,pitch:1,volume:1}}));
+   const P=BAOPhoneStoryCore;
+   const a={ownerId:'a',ownerName:'A',id:'v1',kind:'voice',text:'おやすみ。',quote:'A 用自己的手機錄下一段語音留言。'};
+   const b={ownerId:'b',ownerName:'B',id:'v1',kind:'voice',text:'OTHER_PRIVATE_VOICE',quote:'B 用自己的手機錄下一段語音留言。'};
+   Chat.add('user','我繼續閱讀。');Chat.add('assistant',a.quote+b.quote+P.OPEN+JSON.stringify({privatePhoneUpdates:[a,b]})+P.CLOSE);
+   App.renderChatShell(false);App.saveStory(false);window.__beforePrivateVoice=structuredClone(Storage.loadStory());
+ });
+ const openHome=async()=>{await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();};
+ await openHome();
+ await page.getByRole('button',{name:'探索角色手機',exact:true}).click();
+ await expect(page.locator('.bp-app-page')).not.toContainText('おやすみ。');
+ await expect(page.getByRole('button',{name:'播放語音（裝置）'})).toHaveCount(0);
+ await page.getByRole('button',{name:'關閉手機'}).click();
+ const before=await page.evaluate(()=>{
+   const P=BAOPhoneStoryCore,a={ownerId:'a',ownerName:'A'};
+   const access={...a,kinds:['voice'],quote:'你打開 A 的手機並取得語音留言。'};
+   Chat.add('user',P.inspectionDraft(a,'peek'));Chat.add('assistant',access.quote+P.OPEN+JSON.stringify({privatePhoneAccess:[access]})+P.CLOSE);
+   App.saveStory(false);return JSON.stringify(GameState.current.phoneUI);
+ });
+ await openHome();
+ await page.getByRole('button',{name:'查看過的角色手機',exact:true}).click();
+ await page.getByRole('button',{name:'A 的手機',exact:true}).click();
+ await page.locator('.bp-revealed-apps').getByRole('button',{name:'訊息',exact:true}).click();
+ await expect(page.locator('.bp-app-page')).toContainText('A · 訊息');
+ await expect(page.locator('.bp-voice-transcript')).toHaveJSProperty('open',false);
+ await expect(page.locator('.bp-app-page')).not.toContainText('OTHER_PRIVATE_VOICE');
+ expect(await page.evaluate(()=>window.__voiceCalls)).toEqual([]);
+ await page.getByRole('button',{name:'播放語音（裝置）',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__voiceCalls)).toEqual([{text:'おやすみ。',lang:'ja-JP',rate:.9,voice:'ja'}]);
+ await page.getByRole('button',{name:'關閉手機'}).click();
+ expect(await page.evaluate(()=>window.__lastUtterance.onend)).toBeNull();
+ expect(await page.evaluate(()=>JSON.stringify(GameState.current.phoneUI))).toBe(before);
+ await page.evaluate(()=>{Storage.restoreStory(window.__beforePrivateVoice);App.renderChatShell(false);App.showView('chat');});
+ await openHome();await page.getByRole('button',{name:'探索角色手機',exact:true}).click();
+ await expect(page.getByRole('button',{name:'A 的手機',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'播放語音（裝置）'})).toHaveCount(0);
+ expect(requests).toEqual([]);
+});

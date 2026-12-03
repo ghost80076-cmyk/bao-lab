@@ -305,6 +305,7 @@
    }
    seq.watch=setInterval(()=>{if(!current())stopSequence();},250);
    next();
+   return ()=>{if(sequence===seq)stopSequence();};
  }
  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelQuickInput();quickInputConsent=null;disableAutomatic();}});
  window.addEventListener('pagehide',()=>{cancelQuickInput();quickInputConsent=null;disableAutomatic();});
@@ -1495,9 +1496,9 @@
    watch=setInterval(()=>{if(!valid()){finish();return;}if(speechTurn&&!speechValid(speechTurn)){cancelMic();report('通話範圍已變更，未送出。');}if(reply&&!replyCurrent()&&!busy&&!speechTurn){reply=null;answer.textContent='';stopSequence();report('回覆已變更，請重新確認。');}sync();},250);sync();
    try{modal.showModal();}catch(_){finish();}
  }
- function playPhoneMessage({senderId,senderName,text,target,active:valid,status,replayIdentity}){
+ function playPhoneMessage({senderId,senderName,text,target,active:valid,status,replayIdentity,deviceOnly=false}){
    if(!inStory()||App.__requestPending||!valid?.())return;
-   const current=scope(),cast=castFor(current),session=sharedSession()||current;
+   const current=scope(),cast=castFor(current),session=deviceOnly?current:sharedSession()||current;
    const report=t=>{if(valid())status?.(t);};
    const allowed=target.group?target.members:[target.senderId];
    const id=senderId||(!target.group?target.senderId:'');
@@ -1507,18 +1508,30 @@
      const matches=[...cast.people.values()].filter(p=>p.name===(senderName||id));
      if(matches.length===1)actor=matches[0];
    }
+   if(deviceOnly&&actor&&actor.name!==senderName)actor=null;
    if(!actor){report('找不到此角色的聲線設定。');window.BAOFeedback?.notify?.('找不到此角色的聲線設定。','error');return;}
    let line;try{line=Core.script(text);}catch(_){window.BAOFeedback?.notify?.('此訊息不適合直接朗讀。','error');return;}
    const profile=Core.profile(read()[Core.profileKey(cast.cardId,actor.id)]);
    if(session.shared&&!session.custom.voices.has(actor.id)){report('此角色未設定自訂聲線；請調整設定或切換裝置聲線。');return;}
    if(!session.shared&&Core.selectVoice(window.speechSynthesis?.getVoices?.()||[],profile)?.localService!==true){report('此角色沒有可用的本地聲線，請在角色語音設定中調整。');return;}
    const identity=replayIdentity?['phone',target.threadId,[...allowed].sort(),replayIdentity,Chat.messages.length,Core.storyVoiceSource(Chat.messages.at(-1))]:null;
-   playLines(session,[{speakerId:actor.id,text:line}],()=>same(current)&&inStory()&&!App.__requestPending&&valid()&&(!session.shared||(automatic===session&&sharedConfigCurrent(session))),report,identity);
+   return playLines(session,[{speakerId:actor.id,text:line}],()=>same(current)&&inStory()&&!App.__requestPending&&valid()&&(!session.shared||(automatic===session&&sharedConfigCurrent(session))),report,identity);
+ }
+ // Private device playback reuses the existing actor profiles and speech
+ // lifecycle, but never inherits an external TTS grant for normal chats.
+ function playPrivatePhoneVoice({row,active,status}){
+   const current=scope();
+   const matches=()=>window.BAOPhoneStoryCore?.revealedPhones(current.owner?.phoneUI).some(item=>
+     item.kind==='voice'&&['ownerId','ownerName','id','text','time','quote','source'].every(k=>item[k]===row?.[k]));
+   const valid=()=>Boolean(same(current)&&active?.()&&matches());
+   if(!valid())return;
+   return playPhoneMessage({senderId:row.ownerId,senderName:row.ownerName,text:row.text,
+     target:{group:false,senderId:row.ownerId},active:valid,status,deviceOnly:true});
  }
  document.getElementById('chat-view')?.addEventListener('bao:phone-stage-visibility',()=>{cancelQuickInput();stopSequence();});
  window.addEventListener('storage',event=>{if(event.key===CUSTOM_STORE){
    if(personalTTSKey&&!personalTTSMatches(readCustom().ttsService))revokePersonalTTS();
    if(automatic?.shared&&!sharedConfigCurrent(automatic))disableAutomatic();
  }});
- window.BAOStoryVoice=Object.freeze({open,openInput,openCall,mount,playPhoneMessage,playbackSource,openPersonalSTT,closePersonalSTT,hasPersonalSTT,openPersonalTTS,closePersonalTTS,hasPersonalTTS,openSettings:settingsContext=>{if(inStory()&&!App.__requestPending&&(!settingsContext||settingsContext.active()))open({quickVoice:'settings',settingsContext});},stopPlayback:()=>{stopSequence();tell('已停止播放。');}});
+ window.BAOStoryVoice=Object.freeze({open,openInput,openCall,mount,playPhoneMessage,playPrivatePhoneVoice,playbackSource,openPersonalSTT,closePersonalSTT,hasPersonalSTT,openPersonalTTS,closePersonalTTS,hasPersonalTTS,openSettings:settingsContext=>{if(inStory()&&!App.__requestPending&&(!settingsContext||settingsContext.active()))open({quickVoice:'settings',settingsContext});},stopPlayback:()=>{stopSequence();tell('已停止播放。');}});
 })();
