@@ -25,6 +25,12 @@ These instructions apply to Codex working in this repository. They coordinate th
 - Preserve local-first, free/BYOK and existing approved Lantern routes. Proposed managed services are not authorization to change billing, mint platform-paid credentials, add infrastructure, route player secrets through the backend or alter privacy. Membership, platform fees, prices and launch dates remain undecided.
 - Reuse the existing shared service and billing architecture where applicable. If cost, authorization, data routing or business-model boundaries are unresolved, document the difference and obtain the maintainer's decision before implementing that change. Existing local/BYOK feature completion may proceed within its approved scope.
 
+## Product and design context
+
+- Read [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) before scoped product/UI work, then follow the relevant owning contracts. These summaries do not override maintainer decisions or current source.
+- Use existing interaction and visual Skills first. For a distinct motion/gesture issue, consult the selective Emil-inspired guidance in DESIGN.md; Taste is optional external reference and Figma MCP is deferred. Do not install additional Skills, packages, hooks or MCPs automatically.
+- Record confirmed design corrections and their reasons in the owning document or DESIGN.md; do not promote suggestions into approved requirements.
+
 ## Choose the smallest useful Skill set
 
 | Work requested | Primary Skill | When to combine |
