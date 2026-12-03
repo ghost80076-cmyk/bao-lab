@@ -6,6 +6,13 @@
   const activePhone = () => window.BAOPhonePlayerCore?.resolve(App.activeCharacter?.phone_ui,window.GameState?.current)
     || (!window.BAOPhonePlayerCore ? window.BAOPhoneUICore.normalize(App.activeCharacter?.phone_ui) : null);
   const enabled = () => !!window.GameState?.current && !!activePhone();
+  // Match UI and story reply validation to the same access-filtered identities.
+  const inspectionDisplay=()=>{
+    const state=window.GameState?.current;
+    if(!state||!enabled())return null;
+    return window.BAOPhoneInteractionCore?.forPrompt(Core.mergeDisplay(activePhone(),state.phoneUI),state.phoneInteractions)||null;
+  };
+  const inspectionOwners=()=>Core.inspectionOwners(inspectionDisplay());
   const callPatch=(patch,user)=>{
     if(!Core.isCall(user))return patch;
     // A reviewed past call is not a new phone action. No replayed phone patch.
@@ -38,9 +45,7 @@
     const ordinary=user?.role==='user'&&!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(user.content||'').trim())&&!voiceScope;
     let candidate=scopedPresence(patch);
     if(candidate?.revealedPhones){
-      const state=GameState.current,display=Core.mergeDisplay(activePhone(),state?.phoneUI);
-      const visible=window.BAOPhoneInteractionCore?.forPrompt(display,state?.phoneInteractions);
-      candidate=Core.visibleRevealed(candidate,visible,prose,ordinary);
+      candidate=Core.visibleRevealed(candidate,inspectionDisplay(),prose,ordinary,user);
     }
     if(!candidate?.scheduledMessages)return candidate;
     return Core.visibleScheduled(candidate,ordinary?scheduleTargets():[],prose);
@@ -112,5 +117,5 @@
     owner.phoneUI = shadow.phoneUI;
     return { applied: true, unconfirmed: false };
   };
-  window.BAOPhoneStoryBridge = Object.freeze({enabled, rebuildFromHistory, extractRevision: (content,user) => {if(!enabled())return {text:String(content||''),patch:null};const parsed=Core.extract(content);const preceding=user||Chat.messages.slice().reverse().find(m=>m.role==='user');return {...parsed,patch:scopedActivity(callPatch(parsed.patch,preceding),preceding,parsed.text,window.BAOStoryNativeTurn?.phoneReplyScope?.())};}});
+  window.BAOPhoneStoryBridge = Object.freeze({enabled, inspectionOwners, rebuildFromHistory, extractRevision: (content,user) => {if(!enabled())return {text:String(content||''),patch:null};const parsed=Core.extract(content);const preceding=user||Chat.messages.slice().reverse().find(m=>m.role==='user');return {...parsed,patch:scopedActivity(callPatch(parsed.patch,preceding),preceding,parsed.text,window.BAOStoryNativeTurn?.phoneReplyScope?.())};}});
 })();

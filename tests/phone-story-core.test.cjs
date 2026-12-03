@@ -393,3 +393,26 @@ test('witnessed note and schedule updates retain identity and restore from an ol
   assert.equal(Core.revealedIndex(state.phoneUI,{...display,contacts:[display.contacts[1]]}).length,1);
   assert.deepEqual(Core.revealedIndex(state.phoneUI,null),[]);
 });
+
+
+test('player-directed fictional phone inspection binds the exact target, not permission or success',()=>{
+  const display={userName:'玩家',contactName:'小夏',contacts:[
+    {id:'xia',name:'小夏'},{id:'man',name:'林曼'},{id:'player',name:'玩家'}
+  ]};
+  assert.deepEqual(Core.inspectionOwners(display),[{ownerId:'xia',ownerName:'小夏'},{ownerId:'man',ownerName:'林曼'}]);
+  const owner=Core.inspectionOwners(display)[0];
+  const user={role:'user',content:Core.inspectionDraft(owner,'peek')};
+  assert.match(user.content,/偷看/);
+  assert.deepEqual(Core.inspectionIntent(user,display),{...owner,mode:'peek'});
+  const a={...owner,id:'one',kind:'note',text:'雨港見面',quote:'小夏的手機筆記：雨港見面。'};
+  const b={ownerId:'man',ownerName:'林曼',id:'one',kind:'note',text:'買書',quote:'林曼的手機筆記：買書。'};
+  const patch=Core.normalizePatch({revealedPhones:[a,b]});
+  assert.equal(Core.visibleRevealed(patch,display,'手機仍鎖住。',true,user),null);
+  assert.deepEqual(Core.visibleRevealed(patch,display,a.quote+b.quote,true,user).revealedPhones,[{...a,time:''}]);
+  assert.equal(Core.visibleRevealed(patch,display,a.quote+b.quote,false,user),null);
+  assert.equal(Core.visibleRevealed(patch,{...display,contacts:[display.contacts[1]],contactName:''},a.quote,true,user),null);
+  assert.equal(Core.visibleRevealed(patch,display,a.quote,true,{role:'user',content:'【角色手機探索｜錯誤】嘗試'}),null);
+  assert.equal(Core.inspectionDraft(owner,'unknown'),'');
+  assert.deepEqual(Core.inspectionOwners({userName:'玩家',contactName:'林曼',contacts:[]}),[{ownerId:'林曼',ownerName:'林曼'}]);
+  assert.deepEqual(Core.inspectionOwners({contacts:[{id:'1',name:'同名'},{id:'2',name:'同名'}]}),[]);
+});
