@@ -113,16 +113,21 @@
   function revealedPhones(overlay){
     return overlay?.version===1?normalizeRevealed(overlay.revealedPhones,24):[];
   }
+  function knownRevealedOwner(row,display){
+    if(!display||row.ownerName===display.userName)return false;
+    const contacts=(display.contacts||[]).filter(c=>c.id===row.ownerId);
+    return contacts.length===1?contacts[0].name===row.ownerName:
+      !contacts.length&&display.contactName===row.ownerId&&row.ownerId===row.ownerName;
+  }
+  function revealedIndex(overlay,display){
+    return revealedPhones(overlay).filter(row=>knownRevealedOwner(row,display)).slice(-8)
+      .map(({ownerId,ownerName,id,kind})=>({ownerId,ownerName,id,kind}));
+  }
   function visibleRevealed(patch,display,prose,ordinary){
     if(!patch?.revealedPhones)return patch;
     const {revealedPhones:rows,...rest}=patch;
     const accepted=ordinary&&typeof prose==='string'?normalizeRevealed(rows).filter(row=>{
-      // Exact known identity only. The current device is not a second NPC phone.
-      if(row.ownerName===display?.userName)return false;
-      const contacts=(display?.contacts||[]).filter(c=>c.id===row.ownerId);
-      const known=contacts.length===1?contacts[0].name===row.ownerName:
-        !contacts.length&&display?.contactName===row.ownerId&&row.ownerId===row.ownerName;
-      return known&&prose.includes(row.quote);
+      return knownRevealedOwner(row,display)&&prose.includes(row.quote);
     }):[];
     return accepted.length?{...rest,revealedPhones:accepted}:Object.keys(rest).length?rest:null;
   }
@@ -285,7 +290,16 @@
     result.notifications = bound([...notifications(prior),...newNotifications(patch,id)],40);
     const revealed= revealedPhones(prior);
     for(const row of patch.revealedPhones||[]){
-      if(revealed.some(old=>old.ownerId===row.ownerId&&(old.id===row.id||old.ownerName!==row.ownerName)))continue;
+      if(revealed.some(old=>old.ownerId===row.ownerId&&old.ownerName!==row.ownerName))continue;
+      const index=revealed.findIndex(old=>old.ownerId===row.ownerId&&old.id===row.id);
+      if(index>=0){
+        const old=revealed[index];
+        // A new witnessed version of a note or appointment can replace its
+        // prior projection. Messages, calls and searches are append-only.
+        if(old.kind!==row.kind||!['note','schedule'].includes(row.kind)||
+          (old.text===row.text&&old.time===row.time))continue;
+        revealed.splice(index,1);
+      }
       revealed.push(row);
     }
     if(revealed.length)result.revealedPhones=revealed.slice(-24);
@@ -452,6 +466,7 @@
     CLOSE,
     '可選擴充：contacts:[{id,name,avatar}]；threads:[{id,name,participants:[聯絡人ID],messages:[{from,senderId,time,text}]}]；photos:[{id,src,title,caption}]；notes:[{id,title,text}]；storyTime、storyDate 為故事內顯示時間與日期。',
     '一般故事回合若玩家已明確選擇查看另一位 NPC 的手機，而且故事正文確實揭露了手機上的內容，可附 revealedPhones:[{ownerId,ownerName,id,kind:"message/note/call/search/schedule",text,quote,time}]，每輪最多兩筆。ownerId 使用已知聯絡人 ID（主要聯絡人沒有 ID 時使用其名稱），ownerName 必須完全相符；quote 逐字引用本輪正文中包含姓名及 text 的可見內容。只記錄已實際看見的片段，不提供整支手機、不自動取得權限、不代玩家查看、不將其他角色未公開的活動、鎖定內容或內心想法寫入。不因玩家要求就必定成功，尊重角色意願與劇情。不得放入手機私訊、通話或社群回合，不要把這些紀錄混入原手機 chat、notes 或 events；此欄僅為已揭露內容的歷史回看。沒有實際揭露就省略。',
+    '已查看手機的索引僅供同一角色的同一紀錄識別，不代表目前仍可看手機，也不是其他角色的知情範圍。只有再次實際看見變更後的筆記或行程，才能沿用原 ownerId/id/kind 更新；訊息、通話與搜尋是新增紀錄，使用新 ID。沒有再次揭露時保留之前看見的內容，不補造資料。',
     '以上欄位同樣放進該 JSON 區塊。沿用人物覆寫中的 ID；多人或群聊請用 threads，勿混入主要聯絡人的 chat。新聊天室須提供 name 與 participants；既有聊天室只附新訊息。照片與筆記依 ID 更新，照片只能使用故事已提供的真實圖片網址，不得編造網址。照片與筆記只屬於手機主人可取得的資料。',
     '收到一對一 KakaoTalk 私訊時，角色若以私訊回覆，將回覆文字放在同一個 chat 或 threads 的 messages。偶爾可隨角色意願在同一區塊附 photoOffer:{threadId:"聊天室 ID（主要聯絡人填空字串）",kind:"scene 或 selfie",description:"角色想分享的具體畫面"}。自然適合才提議，不必每輪提供。一般故事回合也可主動提出：同一區塊須含該聊天室的 NPC 新訊息及 photoOffer.senderId（主要聯絡人填手機聯絡人名稱，其他單人聊天室填成員 ID），不得在其他手機私訊或通話回合跨聊天室提出。提議尚未傳送照片，不得描寫已收到、看到或分享；玩家傳來的私訊圖片只有該私訊對象可見。',
     '收到含「群聊成員 ID」的 KakaoTalk 群聊訊息時，附件只屬於該聊天室及所列成員，不可透露給其他聊天室、X 或未列出的 NPC。若群內某成員自然想分享照片，photoOffer 必須填同一 threadId、senderId（必須是列出的成員 ID）、kind、description，並在該 threads.messages 中提供同一 senderId 的實際回覆。一般故事回合可自然主動提出，並在同一 threads 項明確列出既有完整 participants；不得更改成員來提出照片。最多一個提議，不需每輪提供；未確認送達前不可敘述已分享。群組成員變更不代表新成員已看到先前照片。',
@@ -466,5 +481,5 @@
     'photoOffer／xPhotoOffer 的 description 就是本輪直接供圖片模型使用的畫面描述（最多 600 字），不是一句模糊標題。依照片用途描述實際可見人物、當下服裝、姿勢／表情、地點、光線、拍攝視角與構圖；只取該 NPC 合理知道且願意分享的內容。沒有照片意願就不輸出，不另呼叫文字模型，也不虛構已生成圖片。',
     '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
-  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,visibleRevealed,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,xPhotoRows});
+  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,xPhotoRows});
 });

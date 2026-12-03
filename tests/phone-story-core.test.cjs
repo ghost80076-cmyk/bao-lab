@@ -365,3 +365,31 @@ test('revealed NPC phone observations remain separate and require exact visible 
   assert.equal(Core.revealedPhones(state.phoneUI).length,1);
   assert.deepEqual(Core.revealedPhones(JSON.parse(JSON.stringify(state.phoneUI))),Core.revealedPhones(state.phoneUI));
 });
+
+
+test('witnessed note and schedule updates retain identity and restore from an older phone snapshot',()=>{
+  const display={userName:'玩家',contacts:[{id:'xia',name:'小夏'},{id:'man',name:'林曼'}]};
+  const row={ownerId:'xia',ownerName:'小夏',id:'n1',kind:'note',text:'週末買書',quote:'小夏讓你看手機筆記：週末買書。'};
+  const state={};
+  const apply=(record,id,prose=record.quote)=>Core.apply(state,
+    Core.visibleRevealed(Core.normalizePatch({revealedPhones:[record]}),display,prose,true),id);
+  assert.equal(apply(row,'before'),true);
+  const snapshot=structuredClone(state.phoneUI);
+  const changed={...row,text:'週日買書',quote:'小夏再次讓你看手機筆記：週日買書。'};
+  assert.equal(apply(changed,'not-seen','小夏收起手機。'),false);
+  assert.equal(apply(changed,'after'),true);
+  assert.equal(Core.revealedPhones(state.phoneUI)[0].text,'週日買書');
+  assert.equal(Core.revealedPhones(snapshot)[0].text,'週末買書');
+  const collision={...row,kind:'search',text:'雨港',quote:'小夏讓你看手機搜尋：雨港。'};
+  apply(collision,'collision');
+  assert.equal(Core.revealedPhones(state.phoneUI)[0].kind,'note');
+  const other={...row,ownerId:'man',ownerName:'林曼',quote:'林曼讓你看手機筆記：週末買書。'};
+  apply(other,'other');
+  assert.equal(Core.revealedPhones(state.phoneUI).length,2);
+  assert.deepEqual(Core.revealedIndex(state.phoneUI,display),[
+    {ownerId:'xia',ownerName:'小夏',id:'n1',kind:'note'},
+    {ownerId:'man',ownerName:'林曼',id:'n1',kind:'note'}
+  ]);
+  assert.equal(Core.revealedIndex(state.phoneUI,{...display,contacts:[display.contacts[1]]}).length,1);
+  assert.deepEqual(Core.revealedIndex(state.phoneUI,null),[]);
+});

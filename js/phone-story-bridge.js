@@ -82,9 +82,13 @@
       // Phone contract is stable; the story owner's editable identity is a
       // dynamic prompt-cache partition rather than part of the stable prefix.
       const targets=scheduleTargets();
+      const state=GameState.current,display=Core.mergeDisplay(activePhone(),state?.phoneUI);
+      const visible=window.BAOPhoneInteractionCore?.forPrompt(display,state?.phoneInteractions);
+      const observed=Core.revealedIndex(state?.phoneUI,visible);
       return text + '\n\n' + Core.PROMPT +
         (detail ? '\n\n【本輪人物覆寫】\n'+detail : '')+
-        (targets.length?'\n\n【可引用的日程手機活動】（僅 ID 對應，非事件已發生）\n'+JSON.stringify(targets.map(({actor,...row})=>row)):'');
+        (targets.length?'\n\n【可引用的日程手機活動】（僅 ID 對應，非事件已發生）\n'+JSON.stringify(targets.map(({actor,...row})=>row)):'')+
+        (observed.length?'\n\n【已查看角色手機紀錄索引】（僅 ID，非持續查看權限）\n'+JSON.stringify(observed):'');
     });
   }
   // Rebuild only from stored, selected reply evidence. The status model must
