@@ -530,3 +530,57 @@ test('revealed private phones are per-character read-only observations in the ex
   await expect(page.locator('.bp-app-page')).toContainText('週末買書');
   await expect(page.locator('.bp-app-page')).not.toContainText('週日買書');
 });
+
+
+test('first fictional phone inspection stages a player action and only records witnessed target content',async({page})=>{
+  await page.setViewportSize({width:320,height:568});
+  await ready(page);
+  await page.evaluate(()=>{
+    App.activeCharacter.phone_ui.userName='玩家';
+    App.activeCharacter.phone_ui.contacts=[{id:'xia',name:'小夏'},{id:'man',name:'林曼'},{id:'secret',name:'未揭露角色'}];
+    App.activeCharacter.phone_ui.threads=[{id:'locked',name:'秘密聊天室',participants:['secret'],messages:[{text:'機關私密正文'}]}];
+    App.activeCharacter.phone_ui.interactions={version:1,locks:[{target:{app:'kakao',id:'locked'},hidden:true}],events:[]};
+    window.__inspectionSends=0;App.sendMessage=()=>{window.__inspectionSends++;};
+  });
+  const openAttempt=async()=>{
+    await page.locator('#bao-phone-launch').click();
+    await page.locator('.bp-home-handle').click();
+    await page.getByRole('button',{name:'探索角色手機',exact:true}).click();
+    await expect(page.locator('.bp-app-page')).not.toContainText('未揭露角色');
+    await page.getByRole('button',{name:'探索 小夏 的手機',exact:true}).click();
+  };
+  await page.locator('#user-input').fill('未送出草稿');
+  await openAttempt();
+  await page.getByRole('button',{name:'嘗試偷看手機',exact:true}).click();
+  await expect(page.locator('.bp-event-notice')).toContainText('未送出的內容');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#user-input')).toHaveValue('未送出草稿');
+  await page.locator('#user-input').fill('');
+  await openAttempt();
+  await page.getByRole('button',{name:'嘗試偷看手機',exact:true}).click();
+  await expect(page.locator('#bao-phone-stage')).toHaveCount(0);
+  await expect(page.locator('#user-input')).toBeFocused();
+  await expect(page.locator('#user-input')).toHaveValue(/角色手機探索.*偷看/);
+  const result=await page.evaluate(({OPEN,CLOSE})=>{
+    const draft=document.getElementById('user-input').value;
+    const a={ownerId:'xia',ownerName:'小夏',id:'n1',kind:'note',text:'雨港見面',quote:'小夏的手機筆記：雨港見面。'};
+    const b={ownerId:'man',ownerName:'林曼',id:'n1',kind:'note',text:'買書',quote:'林曼的手機筆記：買書。'};
+    Chat.add('user',draft);
+    Chat.add('assistant','手機仍鎖住，沒有看見內容。'+OPEN+JSON.stringify({revealedPhones:[a]})+CLOSE);
+    const denied=BAOPhoneStoryCore.revealedPhones(GameState.current.phoneUI);
+    Chat.add('user',draft);
+    Chat.add('assistant',a.quote+b.quote+OPEN+JSON.stringify({revealedPhones:[a,b]})+CLOSE);
+    return {denied,rows:BAOPhoneStoryCore.revealedPhones(GameState.current.phoneUI),sends:window.__inspectionSends,locked:GameState.current.phoneInteractions?.unlocked||[]};
+  },{OPEN,CLOSE});
+  expect(result.denied).toEqual([]);
+  expect(result.sends).toBe(0);
+  expect(result.locked).toEqual([]);
+  expect(result.rows.map(row=>row.ownerId)).toEqual(['xia']);
+  await page.locator('#bao-phone-launch').click();
+  await page.locator('.bp-home-handle').click();
+  await page.getByRole('button',{name:'查看過的角色手機',exact:true}).click();
+  await page.getByRole('button',{name:'小夏 的手機',exact:true}).click();
+  await page.getByRole('button',{name:'手札',exact:true}).click();
+  await expect(page.locator('.bp-app-page')).toContainText('雨港見面');
+  await expect(page.locator('.bp-app-page')).not.toContainText('買書');
+});
