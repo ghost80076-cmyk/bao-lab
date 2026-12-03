@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,follow">
 <meta name="theme-color" content="#100e14">
-<title>角色卡創作室｜夜灣 YoruBay</title>
+<title>夜灣創作工作室｜YoruBay Studio</title>
 <link rel="icon" type="image/svg+xml" href="assets/bao-mark.svg">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/character-studio.css?v=7">
@@ -23,7 +23,7 @@
 <body>
 <div class="app-shell"><header class="topbar"><a class="brand" href="./" aria-label="回夜灣首頁"><img src="assets/bao-mark.svg" alt="" width="32" height="32"><span>夜灣 YoruBay</span></a><nav><a href="./">返回首頁</a></nav></header>
 <main class="studio-main">
-<header class="studio-heading"><div><div class="eyebrow">LOCAL CHARACTER STUDIO</div><h1>角色卡創作室</h1><p>你和其他作者都能在自己的瀏覽器製作角色卡。草稿不會自動公開，也不需要提供 API 金鑰。</p></div><img src="assets/bao-bun.svg" alt="BAO 肉包" width="82" height="82"></header>
+<header class="studio-heading"><div><div class="eyebrow">LOCAL CHARACTER STUDIO</div><h1>夜灣創作工作室</h1><p>從喜歡的角色開始，寫下個性與故事開場，就能建立自己的作品。世界、手機與互動工具可之後再加入。手動創作不需要 API 金鑰，草稿也不會自動公開。</p></div><img src="assets/bao-bun.svg" alt="BAO 肉包" width="82" height="82"></header>
 <div class="studio-notice">🔒 草稿只存在這台瀏覽器。請定期匯出 JSON 備份；清除網站資料可能會刪除草稿。「加入我的角色」也只加入本機角色庫，不會自動公開。</div>
 <div class="studio-layout"><aside class="studio-panel studio-sidebar"><h2>我的草稿</h2><div class="studio-actions"><button type="button" class="primary" id="studio-new">＋ 新建角色卡</button><button type="button" class="secondary" id="studio-import">匯入 JSON／PNG</button><button type="button" class="secondary" id="studio-toggle-archived" aria-pressed="false">查看封存</button><input type="file" id="studio-file" accept=".json,.png,application/json,image/png" hidden></div><div id="studio-drafts" class="studio-drafts" aria-label="本機草稿列表"></div><p class="note">這裡列的是創作草稿，與故事存檔互相獨立。</p></aside>
 <section class="studio-panel studio-editor"><div class="studio-toolbar"><h2>編輯角色卡</h2><span id="studio-status" role="status" aria-live="polite">準備中…</span></div>
@@ -146,7 +146,7 @@
 <p class="note studio-phone-builder-status" data-phone-builder-status role="status" aria-live="polite">手機內容會自動整理，不需要手動修改 JSON。</p>
 
 <details class="studio-phone-raw">
-<summary>進階：直接編輯 JSON（懂格式再用）</summary>
+<summary>進階：直接編輯手機資料（JSON）</summary>
 <p class="note">這裡是給需要完整控制、搬運舊卡或 MCP 產物的作者。一般創作不需要打開。</p>
 <label>手機資料（JSON）<textarea name="phone_ui_json" rows="10" spellcheck="false" placeholder='{"userName":"","contactName":"","chat":[],"tweets":[]}'></textarea></label>
 <details><summary>JSON 格式參考</summary><p class="note">contacts 是聯絡人、threads 是聊天室、photos 是相簿、notes 是備忘錄；apps 決定桌面顯示哪些 App。</p><pre>{"contacts":[{"id":"friend","name":"好友"}],"threads":[{"id":"friends","name":"朋友群","participants":["friend"],"messages":[{"from":"them","senderId":"friend","text":"晚點見。"}]}],"photos":[],"notes":[{"id":"memo","title":"待辦","text":"下班買牛奶。"}],"apps":["kakao","photos","notes"]}</pre></details>
@@ -159,8 +159,8 @@
 <section id="studio-dialogue-settings" aria-label="角色頭像對話設定"><h3>角色頭像對話</h3><label>建議顯示模式<select name="dialogue_mode"><option value="standard">標準模式</option><option value="avatar_chat">角色頭像對話</option></select></label><p class="note">用於故事正文：以發話者的頭像呈現對話，不需要開啟手機玩法，也不會自動與手機聯絡人頭像同步。選「角色頭像對話」並填入發話者姓名及圖片。單角色卡填主角色姓名；世界卡可加入固定 NPC。每位人物一張頭像，最多 12 位。玩家可另外設圖，不需要替舊作品補圖。</p><div id="studio-dialogue-cast"></div><button type="button" id="studio-add-dialogue-person">＋ 加入角色頭像</button></section>
 <label>作品封面圖片網址<input name="avatar" type="url" placeholder="https://...（可留白使用預設圖片）"><small>用於作品列表與介紹封面；對話中的人物頭像請另填「角色頭像對話」。支援 HTTPS 圖片網址；不會把圖片上傳到夜灣。</small></label>
 <label>標籤（以逗號或換行分隔）<input name="tags" placeholder="都市, 日常, 自主 NPC"></label>
-<label>核心設定／AI 角色規範 <span class="required">*</span><textarea name="system_prompt" rows="9" required placeholder="只寫這張作品專屬的角色個性、動機、關係、語氣、世界規則與特殊限制。如果角色有特殊的說話方式、口癖或表達習慣，請直接寫清楚，並附上幾句對話範例，AI 會更容易理解。"></textarea><small>這裡只需要設定 AI 扮演的角色與世界規則。玩家要說什麼、做什麼，由玩家自己決定，不需要寫進這裡。</small></label>
-<label>初始訊息（故事開場） <span class="required">*</span><textarea name="greeting" rows="5" required placeholder="例：今天是你進入皇家魔法學院的第一天……"></textarea><small>玩家開始故事時會看到的第一段劇情；世界歷史與設定請寫在下方進階欄位。</small></label>
+<label>角色個性與故事核心 <span class="required">*</span><textarea name="system_prompt" rows="9" required placeholder="只寫這張作品專屬的角色個性、動機、關係、語氣、世界規則與特殊限制。如果角色有特殊的說話方式、口癖或表達習慣，請直接寫清楚，並附上幾句對話範例，AI 會更容易理解。"></textarea><small>寫下你希望 AI 扮演的人物、個性、關係與故事規則。玩家自己的台詞和行動由玩家決定。</small></label>
+<label>故事開場 <span class="required">*</span><textarea name="greeting" rows="5" required placeholder="例：今天是你進入皇家魔法學院的第一天……"></textarea><small>這是玩家打開故事時看到的第一幕。可以是一句訊息、一次相遇，或一個等待玩家回應的場景。世界背景可另外補充。</small></label>
 <details class="studio-advanced"><summary>進階設定：主要角色、世界、作者備註</summary><label>主要 AI 角色／作品主體設定（自由文字）<textarea name="profile" rows="4" placeholder="單角色卡：寫主要 AI 角色的外貌、性格、習慣與關係。多 NPC 世界：只寫作品主體或固定主要角色，不要把所有 NPC 集中塞在這裡。"></textarea><small>這欄會被當成「主要 AI 角色／作品主體」設定，不是 NPC 名冊，也不是玩家 Persona。玩家人物由玩家自己設定；其他 NPC 請放入「背景資料／按需世界書」，或進故事後用「新增 AI 人物／NPC」管理。</small></label>
 <details id="studio-affection-guide">
 <summary>寫卡提示：角色怎麼表達在乎？（選讀）</summary>
@@ -219,7 +219,7 @@
 <p class="note">Creator MCP 可產生手機資料與原生作品包。文風建議只供參考；作品敘事要求請填作者專屬敘事偏好，玩家演繹授權由玩家選擇。</p>
 </details>
 <details class="studio-advanced" id="studio-gameplay-theme"><summary>進階設定：互動 UI 外觀</summary>
-<p class="note">Gameplay UI 使用平台原生元件；作者可以選主題、主色、密度、圓角與數值條風格，不會執行任意 CSS／JavaScript。只有角色卡已經包含 Gameplay UI schema 時才會套用。</p>
+<p class="note">設定故事互動面板的主題、色彩、間距與數值條外觀。作品已建立或匯入互動面板時才會套用；不會執行自訂 CSS 或 JavaScript。</p>
 <div class="studio-grid">
 <label>UI 主題<select name="gameplay_theme" data-gameplay-theme-control><option value="default">平台預設</option><option value="arcane-night">夜色魔法</option><option value="stage-neon">舞台霓虹</option><option value="parchment">紙張古典</option><option value="noir">黑白電影</option></select></label>
 <label>自訂主色（選填）<input name="gameplay_accent" data-gameplay-theme-control type="text" maxlength="7" pattern="#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?" placeholder="#d6a94f"><small>留白使用主題預設；只接受 #RGB / #RRGGBB。</small></label>
