@@ -36,6 +36,8 @@ test('opt-in launcher isolates existing stories and renders configurable phone a
   await expect(page.locator('.bp-home-clock')).toBeVisible();
   await expect(page.locator('.bp-home-details')).not.toHaveAttribute('open','');
   await expect(page.locator('.bp-notification-summary')).toHaveCount(0);
+  await expect(page.locator('.bp-inspection-entry')).toHaveCount(1);
+  await expect(page.locator('.bp-inspection-entry')).toHaveText('探索角色手機');
   await page.locator('.bp-home-details summary').click();
   await expect(page.locator('.bp-widget')).toContainText(['서울','커피']);
   await page.locator('.bp-home-details summary').click();
