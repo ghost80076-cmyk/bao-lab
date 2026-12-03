@@ -1480,7 +1480,8 @@ const WorkerProviderTransport = (() => {
     if (
       !response.ok
     ) {
-      const mediaUsage = vision ? normalizeHostedVisionUsage(provider, await response.clone().json().catch(()=>null)) : undefined;
+      const normalizedBillingUsage = normalizeHostedVisionUsage(provider, await response.clone().json().catch(()=>null));
+      const mediaUsage = vision ? normalizedBillingUsage : undefined;
       const providerErrorType = provider === "openrouter" && response.status === 403
         ? openRouterErrorType(await response.clone().json().catch(() => null))
         : null;
@@ -1531,7 +1532,7 @@ const WorkerProviderTransport = (() => {
   
         category,
         providerErrorType,
-        ...(vision ? {mediaUsage} : {}),
+        ...(vision ? {mediaUsage} : {billingUsage:normalizedBillingUsage}),
   
         upstreamStatus:
           response.status,
@@ -1580,7 +1581,7 @@ const WorkerProviderTransport = (() => {
           ok: false, route, attemptCount, elapsedMs: Math.max(0, Date.now() - transportStartedAt),
           requestBytes, transportTimeoutMs, category: "provider_request_failed",
           providerErrorType: openRouterErrorType(data),
-          ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {}),
+          ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {billingUsage:normalizeHostedVisionUsage(provider,data)}),
           input: usageInt(data.usage?.prompt_tokens),
           output: usageInt(data.usage?.completion_tokens),
         };
@@ -1709,7 +1710,7 @@ const WorkerProviderTransport = (() => {
         generationId:
           generationId ||
           null,
-        ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {}),
+        ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {billingUsage:normalizeHostedVisionUsage(provider,data)}),
 
         category:
           "provider_empty_text",
@@ -1907,7 +1908,7 @@ const WorkerProviderTransport = (() => {
         !!text.trim(),
   
       generationId: data.responseId || null,
-      ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {}),
+      ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {billingUsage:normalizeHostedVisionUsage(provider,data)}),
       text,
   
       input,
@@ -2189,6 +2190,7 @@ const WorkerProviderTransport = (() => {
     extra.failure_type = usageFailureType(providerFailureCode(result), result);
     if (identity.provider) extra.provider = identity.provider;
     if (identity.model) extra.model = identity.model;
+    if (identity.settlement) extra.usage = identity.settlement;
     if (result.finishReason) extra.finish_reason = result.finishReason;
     if (result.candidateFinishReason) extra.candidate_finish_reason = result.candidateFinishReason;
     if (result.safetyRatings) extra.safety_ratings = result.safetyRatings;
