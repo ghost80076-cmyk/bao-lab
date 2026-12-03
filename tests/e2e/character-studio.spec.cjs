@@ -6,7 +6,7 @@ const roleId = 'e2e-studio-rainport';
 
 test('character studio creates a private draft, previews safely, exports and installs a playable card', async ({ page }) => {
   await page.goto('./character-studio.html');
-  await expect(page.getByRole('heading', { name: '角色卡創作室' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '夜灣創作工作室' })).toBeVisible();
   await page.waitForFunction(() => Boolean(window.BAOCharacterStudio && window.BAOCharacterStudioFlow));
   await page.getByRole('button', { name: '全部欄位' }).click();
   await page.locator('[name="name"]').fill(name);
