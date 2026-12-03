@@ -25,11 +25,13 @@ These instructions apply to Codex working in this repository. They coordinate th
 - Preserve local-first, free/BYOK and existing approved Lantern routes. Proposed managed services are not authorization to change billing, mint platform-paid credentials, add infrastructure, route player secrets through the backend or alter privacy. Membership, platform fees, prices and launch dates remain undecided.
 - Reuse the existing shared service and billing architecture where applicable. If cost, authorization, data routing or business-model boundaries are unresolved, document the difference and obtain the maintainer's decision before implementing that change. Existing local/BYOK feature completion may proceed within its approved scope.
 
-## Product and design context
+## 產品與設計規範
 
-- Read [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md) before scoped product/UI work, then follow the relevant owning contracts. These summaries do not override maintainer decisions or current source.
-- Use existing interaction and visual Skills first. For a distinct motion/gesture issue, consult the selective Emil-inspired guidance in DESIGN.md; Taste is optional external reference and Figma MCP is deferred. Do not install additional Skills, packages, hooks or MCPs automatically.
-- Record confirmed design corrections and their reasons in the owning document or DESIGN.md; do not promote suggestions into approved requirements.
+- 產品或 UI 工作先讀 [PRODUCT.md](PRODUCT.md) 與 [DESIGN.md](DESIGN.md)，再查相關原始契約；摘要不覆蓋維護者決策或現行程式。
+- 玩家介面以自然易懂的用詞、故事優先、最少必要操作及進階能力按需展開為原則。不得將工程內部名稱直接當作玩家文案、重複設定或為簡化而刪除功能；必要安全、權限、資料及費用資訊仍須清楚。
+- 優先沿用現有互動及視覺 Skills；有明確動畫或手勢問題時參考 DESIGN.md 的 Emil 互動指引。Taste 僅作選用參考，Figma MCP 延後評估；不自動安裝額外 Skills、套件、Hooks 或 MCP。
+- 已核准的設計修正與原因記入原始責任文件或 DESIGN.md；不將提案自行升格為核准需求，也不因本規範另開全站改名或改版。
+
 
 ## Choose the smallest useful Skill set
 
