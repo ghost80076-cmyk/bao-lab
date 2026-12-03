@@ -433,7 +433,7 @@
   }
   const revealedApps=Object.freeze([
     ['message','訊息','kakao'],['call','通話紀錄','phone'],['note','手札','notes'],
-    ['search','搜尋紀錄','search'],['schedule','日程','calendar']
+    ['search','搜尋紀錄','search'],['schedule','日程','calendar'],['photo','相簿','photos']
   ]);
   const revealedRows=()=>window.BAOPhoneStoryCore?.revealedPhones(ownerState?.phoneUI)||[];
   const inspectionOwners=()=>window.BAOPhoneStoryBridge?.inspectionOwners?.()||[];
@@ -452,6 +452,51 @@
     composer.value=draft;
     composer.dispatchEvent(new Event('input',{bubbles:true}));
     composer.focus();
+  }
+  function mountPrivatePhoto(card,row,scope,records,cleanups){
+    const Story=window.BAOPhoneStoryCore,Assets=window.BAOImageAssets,Generation=window.BAOImageGeneration;
+    const ref=Story?.privatePhotoRef(row,Chat.messages);
+    if(!ref||!scope?.storyId||!scope?.chapterId||!scope.messageIds.includes(ref.messageId)||!Assets||!Generation){
+      card.append($('p','bp-revealed-hint','保留照片的故事描述；需保存故事並保留有效的來源回覆，才能生成畫面。'));return;
+    }
+    const state=ownerState,character=ownerCharacter;
+    const valid=()=>{
+      if(!root||page!=='revealed'||revealedKind!=='photo'||subpage!==row.ownerId||
+        ownerState!==state||GameState.current!==state||App.activeCharacter!==character)return false;
+      const current=Assets.scope();
+      if(current.storyId!==scope.storyId||current.chapterId!==scope.chapterId)return false;
+      return revealedRows().some(item=>{
+        const now=Story.privatePhotoRef(item,Chat.messages);
+        return now?.key===ref.key&&now.signature===ref.signature&&now.messageId===ref.messageId;
+      });
+    };
+    let dead=false;cleanups.push(()=>{dead=true;});
+    const status=$('p','bp-revealed-hint','正在讀取本機相簿…');card.append(status);
+    void records.then(all=>{
+      if(dead||!card.isConnected||!valid())return;
+      const record=Assets.visible(all,scope).find(r=>r.messageId===ref.messageId&&r.dmKey===ref.key&&r.dmOffer===ref.signature);
+      if(record){
+        status.textContent='已生成的故事照片 · 本機保存';
+        const thumb=Generation.thumbnail(record,true);cleanups.push(thumb.cleanup);card.append(thumb.img);
+        const remove=$('button','bp-empty-action','刪除此照片畫面');remove.type='button';
+        remove.onclick=async()=>{if(!valid()||!confirm('刪除這張已生成的照片畫面？原本故事紀錄會保留。'))return;
+          remove.disabled=true;try{await Assets.remove(record.id);}catch(error){status.textContent=error.message;remove.disabled=false;}};
+        card.append(remove);return;
+      }
+      status.textContent='照片故事紀錄已取得，尚未生成圖片。';
+      const generate=$('button','bp-empty-action','生成這張照片');generate.type='button';
+      generate.onclick=()=>{
+        if(!valid()||!window.BAOStoryImagePrompts)return;
+        const view=BAOStoryImagePrompts.dialog(row.ownerName+' 的相簿照片','僅將已取得的故事照片描述視覺化。確認本次圖片費用及資料傳送後才生成，不會發布、傳送給 NPC 或加入玩家相簿。');
+        view.overlay.style.zIndex='2147482100';
+        Generation.attach(view,{scene:{id:ref.messageId,context:row.text},card:character,
+          output:()=>({image_prompt:row.text}),profile:{value:''},
+          dm:{privateDevice:true,key:ref.key,signature:ref.signature,senderId:row.ownerId,name:row.ownerName,
+            offer:{kind:'scene',description:row.text},valid,delivered:()=>window.BAOPhoneUI?.refreshFromState?.()}});
+        view.panel.append(view.status,view.close);
+      };
+      card.append(generate);
+    }).catch(()=>{if(!dead&&card.isConnected)status.textContent='本機圖片庫讀取失敗，請重新開啟相簿。';});
   }
   function renderRevealed(area){
     const candidates=inspectionOwners();
@@ -491,11 +536,19 @@
     if(active){
       add(area,appHeader(selected[1]+' · '+active[1]),
         $('p','bp-revealed-hint','先前在故事中取得的內容 · 非即時存取'));
+      const cleanups=[],photoScope=active[0]==='photo'?window.BAOImageAssets?.scope():null;
+      const photoRecords=photoScope?.storyId?window.BAOImageAssets.list(photoScope.storyId):Promise.resolve([]);
+      if(active[0]==='photo'){
+        imageCollectionCleanup=()=>cleanups.forEach(fn=>fn());
+        // Prevent an unhandled rejection when an album has no valid source rows.
+        void photoRecords.catch(()=>{});
+      }
       for(const row of ownRows.filter(item=>item.kind===active[0]).reverse()){
         const card=$('section','bp-note-item bp-revealed-record');
         if(row.time)card.append($('small','bp-revealed-hint',row.time));
         card.append($('p','bp-document',row.text));
         area.append(card);
+        if(active[0]==='photo')mountPrivatePhoto(card,row,photoScope,photoRecords,cleanups);
       }
       return;
     }
