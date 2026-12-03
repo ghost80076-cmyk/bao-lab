@@ -549,3 +549,47 @@ test('ordinary story NPC photo uses saved image service and unlocks on one gener
  expect(calls).toHaveLength(1);
  await expect(page.getByRole('button',{name:'查看照片提議'})).toHaveCount(0);
 });
+
+
+test('acquired NPC album uses the existing image service and keeps generated photos scoped to the device',async({page})=>{
+ const calls=await setup(page);
+ const result=await page.evaluate(()=>{
+  App.activeCharacter.phone_ui.contacts=[{id:'a',name:'A'},{id:'b',name:'B'}];
+  const OPEN=BAOPhoneStoryCore.OPEN,CLOSE=BAOPhoneStoryCore.CLOSE;
+  const a={ownerId:'a',ownerName:'A',id:'private-photo',kind:'photo',text:'A 在雨夜窗邊穿灰色外套的照片',quote:'A 用手機拍下一張照片。'};
+  const b={ownerId:'b',ownerName:'B',id:'private-photo',kind:'photo',text:'OTHER_DEVICE_PHOTO',quote:'B 用手機拍下一張照片。'};
+  Chat.add('user','我繼續閱讀。');Chat.add('assistant',a.quote+b.quote+OPEN+JSON.stringify({privatePhoneUpdates:[a,b]})+CLOSE);
+  App.saveStory(false);window.__beforeNPCAlbum=structuredClone(Storage.loadStory());
+  const attempt=BAOPhoneStoryCore.inspectionDraft(a,'peek');
+  const access={ownerId:'a',ownerName:'A',kinds:['photo'],quote:'你打開 A 的手機相簿。'};
+  Chat.add('user',attempt);Chat.add('assistant',access.quote+OPEN+JSON.stringify({privatePhoneAccess:[access]})+CLOSE);
+  App.saveStory(false);return BAOPhoneStoryCore.revealedPhones(GameState.current.phoneUI);
+ });
+ expect(result.map(r=>r.ownerId)).toEqual(['a']);
+ await page.evaluate(()=>BAOStorageWriteGuard.whenIdle());
+ await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+ await page.getByRole('button',{name:'查看過的角色手機',exact:true}).click();
+ await page.getByRole('button',{name:'A 的手機',exact:true}).click();
+ await page.locator('.bp-revealed-apps').getByRole('button',{name:'相簿',exact:true}).click();
+ await expect(page.locator('.bp-app-page')).not.toContainText('OTHER_DEVICE_PHOTO');
+ await page.getByRole('button',{name:'生成這張照片',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'A 的相簿照片',exact:true});
+ await expect(dialog).toBeVisible();expect(calls).toHaveLength(0);
+ await expect(dialog.getByLabel('即將送出的完整圖片提示詞（可修改）')).toHaveValue(/雨夜窗邊/);
+ await generate(page,{delivers:true});
+ await expect(dialog).toHaveCount(0);expect(calls).toHaveLength(1);
+ await expect(page.locator('.bp-revealed-record .image-gen-full')).toHaveCount(1);
+ const evidence=await page.evaluate(async()=>{
+  const scope=BAOImageAssets.scope(),all=await BAOImageAssets.list(scope.storyId);
+  return {private:all.filter(BAOPhoneStoryCore.isPrivatePhotoLink),story:BAOImageAssets.visible(all,scope,'inStory').length,phone:BAOImageAssets.visible(all,scope,'inPhone').length};
+ });
+ expect(evidence.private).toHaveLength(1);expect(evidence.story).toBe(0);expect(evidence.phone).toBe(0);
+ await page.locator('.bp-home-handle').click();await page.locator('[data-phone-action="app:photos"]').click();
+ await expect(page.locator('.bao-phone-overlay .image-gen-thumb')).toHaveCount(0);
+ await page.evaluate(()=>BAOPhoneUI.close());
+ await page.evaluate(()=>{Storage.restoreStory(window.__beforeNPCAlbum);App.renderChatShell(false);App.showView('chat');});
+ await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+ await page.getByRole('button',{name:'探索角色手機',exact:true}).click();
+ await expect(page.getByRole('button',{name:'A 的手機',exact:true})).toHaveCount(0);
+ expect(calls).toHaveLength(1);
+});
