@@ -44,8 +44,10 @@
   const scopedActivity=(patch,user,prose,voiceScope)=>{
     const ordinary=user?.role==='user'&&!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(user.content||'').trim())&&!voiceScope;
     let candidate=scopedPresence(patch);
-    if(candidate?.revealedPhones){
-      candidate=Core.visibleRevealed(candidate,inspectionDisplay(),prose,ordinary,user);
+    if(candidate?.revealedPhones||candidate?.privatePhoneUpdates||candidate?.privatePhoneAccess){
+      const display=inspectionDisplay(),overlay=GameState.current?.phoneUI;
+      candidate=Core.visibleRevealed(candidate,display,prose,ordinary,user,overlay);
+      candidate=Core.visiblePrivateActivity(candidate,display,prose,ordinary,user,overlay);
     }
     if(!candidate?.scheduledMessages)return candidate;
     return Core.visibleScheduled(candidate,ordinary?scheduleTargets():[],prose);
