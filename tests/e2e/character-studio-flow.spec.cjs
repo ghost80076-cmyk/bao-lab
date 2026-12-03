@@ -190,3 +190,43 @@ test('deferred step focus cannot override a later manual edit', async ({page}) =
   });
   expect(result).toEqual({focus:true,step:'basic',reviewHidden:true});
 });
+
+for (const width of [320,360,390,430,1280]) {
+  test('studio visual workspace category access and save at '+width+'px', async ({page}) => {
+    await page.setViewportSize({width,height:844});
+    await page.goto('./character-studio.html');
+    await page.waitForFunction(() => Boolean(window.BAOStudioSimpleCreate && window.BAOCharacterStudioFlow));
+    await page.locator('#studio-simple-open-full').click();
+    const shell=page.locator('#studio-flow-shell');
+    const menu=shell.locator('.studio-category-menu');
+    const nav=shell.locator('.studio-flow-nav');
+    const form=page.locator('#studio-form');
+    await expect(menu).toHaveAttribute('open','');
+    if(width<1200){
+      const summary=menu.locator('summary');
+      await expect(summary).toBeVisible();
+      expect((await summary.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await summary.click();
+      await expect(nav).toBeHidden();
+      await summary.click();
+      await expect(nav).toBeVisible();
+      expect(await nav.evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThanOrEqual(1);
+    } else {
+      const rail=await shell.boundingBox(), content=await form.boundingBox();
+      expect(rail.x+rail.width).toBeLessThanOrEqual(content.x+1);
+    }
+    await shell.locator('[data-flow-step="opening"]').click();
+    await expect(page.locator('[name="greeting"]')).toBeVisible();
+    await expect(menu.locator('summary')).toHaveText('編輯分類：故事開場');
+    await page.locator('[name="greeting"]').fill('保留這段尚未完成的開場。');
+    if(width<=530) await page.getByRole('button',{name:'完成編輯'}).click();
+    else await page.locator('[name="greeting"]').blur();
+    await shell.locator('[data-studio-quick-save]').click();
+    await expect(page.locator('#studio-status')).toContainText('草稿已儲存');
+    await shell.locator('[data-studio-quick-review]').click();
+    await expect(page.locator('[data-studio-flow-panel="finish"]')).toBeVisible();
+    await shell.locator('[data-flow-step="opening"]').click();
+    await expect(page.locator('[name="greeting"]')).toHaveValue('保留這段尚未完成的開場。');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+  });
+}
