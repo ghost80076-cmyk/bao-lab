@@ -403,8 +403,9 @@
       add(wrap,icon,$('span','bp-app-name',label));grid.append(wrap);
     });
     content.append(grid);
-    if(window.BAOPhoneStoryCore?.revealedPhones(ownerState?.phoneUI).length){
-      content.append(button('查看過的角色手機','revealed','bp-notification-summary'));
+    const hasRevealed=window.BAOPhoneStoryCore?.revealedPhones(ownerState?.phoneUI).length;
+    if(hasRevealed||inspectionOwners().length){
+      content.append(button(hasRevealed?'查看過的角色手機':'探索角色手機','revealed','bp-notification-summary'));
     }
 
     // Keep authored weather and agenda available without turning the
@@ -435,7 +436,37 @@
     ['search','搜尋紀錄','search'],['schedule','日程','calendar']
   ]);
   const revealedRows=()=>window.BAOPhoneStoryCore?.revealedPhones(ownerState?.phoneUI)||[];
+  const inspectionOwners=()=>window.BAOPhoneStoryBridge?.inspectionOwners?.()||[];
+  function stageInspection(mode){
+    if(!root||page!=='revealed'||revealedKind!=='inspect'||
+      ownerState!==window.GameState?.current||ownerCharacter!==App.activeCharacter)return;
+    const owner=inspectionOwners().find(row=>row.ownerId===subpage);
+    const draft=window.BAOPhoneStoryCore?.inspectionDraft?.(owner,mode);
+    const composer=document.getElementById('user-input');
+    if(!draft||!composer)return;
+    const error=message=>{eventNotice=message;render();};
+    if(App.__requestPending)return error('故事仍在回覆中，請在回覆完成後再探索。');
+    if(composer.value.trim()||window.BAOStoryNativeTurn?.hasDraft?.()||window.BAOStoryImages?.hasDraft?.())
+      return error('故事輸入框已有未送出的內容，請先處理原本的草稿。');
+    close();
+    composer.value=draft;
+    composer.dispatchEvent(new Event('input',{bubbles:true}));
+    composer.focus();
+  }
   function renderRevealed(area){
+    const candidates=inspectionOwners();
+    if(revealedKind==='inspect'){
+      const owner=candidates.find(row=>row.ownerId===subpage);
+      if(owner){
+        add(area,appHeader(owner.ownerName+' · 手機探索'),
+          $('p','bp-revealed-hint','依目前劇情提出行動，由故事決定是否能接觸、是否被發現，以及實際看見的內容。'),
+          button('詢問查看手機','inspect-mode:ask','bp-friend bp-revealed-owner'),
+          button('嘗試偷看手機','inspect-mode:peek','bp-friend bp-revealed-owner'),
+          $('p','bp-revealed-hint','行動會先放入故事輸入框，由你編輯並送出。這不會立即解鎖手機或發送模型請求。'));
+        return;
+      }
+      revealedKind='';subpage='';
+    }
     const rows=revealedRows();
     const owners=[...new Map(rows.map(row=>[row.ownerId,row.ownerName])).entries()];
     const selected=owners.find(([id])=>id===subpage);
@@ -446,7 +477,12 @@
         const entry=button(name+' 的手機','revealed:'+id,'bp-friend bp-revealed-owner');
         area.append(entry);
       }
-      if(!owners.length)emptyState(area,'目前沒有查看紀錄','只有故事中實際看見的角色手機內容才會留在這裡。');
+      if(candidates.length){
+        area.append($('h4','bp-group-heading','在故事中探索角色手機'));
+        for(const owner of candidates)area.append(button('探索 '+owner.ownerName+' 的手機','inspect-owner:'+owner.ownerId,'bp-friend bp-revealed-owner'));
+        area.append($('p','bp-revealed-hint','已知角色不代表當下能取得手機，實際機會由故事決定。'));
+      }
+      if(!owners.length&&!candidates.length)emptyState(area,'目前沒有查看紀錄','只有故事中實際看見的角色手機內容才會留在這裡。');
       return;
     }
     const ownRows=rows.filter(row=>row.ownerId===selected[0]);
@@ -479,6 +515,8 @@
       add(wrap,icon,$('span','bp-app-name',label));grid.append(wrap);
     }
     add(area,identity,grid);
+    if(candidates.some(row=>row.ownerId===selected[0]&&row.ownerName===selected[1]))
+      area.append(button('在故事中再次查看','inspect-owner:'+selected[0],'bp-empty-action'));
   }
   function renderBasicApp() {
     const dark = page === 'x';
@@ -1190,6 +1228,13 @@
     if(action.startsWith('revealed:')&&page==='revealed'){
       const id=action.slice(9);
       if(revealedRows().some(row=>row.ownerId===id)){subpage=id;revealedKind='';render();}return;
+    }
+    if(action.startsWith('inspect-owner:')&&page==='revealed'){
+      const id=action.slice('inspect-owner:'.length);
+      if(inspectionOwners().some(row=>row.ownerId===id)){subpage=id;revealedKind='inspect';render();}return;
+    }
+    if(action.startsWith('inspect-mode:')&&page==='revealed'){
+      return stageInspection(action.slice('inspect-mode:'.length));
     }
     if(action.startsWith('revealed-app:')&&page==='revealed'){
       const kind=action.slice(13);
