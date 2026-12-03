@@ -29,6 +29,10 @@ No production runtime, billing, cloud deployment, website assets, or user conten
 
 Verify that Codex lists the six game-development skills, `impeccable`, and `unslop` when opening a checkout containing their imports. If Codex does not detect them, inspect its project skill discovery settings; do not assume a global Windows install. Validate any subsequent product changes in separate PRs with core and browser regressions.
 
+## Product and design context
+
+Read [PRODUCT.md](../../PRODUCT.md) and [DESIGN.md](../../DESIGN.md) for local context before relevant work. Existing eight Skills retain their responsibilities. The selective motion guidance is documented in DESIGN.md; no Emil or Taste package has been imported and Figma MCP is not configured by this change. Do not run duplicate reviews or automatically install additional tools.
+
 ## Working with Impeccable (PR #873)
 
 - In addition to the six game-development Skills above, the project includes the independently sourced `impeccable` Skill in `.agents/skills/impeccable/` (upstream: https://github.com/pbakaus/impeccable; its own `LICENSE` and `NOTICE.md` apply). It is a **Codex development aid**, not part of YoruBay's runtime.
