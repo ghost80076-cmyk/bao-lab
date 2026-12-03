@@ -1,30 +1,34 @@
-# YoruBay Product — 夜灣產品指南
+# 夜灣 YoruBay｜產品指南
 
-2026-12-03 · Consolidated developer context. This document summarizes existing product decisions and links to their owning contracts; it neither authorizes new feature work nor claims rollout status.
+2026-12-03｜以繁體中文整合既有產品決策及原始契約，供維護者與 AI 開發代理閱讀。不授權新功能、不代表上線狀態。
 
-## Product purpose
+## 產品目的
 
-夜灣 YoruBay is a Local-first, BYOK AI roleplaying, character interaction, immersive storytelling and dynamic world simulation platform. The experience should serve the story, character autonomy, creator freedom, continuity and player control rather than sell conversation counts as the product itself.
+夜灣是 Local-first（本機優先）、BYOK（自備 API）的 AI 角色扮演、角色互動、沉浸故事與動態世界模擬整合服務。以故事、角色自主、創作者自由、世界連續性及玩家選擇權為核心，而非單純販售對話次數。
 
-## Player experience
+## 玩家體驗
 
-- Find a story, read its opening and start with as little setup as the selected service actually requires. Reuse valid settings and RP presets when appropriate; do not force registration, redundant credential entry or optional configuration.
-- Existing stories, branches, memory, author-defined behavior and saved data must remain compatible. Preserve direct return/continue paths and player choice; keep expert tools accessible through progressive disclosure.
-- Home/Explore find stories; Library continues them; the player center manages real account/preferences/services; the story phone is an in-world character interface with story/branch scope. Official communication remains distinct from fictional NPC activity.
-- Creator tools should make creation understandable without removing existing advanced capabilities. Do not rename away important distinctions or expose engineering details as mandatory steps.
-- Protect author HTML isolation, API-key boundaries, local storage, and model-request scope. A presentation change is not authorization to alter prompt assembly, save formats, model routing or data policy.
+**故事優先、去工程化、降低認知與操作負擔、進階能力按需展開。**
 
-## Service and business boundaries
+- 選故事、閱讀開場後，只補所選服務真正缺少的必要條件。沿用適用且有效的身分及連線設定，不強制登入、重複填寫或先完成選配設定。
+- 用玩家理解的自然語言描述功能，不讓遊玩或創作必須先理解內部工程架構。創作室以創作任務組織內容，保留進階能力及自由度，不因簡化刪功能。
+- 維持故事、分支、記憶、作者設定及存檔相容，保留直接返回、續玩、錯誤恢復及選擇權。
+- 首頁與探索找故事，書庫續玩；玩家中心管理真實帳號、偏好及服務，故事手機是故事及分支內的角色互動介面，官方通訊與虛構 NPC 活動分開。
+- 保護作者 HTML 隔離、API 金鑰、本機儲存及模型請求邊界；視覺或文案調整不代表可改提示詞組裝、存檔格式、模型路由或資料政策。
 
-- Preserve free/local/BYOK usage and existing approved Lantern services. Players retain choice of their own models, services and optional storage paths.
-- Lantern represents actual managed resource/model consumption with verifiable settlement; optional paid convenience and managed services may coexist with BYOK.
-- Membership, storage options, quotas, fees and rollout are governed by explicit decisions and the [service/commercial roadmap](docs/yorubay-service-commercial-roadmap.md). Do not infer a finalized membership plan or unlimited resources. No new backend, data transfer, paid request or recurring cost follows from this summary.
-- Preserve existing credential, privacy, billing and authorization contracts. Never send private story data, author settings or secrets to external design tools for convenience.
+玩家用詞與設計準則見 [DESIGN.md](DESIGN.md)。遵循已核准範圍，不因本指南另開全站翻修。
 
-## Scope and evidence
+## 服務與商業邊界
 
-The maintainer's approved original product text and subsequent explicit decisions govern. [AGENTS.md](AGENTS.md) defines delivery discipline: finish the agreed outcome, reuse existing owners, no scope expansion by assistant-authored plans, and stop when acceptance is met. The design guidance is [DESIGN.md](DESIGN.md).
+- 保留免費、本機、BYOK 與已核准燈火服務，玩家可選自己的模型、服務及適用的選配儲存。
+- 燈火以實際代管模型及資源消耗的可驗證計量與結算為基礎；選配便利服務及代管能力可與 BYOK 並存。
+- 會員、儲存選項、配額、費用及上線依明確決策與[服務及商業化總綱](docs/yorubay-service-commercial-roadmap.md)。不得推定會員已定價或承諾無限資源；本摘要不新增後端、資料傳送、付費請求或固定成本。
+- 維護憑證、隱私、計費及授權契約；不得為設計便利將私人故事、作者設定或秘密資料送往外部工具。
 
-Canonical references: [commercial and service architecture](docs/yorubay-service-commercial-roadmap.md), [YoruOS roadmap](docs/yoruos-platform-ecosystem-roadmap.md), [Player UI](docs/player-ui-v2.md), [Stage capability contract](docs/stage-capability-contract.md), [scope audit](docs/audits/yoruos-product-scope-2026-11-30.md), [regression contract](docs/pr-regression-contract.md). Read the relevant current contracts and source rather than treating this summary as a new roadmap.
+## 開發範圍與證據
 
-For a scoped change record the player task, existing owner, acceptance conditions and unchanged boundaries. Distinguish source changes, CI, merge, deployment, live smoke, real provider and physical-device evidence. A design review or document update does not prove runtime behavior.
+以維護者核准的原始產品文本及後續明確決定為準。[AGENTS.md](AGENTS.md) 規定交付紀律：完成核准目標、沿用既有責任模組、代理提案不得自行擴張範圍、達成驗收即停止。
+
+原始依據：[服務與商業總綱](docs/yorubay-service-commercial-roadmap.md)、[YoruOS 路線圖](docs/yoruos-platform-ecosystem-roadmap.md)、[玩家介面](docs/player-ui-v2.md)、[Stage 能力契約](docs/stage-capability-contract.md)、[範圍審查](docs/audits/yoruos-product-scope-2026-11-30.md)、[回歸契約](docs/pr-regression-contract.md)。閱讀現行契約及程式，不把本摘要當成新路線圖。
+
+每次變更記錄玩家任務、原有責任模組、驗收條件與不變範圍；分別回報原始碼、CI、合併、部署、正式站驗證、真實模型及實體裝置證據。文件或設計審查不代表執行行為已驗證。
