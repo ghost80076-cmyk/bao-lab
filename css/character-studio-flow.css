@@ -236,3 +236,42 @@
 @media(max-height:600px){
   .studio-editor[data-studio-simple="false"]>.studio-flow-shell{position:static;max-height:none}
 }
+
+
+/* Expanded writing surface: no new form fields or persistent state. */
+.studio-long-expand{justify-self:start;min-height:44px;margin-top:-8px;padding:8px 13px;font-size:13px}
+.studio-long-editor:not([open]){display:none}
+.studio-long-editor[open]{
+  box-sizing:border-box;position:fixed;inset:0;margin:auto;
+  width:min(760px,calc(100% - 32px));height:min(740px,calc(var(--studio-long-height,100dvh) - 32px));
+  max-width:none;max-height:none;min-width:0;min-height:0;overflow:auto;
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:14px;
+  padding:20px;border:1px solid var(--yoru-card-border,var(--border));
+  border-radius:16px;background:var(--yoru-card-raised,var(--surface2,#25212f));color:var(--text,#f0ebee);
+}
+.studio-long-editor::backdrop{background:rgba(8,7,13,.72)}
+.studio-long-head h2{margin:0;font-size:20px;line-height:1.35}
+.studio-long-head p{margin:5px 0 0;color:var(--muted,#bdb5c9);font-size:13px;line-height:1.5}
+.studio-long-editor #studio-long-editor-text{
+  box-sizing:border-box;display:block;width:100%;height:100%;min-height:0;min-width:0;
+  resize:none;padding:14px;border:1px solid var(--yoru-control-border,var(--border));
+  border-radius:12px;background:var(--surface,var(--yoru-card-raised,#211e2b));
+  color:var(--text,#f0ebee);font:inherit;font-size:16px;line-height:1.7;overflow:auto;
+}
+.studio-long-editor #studio-long-editor-text:focus-visible,
+.studio-long-actions button:focus-visible,.studio-long-expand:focus-visible{
+  outline:2px solid var(--secondary,#a99cff);outline-offset:2px
+}
+.studio-long-message{margin:0;color:var(--text);font-size:13px}
+.studio-long-message[hidden]{display:none}
+.studio-long-actions{display:flex;justify-content:flex-end;gap:10px;grid-row:4}
+.studio-long-actions button{min-height:44px;padding:8px 16px}
+@media(max-width:600px){
+  .studio-long-editor[open]{
+    inset:auto;top:var(--studio-long-top,0px);left:0;margin:0;
+    width:100%;height:var(--studio-long-height,100dvh);border:0;border-radius:0;gap:10px;
+    padding:calc(12px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right))
+      calc(12px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  }
+  .studio-long-actions button{flex:1;min-width:0;padding-inline:8px}
+}

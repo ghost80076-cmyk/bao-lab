@@ -230,3 +230,58 @@ for (const width of [320,360,390,430,1280]) {
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
   });
 }
+
+
+for (const width of [320,360,390,430,1280]) {
+  test('expanded writing keeps the original field and supports cancel/apply at '+width+'px', async ({page}) => {
+    await page.setViewportSize({width,height:width===320?568:844});
+    await page.goto('./character-studio.html');
+    await page.waitForFunction(()=>Boolean(window.BAOStudioSimpleCreate));
+    const source=page.locator('[name="system_prompt"]');
+    const trigger=page.locator('[data-long-edit="system_prompt"]');
+    const modal=page.locator('#studio-long-editor');
+    const input=modal.locator('textarea');
+    await source.fill('原始角色設定。');
+    await trigger.click();
+    await expect(modal).toBeVisible();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('原始角色設定。');
+    await input.fill('未套用的修改。');
+    await expect(source).toHaveValue('原始角色設定。');
+    expect(await page.locator('#studio-form [name="system_prompt"]').count()).toBe(1);
+    const box=await modal.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(-1);
+    expect(box.x+box.width).toBeLessThanOrEqual(width+1);
+    expect((await modal.locator('[data-long-apply]').boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await page.screenshot({path:'test-results/studio-long-editor-'+width+'.png'});
+    await modal.locator('[data-long-cancel]').click();
+    await expect(modal).toBeHidden();
+    await expect(source).toHaveValue('原始角色設定。');
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await input.fill('取消鍵盤修改。');
+    await page.keyboard.press('Escape');
+    await expect(modal).toBeHidden();
+    await expect(source).toHaveValue('原始角色設定。');
+    await trigger.click();
+    await input.fill('已套用的長文。\n第二段保留原有換行。');
+    await modal.locator('[data-long-apply]').click();
+    await expect(source).toHaveValue('已套用的長文。\n第二段保留原有換行。');
+    await page.locator('#studio-simple-open-full').click();
+    await page.locator('[data-flow-step="core"]').click();
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+    await expect(input).toHaveValue('已套用的長文。\n第二段保留原有換行。');
+    await modal.locator('[data-long-cancel]').click();
+    await page.locator('[data-studio-quick-save]').click();
+    await expect(page.locator('#studio-status')).toContainText('草稿已儲存');
+    const card=await page.evaluate(()=>window.BAOCharacterStudio.readCard());
+    expect(card.system_prompt).toBe('已套用的長文。\n第二段保留原有換行。');
+    await page.reload();
+    await page.waitForFunction(()=>Boolean(window.BAOCharacterStudio && window.BAOStudioSimpleCreate));
+    await page.locator('.studio-draft-row .studio-draft').first().click();
+    await page.locator('[data-flow-step="core"]').click();
+    await expect(page.locator('[name="system_prompt"]')).toHaveValue('已套用的長文。\n第二段保留原有換行。');
+    expect(await page.locator('#studio-form [name="system_prompt"]').count()).toBe(1);
+  });
+}
