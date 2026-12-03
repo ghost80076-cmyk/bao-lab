@@ -275,3 +275,8 @@
   }
   .studio-long-actions button{flex:1;min-width:0;padding-inline:8px}
 }
+
+/* Eight task-based categories; the original form remains the only editor. */
+.studio-category-fields{display:grid;gap:15px;min-width:0}
+.studio-flow-panel .studio-stage-head{grid-template-columns:minmax(0,1fr) auto}
+@media(max-width:1199px){.studio-category-menu[open]>.studio-flow-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}

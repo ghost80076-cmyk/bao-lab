@@ -29,7 +29,7 @@ for (const width of [390, 1280]) {
 
     await expect(map.locator('[data-creation-area="people"] [data-creation-state]')).toHaveText('1 位初始 NPC');
     await expect(map.locator('[data-creation-area="status"] [data-creation-state]')).toHaveText('1 個欄位 · 1 位人物初始值');
-    await expect(page.locator('[data-flow-step="world"]')).toHaveAttribute('data-state', 'complete');
+    await expect(page.locator('[data-flow-step="people"]')).toHaveAttribute('data-state', 'complete');
 
     await map.locator('[data-creation-go="npcs"]').click();
     await expect(page.locator('#studio-npc-editor')).toHaveAttribute('open', '');

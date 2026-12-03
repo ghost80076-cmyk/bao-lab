@@ -5,7 +5,7 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("./character-studio.html");
     await page.waitForFunction(() => Boolean(window.BAOCharacterStudio && window.BAONPCPersonalityHelper && window.BAOLorebook));
-    await page.locator('[data-creation-route="lorebook"]').click();
+    await page.evaluate(() => BAOCharacterStudioFlow.go('people'));
     const details = page.locator("#studio-npc-personality");
     await expect(details).toBeVisible();
     await details.locator("summary").click();

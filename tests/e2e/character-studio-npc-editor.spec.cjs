@@ -4,7 +4,7 @@ for (const width of [390,1280]) {
     await page.setViewportSize({width,height:844});
     await page.goto('./character-studio.html');
     await page.waitForFunction(() => Boolean(window.BAOStudioNPCEditor && window.BAOCharacterStudioFlow));
-    await page.locator('[data-creation-route="lorebook"]').click();
+    await page.evaluate(() => BAOCharacterStudioFlow.go('people'));
     const panel = page.locator('#studio-npc-editor');
     await panel.locator('summary').click();
     await panel.locator('[data-npc-add]').click();
@@ -19,7 +19,7 @@ for (const width of [390,1280]) {
     await page.evaluate(() => BAOCharacterStudioFlow.go('finish',true));
     await page.locator('#studio-save-draft').click();
     await expect(page.locator('#studio-status')).toContainText('請先儲存或取消編輯');
-    await page.evaluate(() => BAOCharacterStudioFlow.go('world',true));
+    await page.evaluate(() => BAOCharacterStudioFlow.go('people',true));
     await panel.locator('[data-npc-save]').click();
     await expect(panel.locator('[data-npc-list]')).toContainText('林曼');
     const result=await page.evaluate(() => BAOCharacterStudio.toExport(BAOCharacterStudio.readCard()));
@@ -34,7 +34,7 @@ for (const width of [390,1280]) {
     await page.reload();
     await page.waitForFunction(() => Boolean(window.BAOStudioNPCEditor && window.BAOCharacterStudio));
     await page.locator('#studio-drafts .studio-draft-row button').first().click();
-    await page.evaluate(() => BAOCharacterStudioFlow.go('world',true));
+    await page.evaluate(() => BAOCharacterStudioFlow.go('people',true));
     await panel.locator('summary').click();
     await panel.getByRole('button',{name:'編輯 林曼'}).click();
     await expect(panel.locator('[data-npc-field="goal"]')).toHaveValue('查清事件');

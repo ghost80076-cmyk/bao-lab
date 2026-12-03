@@ -13,7 +13,7 @@ test('character studio defaults to a focused creation flow and keeps the full wo
   const doneEditing = page.getByRole('button', { name: '完成編輯' });
 
   await expect(flow).toBeVisible();
-  await expect(panels).toHaveCount(6);
+  await expect(panels).toHaveCount(8);
   await expect(page.locator('[data-studio-flow-panel="basic"]')).toBeVisible();
   await expect(page.locator('[data-studio-flow-panel="core"]')).toBeHidden();
   await expect(page.locator('.studio-phone-settings')).toBeHidden();
@@ -22,7 +22,7 @@ test('character studio defaults to a focused creation flow and keeps the full wo
   const creationRoutes = page.locator('.studio-actions [data-creation-route]');
   await expect(creationRoutes).toHaveCount(5);
   await expect(creationRoutes).toHaveText(['＋ 角色作品', '＋ 世界作品', '故事開場', '世界書', '匯入作品']);
-  await expect(flow.locator('[data-flow-step]')).toHaveCount(6);
+  await expect(flow.locator('[data-flow-step]')).toHaveCount(8);
   await expect(page.locator('.studio-heading .eyebrow')).toBeHidden();
   await expect(page.locator('.studio-heading p')).toBeHidden();
 
@@ -45,8 +45,8 @@ test('character studio defaults to a focused creation flow and keeps the full wo
   const allFields = page.getByRole('button', { name: '全部欄位' });
   await allFields.click();
   await expect(workspace).toHaveAttribute('data-show-all', 'true');
-  await expect(panels).toHaveCount(6);
-  for (let index = 0; index < 6; index += 1) await expect(panels.nth(index)).toBeVisible();
+  await expect(panels).toHaveCount(8);
+  for (let index = 0; index < 8; index += 1) await expect(panels.nth(index)).toBeVisible();
   await expect(page.locator('[name="system_prompt"]')).toBeVisible();
   await expect(page.locator('.studio-flow-controls')).toBeHidden();
   await page.getByRole('button', { name: '專注模式' }).click();
@@ -69,7 +69,7 @@ test('character studio defaults to a focused creation flow and keeps the full wo
   await expect(page.locator('.studio-advanced').first()).toHaveAttribute('open', '');
   await expect(page.locator('[name="lore"]')).toBeVisible();
 
-  await flow.getByRole('button', { name: /基本資料/ }).click();
+  await flow.getByRole('button', { name: /作品總覽/ }).click();
   const nameField = page.locator('[name="name"]');
   await nameField.focus();
   await expect(page.locator('.studio-editor')).toHaveClass(/studio-editing/);
@@ -80,13 +80,13 @@ test('character studio defaults to a focused creation flow and keeps the full wo
   await doneEditing.click();
   await expect(flow).toBeVisible();
 
-  await flow.getByRole('button', { name: /角色／世界核心/ }).click();
+  await flow.getByRole('button', { name: /角色設定/ }).click();
   await expect(page.locator('[name="system_prompt"]')).toBeVisible();
   await page.locator('[name="system_prompt"]').fill('角色依自己的資訊與動機行動。');
   await expect(doneEditing).toBeVisible();
   await doneEditing.click();
 
-  await flow.getByRole('button', { name: /故事開場/ }).click();
+  await flow.getByRole('button', { name: /開場劇情/ }).click();
   await page.locator('[name="greeting"]').fill('凌晨的港口仍有一盞燈。');
   await expect(doneEditing).toBeVisible();
   await doneEditing.click();
@@ -97,18 +97,18 @@ test('character studio defaults to a focused creation flow and keeps the full wo
   await expect(flow.locator('[data-flow-step="opening"]')).toHaveAttribute('data-state', 'complete');
   await expect(flow.locator('[data-flow-step="finish"]')).toHaveAttribute('data-state', 'ready');
 
-  await flow.getByRole('button', { name: /人物與世界/ }).click();
+  await flow.getByRole('button', { name: /故事與世界/ }).click();
   await expect(page.locator('.studio-advanced').first()).toHaveAttribute('open', '');
   await page.locator('[name="world"]').fill('一座終年多雨的港口城市。');
   await expect(doneEditing).toBeVisible();
   await doneEditing.click();
   await expect(flow.locator('[data-flow-step="world"]')).toHaveAttribute('data-state', 'complete');
 
-  await flow.getByRole('button', { name: /互動 UI/ }).click();
+  await flow.getByRole('button', { name: /外觀與互動/ }).click();
   await expect(page.locator('.studio-phone-settings')).toBeVisible();
   await expect(page.locator('[name="greeting"]')).toBeHidden();
 
-  await flow.getByRole('button', { name: /預覽與完成/ }).click();
+  await flow.getByRole('button', { name: /發布與權限/ }).click();
   await expect(page.locator('#studio-preview-button')).toBeVisible();
   await page.getByRole('button', { name: '預覽', exact: true }).click();
   await expect(page.locator('#studio-preview')).toBeVisible();
@@ -217,7 +217,7 @@ for (const width of [320,360,390,430,1280]) {
     }
     await shell.locator('[data-flow-step="opening"]').click();
     await expect(page.locator('[name="greeting"]')).toBeVisible();
-    await expect(menu.locator('summary')).toHaveText('編輯分類：故事開場');
+    await expect(menu.locator('summary')).toHaveText('編輯分類：開場劇情');
     await page.locator('[name="greeting"]').fill('保留這段尚未完成的開場。');
     if(width<=530) await page.getByRole('button',{name:'完成編輯'}).click();
     else await page.locator('[name="greeting"]').blur();
@@ -283,5 +283,41 @@ for (const width of [320,360,390,430,1280]) {
     await page.locator('[data-flow-step="core"]').click();
     await expect(page.locator('[name="system_prompt"]')).toHaveValue('已套用的長文。\n第二段保留原有換行。');
     expect(await page.locator('#studio-form [name="system_prompt"]').count()).toBe(1);
+  });
+}
+
+for (const width of [320,390,1280]) {
+  test('eight free categories retain one native card at '+width+'px', async ({page})=>{
+    await page.setViewportSize({width,height:844});
+    await page.goto('./character-studio.html');
+    await page.waitForFunction(()=>Boolean(window.BAOStudioSimpleCreate && window.BAOStudioCreationMap));
+    await page.locator('#studio-simple-open-full').click();
+    const flow=page.locator('#studio-flow-shell');
+    await expect(flow.locator('[data-flow-step] b')).toHaveText(['作品總覽','角色設定','故事與世界','人物與關係','開場劇情','外觀與互動','進階設定','發布與權限']);
+    const pairs=[['advanced','creator_notes','作者備註'],['people','npc_rules','人物規則'],['world','world','世界背景'],['core','profile','主要角色'],['opening','greeting','第一幕'],['basic','quote','角色短句']];
+    for(const [step,name,value] of pairs){
+      await flow.locator('[data-flow-step="'+step+'"]').click();
+      const field=page.locator('[name="'+name+'"]');
+      await expect(field).toBeVisible();
+      await expect(field).toHaveCount(1);
+      await field.fill(value);
+      if(width<=530) await page.getByRole('button',{name:'完成編輯'}).click();
+      else await field.blur();
+    }
+    await flow.locator('[data-flow-step="people"]').click();
+    await expect(page.locator('#studio-npc-editor')).toBeVisible();
+    await expect(page.locator('#studio-status-templates')).toBeVisible();
+    await expect(page.locator('[name="world"]')).toBeHidden();
+    await flow.locator('[data-studio-quick-save]').click();
+    await expect(page.locator('#studio-status')).toContainText('草稿已儲存');
+    const card=await page.evaluate(()=>BAOCharacterStudio.readCard());
+    expect(card.creator_notes).toBe('作者備註');
+    expect(card.npc_rules).toBe('人物規則');
+    expect(card.world).toBe('世界背景');
+    expect(card.profile['AI 主角色設定']).toBe('主要角色');
+    expect(card.greeting).toBe('第一幕');
+    expect(card.quote).toBe('角色短句');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({path:'test-results/studio-eight-categories-'+width+'.png'});
   });
 }
