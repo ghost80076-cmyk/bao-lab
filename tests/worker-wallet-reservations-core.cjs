@@ -151,6 +151,23 @@ function pending(id) {
     assert.equal(response.body.usage.charged_microusd, 30);
     assert.equal(response.body.usage.wallet_balance_microusd, 970);
     assert.equal(balance(), 970);
+    // Provider may charge input even when no visible answer is returned.
+    global.fetch = async () => Response.json({promptFeedback:{blockReason:"SAFETY"},
+      usageMetadata:{promptTokenCount:10,candidatesTokenCount:0,totalTokenCount:10}});
+    const refused = await call();
+    assert.equal(refused.status,502);
+    assert.equal(refused.body.usage.actual_cost_microusd,10);
+    assert.equal(refused.body.usage.charged_microusd,10);
+    assert.equal(refused.body.usage.settlement_status,"failed_charged");
+    assert.equal(balance(),960);
+    global.fetch = async () => Response.json({error:{code:400},
+      usageMetadata:{promptTokenCount:5,candidatesTokenCount:0,totalTokenCount:5}},{status:400});
+    const httpRefused=await call();
+    assert.equal(httpRefused.status,502);
+    assert.equal(httpRefused.body.usage.charged_microusd,5);
+    assert.equal(balance(),955);
+    // Keep legacy unknown-cost fallback expectations isolated from new cases.
+    sqlite.exec("UPDATE wallets SET balance_microusd=970 WHERE player_id='p'");
     global.fetch = async () => Response.json({
       candidates: [{ content: { parts: [{ text: 'OK' }] } }],
     });
