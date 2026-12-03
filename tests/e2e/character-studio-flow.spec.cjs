@@ -276,7 +276,12 @@ for (const width of [320,360,390,430,1280]) {
     await page.locator('[data-studio-quick-save]').click();
     await expect(page.locator('#studio-status')).toContainText('草稿已儲存');
     const card=await page.evaluate(()=>window.BAOCharacterStudio.readCard());
-    expect(card.content.system_prompt).toBe('已套用的長文。\n第二段保留原有換行。');
+    expect(card.system_prompt).toBe('已套用的長文。\n第二段保留原有換行。');
+    await page.reload();
+    await page.waitForFunction(()=>Boolean(window.BAOCharacterStudio && window.BAOStudioSimpleCreate));
+    await page.locator('.studio-draft-row .studio-draft').first().click();
+    await page.locator('[data-flow-step="core"]').click();
+    await expect(page.locator('[name="system_prompt"]')).toHaveValue('已套用的長文。\n第二段保留原有換行。');
     expect(await page.locator('#studio-form [name="system_prompt"]').count()).toBe(1);
   });
 }
