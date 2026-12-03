@@ -629,7 +629,8 @@
         buttons.set(name, button);
       }
       if (label.nextElementSibling !== button) label.after(button);
-      button.disabled = source.disabled || source.readOnly;
+      const disabled = source.disabled || source.readOnly;
+      if (button.disabled !== disabled) button.disabled = disabled;
     }
   }
   attachButtons();
