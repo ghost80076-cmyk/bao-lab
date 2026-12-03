@@ -487,3 +487,30 @@ test('private photo records require acquisition and exact selected source before
   assert.equal(Core.privatePhotoRef(row,[{...messages[0],variants:[{phonePatch:null}],activeVariant:0}]),null);
   assert.equal(Core.privatePhotoRef(row,[]),null);
 });
+
+
+test('private voice is an append-only owner recording, not an ordinary text message or autoplay grant',()=>{
+  const display={userName:'玩家',contacts:[{id:'a',name:'小夏'},{id:'b',name:'林曼'}]};
+  const owner={ownerId:'a',ownerName:'小夏'};
+  const voice={...owner,id:'v1',kind:'voice',text:'明天見。',quote:'小夏對自己的手機錄下了一段語音留言。'};
+  const other={...voice,ownerId:'b',ownerName:'林曼',text:'OTHER_VOICE',quote:'林曼對自己的手機錄下了一段語音留言。'};
+  const state={},ordinary={role:'user',content:'我繼續看書。'};
+  const accept=(raw,prose,user=ordinary)=>Core.visiblePrivateActivity(Core.normalizePatch(raw),display,prose,true,user,state.phoneUI);
+  const original=accept({privatePhoneUpdates:[{...voice,url:'https://example.invalid/audio.mp3'},other]},voice.quote+other.quote);
+  assert.equal(Core.apply(state,original,'record'),true);
+  assert.equal(Core.privatePhoneRecords(state.phoneUI)[0].url,undefined);
+  assert.deepEqual(Core.revealedPhones(state.phoneUI),[]);
+  assert.doesNotMatch(JSON.stringify(Core.mergeDisplay(display,state.phoneUI)),/OTHER_VOICE|明天見/);
+  const attempt={role:'user',content:Core.inspectionDraft(owner,'peek')};
+  const textOnly={...owner,kinds:['voice'],quote:'你讀到小夏的文字訊息。'};
+  assert.equal(accept({privatePhoneAccess:[textOnly]},textOnly.quote,attempt),null);
+  const access={...owner,kinds:['voice'],quote:'你打開小夏的手機，取得語音留言。'};
+  assert.equal(accept({privatePhoneAccess:[access]},'小夏收起手機。',attempt),null);
+  const snapshot=structuredClone(state.phoneUI);
+  assert.equal(Core.apply(state,accept({privatePhoneAccess:[access]},access.quote,attempt),'inspect'),true);
+  assert.deepEqual(Core.revealedPhones(state.phoneUI).map(r=>[r.ownerId,r.kind,r.text]),[['a','voice','明天見。']]);
+  const rewrite={...voice,text:'不一樣的錄音',quote:'小夏重新錄了一段語音留言。'};
+  assert.equal(accept({privatePhoneUpdates:[rewrite]},rewrite.quote),null);
+  assert.deepEqual(Core.revealedPhones(snapshot),[]);
+  assert.equal(Core.privatePhoneRecords(snapshot).length,2);
+});
