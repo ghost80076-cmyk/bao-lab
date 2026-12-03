@@ -1569,6 +1569,7 @@ test('acquired private phone voice plays only the chosen owner locally, stops on
  await page.getByRole('button',{name:'查看過的角色手機',exact:true}).click();
  await page.getByRole('button',{name:'A 的手機',exact:true}).click();
  await page.locator('.bp-revealed-apps').getByRole('button',{name:'訊息',exact:true}).click();
+ await expect(page.locator('.bp-app-page')).toContainText('A · 訊息');
  await expect(page.locator('.bp-voice-transcript')).toHaveJSProperty('open',false);
  await expect(page.locator('.bp-app-page')).not.toContainText('OTHER_PRIVATE_VOICE');
  expect(await page.evaluate(()=>window.__voiceCalls)).toEqual([]);
