@@ -1311,7 +1311,7 @@
     }
     if(action.startsWith('revealed-app:')&&page==='revealed'){
       const kind=action.slice(13);
-      if(revealedRows().some(row=>row.ownerId===subpage&&row.kind===kind)){revealedKind=kind;render();}return;
+      if(revealedApps.some(([app])=>app===kind)&&revealedRows().some(row=>row.ownerId===subpage&&revealedAppMatches(row,kind))){revealedKind=kind;render();}return;
     }
     if (action==='back') return goBack();
     if (action.startsWith('app:')) {
