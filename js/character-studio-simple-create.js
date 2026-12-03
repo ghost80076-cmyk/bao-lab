@@ -45,14 +45,14 @@
   const heading = document.createElement('h3');
   heading.textContent = '三步完成角色卡';
   const desc = document.createElement('p');
-  desc.textContent = '只填三項內容就能開始；進階世界書、人物與互動工具隨時可開。';
+  desc.textContent = '快速創作只需名稱、角色個性與故事開場。想補充人物、世界書或手機玩法，選「分類編輯」；想一次查看所有設定，選「全部欄位」。切換不會清除已填內容。';
   copy.append(heading,desc);
   const openFull = document.createElement('button');
   openFull.type = 'button';
   openFull.className = 'secondary';
   openFull.id = 'studio-simple-open-full';
-  openFull.textContent = '完整工具';
-  openFull.title = '保留已填內容，打開人物、世界書、手機與互動 UI';
+  openFull.textContent = '分類編輯';
+  openFull.title = '依六個分類逐區編輯，保留已填內容';
   header.append(copy,openFull);
   root.append(header);
 
@@ -100,7 +100,8 @@
   const optional = document.createElement('button');
   optional.type = 'button';
   optional.className = 'secondary studio-simple-other';
-  optional.textContent = '更多設定：取向、分級、封面、標籤與角色 ID';
+  optional.textContent = '補充作品資料（選填）';
+  optional.title = '設定作品取向、分級、封面、標籤與角色 ID';
   const idHint = document.createElement('p');
   idHint.className = 'note studio-simple-id-note';
   idHint.textContent = '角色 ID 已自動產生；需要自訂時可以到完整工具修改。';
@@ -152,7 +153,7 @@
   allTools.className = 'secondary studio-simple-all';
   allTools.id = 'studio-simple-open-all';
   allTools.textContent = '全部欄位';
-  allTools.title = '切換到原本的完整編輯介面，所有內容都會保留';
+  allTools.title = '一次展開六個分類的欄位，所有內容都會保留';
   header.append(allTools);
   const workspace = form.querySelector('.studio-flow-workspace');
   if (!workspace) return;
@@ -162,7 +163,7 @@
   returnButton.type = 'button';
   returnButton.className = 'secondary';
   returnButton.id = 'studio-return-simple';
-  returnButton.textContent = '精簡創作';
+  returnButton.textContent = '返回快速創作';
   returnButton.title = '使用三步驟介面繼續編輯，所有既有設定保持不變';
   editor.querySelector('.studio-toolbar')?.append(returnButton);
 
@@ -206,7 +207,7 @@
         const name = missing(steps[index].id);
         if (name) {
           message.textContent = '請先填寫「' + ({
-            name:'角色／作品名稱',system_prompt:'核心設定',greeting:'故事開場'
+            name:'角色／作品名稱',system_prompt:'角色個性與故事核心',greeting:'故事開場'
           }[name]) + '」，才能前往下一步。';
           field(name)?.focus({preventScroll:true});
           return;
