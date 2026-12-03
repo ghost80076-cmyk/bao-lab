@@ -94,24 +94,27 @@
   }
   // A revealed private phone record is a historical observation, not access
   // to the NPC's live device or permission to act as that NPC.
-  function normalizeRevealed(list,max=2){
+  const privateKinds=['message','note','call','search','schedule'];
+  function normalizeRevealed(list,max=2,storedDevice=false){
     if(!Array.isArray(list))return [];
     const out=[];
     for(const row of list.slice(-max)){
-      if(!object(row)||!['message','note','call','search','schedule'].includes(row.kind))continue;
+      if(!object(row)||!privateKinds.includes(row.kind))continue;
       const fields=['ownerId','ownerName','id','text','quote'];
       const limits=[80,80,80,300,600];
       if(fields.some((k,i)=>typeof row[k]!=='string'||!row[k].trim()||row[k].length>limits[i]))continue;
       const item={kind:row.kind,time:typeof row.time==='string'?row.time.slice(0,30):''};
       for(const k of fields)item[k]=row[k].trim();
-      if(item.quote.length<8||!item.quote.includes(item.ownerName)||!item.quote.includes(item.text))continue;
+      const device=storedDevice&&row.source==='device';
+      if(item.quote.length<8||!item.quote.includes(item.ownerName)||(!device&&!item.quote.includes(item.text)))continue;
+      if(device)item.source='device';
       if(out.some(x=>x.ownerId===item.ownerId&&x.id===item.id))continue;
       out.push(item);
     }
     return out;
   }
   function revealedPhones(overlay){
-    return overlay?.version===1?normalizeRevealed(overlay.revealedPhones,24):[];
+    return overlay?.version===1?normalizeRevealed(overlay.revealedPhones,24,true):[];
   }
   function knownRevealedOwner(row,display){
     if(!display||row.ownerName===display.userName)return false;
@@ -120,7 +123,7 @@
       !contacts.length&&display.contactName===row.ownerId&&row.ownerId===row.ownerName;
   }
   function revealedIndex(overlay,display){
-    return revealedPhones(overlay).filter(row=>knownRevealedOwner(row,display)).slice(-8)
+    return revealedPhones(overlay).filter(row=>row.source!=='device'&&knownRevealedOwner(row,display)).slice(-8)
       .map(({ownerId,ownerName,id,kind})=>({ownerId,ownerName,id,kind}));
   }
   // The player may explicitly propose an in-story inspection (including a
@@ -165,13 +168,72 @@
         {...owner,mode}:null;
     }catch(_){return null;}
   }
-  function visibleRevealed(patch,display,prose,ordinary,user){
+  // The same accepted story reply may contain fictional device activity.
+  // Keep it in the existing story-owned overlay, not in a player's inbox.
+  // Source quotes identify activity, not knowledge of its private text.
+  function normalizePrivateRecords(list,max=2){
+    if(!Array.isArray(list))return [];
+    const out=[];
+    for(const row of list.slice(-max)){
+      if(!object(row)||!privateKinds.includes(row.kind)||
+        !safeIdentity(row.ownerId)||!safeIdentity(row.ownerName)||!safeIdentity(row.id)||
+        typeof row.text!=='string'||!row.text.trim()||row.text.length>300||
+        typeof row.quote!=='string'||row.quote.length>600||row.quote.trim().length<8)continue;
+      const item={ownerId:row.ownerId.trim(),ownerName:row.ownerName.trim(),id:row.id.trim(),
+        kind:row.kind,text:row.text.trim(),quote:row.quote.trim(),time:typeof row.time==='string'?row.time.slice(0,30):''};
+      if(!item.quote.includes(item.ownerName)||out.some(x=>x.ownerId===item.ownerId&&x.id===item.id))continue;
+      out.push(item);
+    }
+    return out;
+  }
+  function privatePhoneRecords(overlay){
+    return overlay?.version===1?normalizePrivateRecords(overlay.privatePhones,80):[];
+  }
+  const sameOwner=(a,b)=>a.ownerId===b.ownerId&&a.ownerName===b.ownerName;
+  const kindWords={message:/訊息|私訊|聊天|簡訊/,note:/筆記|手札|備忘錄/,call:/通話|來電|去電/,search:/搜尋|瀏覽紀錄|搜索/,schedule:/日程|行程|行事曆/};
+  function normalizePrivateAccess(list){
+    if(!Array.isArray(list))return [];
+    const row=list[0];
+    if(!object(row)||!safeIdentity(row.ownerId)||!safeIdentity(row.ownerName)||
+      !Array.isArray(row.kinds)||typeof row.quote!=='string'||row.quote.length>600||row.quote.trim().length<8)return [];
+    const quote=row.quote.trim(),ownerName=row.ownerName.trim();
+    if(!quote.includes(ownerName))return [];
+    const kinds=[...new Set(row.kinds.filter(k=>privateKinds.includes(k)&&kindWords[k].test(quote)))];
+    return kinds.length?[{ownerId:row.ownerId.trim(),ownerName,kinds,quote}]:[];
+  }
+  function visiblePrivateActivity(patch,display,prose,ordinary,user,overlay){
+    if(!patch?.privatePhoneUpdates&&!patch?.privatePhoneAccess)return patch;
+    const {privatePhoneUpdates,privatePhoneAccess,...rest}=patch;
+    if(!ordinary||typeof prose!=='string')return Object.keys(rest).length?rest:null;
+    const owners=inspectionOwners(display),prior=privatePhoneRecords(overlay);
+    const known=row=>owners.some(owner=>sameOwner(owner,row));
+    const directed=isInspection(user),scope=directed?inspectionIntent(user,display):null;
+    // Inspection is a read of the prior device, never an occasion to
+    // retroactively create its hidden history. Newly witnessed prose can
+    // still use the legacy revealedPhones path.
+    const updates=directed?[]:normalizePrivateRecords(privatePhoneUpdates).filter(row=>{
+      const old=prior.find(item=>item.ownerId===row.ownerId&&item.id===row.id);
+      const witnessed=revealedPhones(overlay).find(item=>item.ownerId===row.ownerId&&item.id===row.id);
+      const compatible=item=>!item||(sameOwner(item,row)&&item.kind===row.kind&&
+        (['note','schedule'].includes(row.kind)||item.text===row.text));
+      return known(row)&&prose.includes(row.quote)&&compatible(old)&&compatible(witnessed);
+    });
+    const access=scope?normalizePrivateAccess(privatePhoneAccess).filter(row=>
+      sameOwner(row,scope)&&known(row)&&prose.includes(row.quote)&&
+      prior.some(item=>sameOwner(item,row)&&row.kinds.includes(item.kind))):[];
+    if(updates.length)rest.privatePhoneUpdates=updates;
+    if(access.length)rest.privatePhoneAccess=access;
+    return Object.keys(rest).length?rest:null;
+  }
+  function visibleRevealed(patch,display,prose,ordinary,user,overlay){
     if(!patch?.revealedPhones)return patch;
     const {revealedPhones:rows,...rest}=patch;
     const directed=isInspection(user),scope=directed?inspectionIntent(user,display):null;
     const accepted=ordinary&&typeof prose==='string'&&(!directed||scope)?normalizeRevealed(rows).filter(row=>{
+      const existing=privatePhoneRecords(overlay).find(item=>item.ownerId===row.ownerId&&item.id===row.id);
       return knownRevealedOwner(row,display)&&prose.includes(row.quote)&&
-        (!scope||(row.ownerId===scope.ownerId&&row.ownerName===scope.ownerName));
+        (!scope||sameOwner(row,scope))&&
+        (!existing||(sameOwner(existing,row)&&existing.kind===row.kind&&existing.text===row.text));
     }):[];
     return accepted.length?{...rest,revealedPhones:accepted}:Object.keys(rest).length?rest:null;
   }
@@ -215,6 +277,10 @@
     if(scheduled.length)patch.scheduledMessages=scheduled;
     const revealed=normalizeRevealed(raw.revealedPhones);
     if(revealed.length)patch.revealedPhones=revealed;
+    const privateUpdates=normalizePrivateRecords(raw.privatePhoneUpdates);
+    if(privateUpdates.length)patch.privatePhoneUpdates=privateUpdates;
+    const privateAccess=normalizePrivateAccess(raw.privatePhoneAccess);
+    if(privateAccess.length)patch.privatePhoneAccess=privateAccess;
     const presence=normalizePresence(raw.presence,3);
     if(presence.length)patch.presence=presence;
     if (Array.isArray(raw.calls)) patch.calls = PhoneCore.normalize({calls:raw.calls}).calls.slice(0,3).filter(item => item.items.length);
@@ -264,18 +330,22 @@
   }
   function extract(text) {
     const source = String(text ?? '');
-    const start = source.lastIndexOf(OPEN);
-    if (start < 0 || source.length-start > LIMIT + OPEN.length + CLOSE.length + 8) return {text:source, patch:null};
+    const start = source.lastIndexOf(OPEN),first=source.indexOf(OPEN);
+    // A malformed or oversized private envelope must never become visible
+    // prose merely because its structured records could not be accepted.
+    const privateEnvelope=first>=0&&/"privatePhone(?:Updates|Access)"/.test(source.slice(first));
+    const rejected=()=>({text:privateEnvelope?source.slice(0,first).trimEnd():source,patch:null});
+    if(start<0||source.length-start>LIMIT+OPEN.length+CLOSE.length+8||(privateEnvelope&&first!==start))return rejected();
     const after = source.slice(start + OPEN.length);
     const end = after.indexOf(CLOSE);
-    if (end < 0 || after.slice(end + CLOSE.length).trim()) return {text:source, patch:null};
+    if (end < 0 || after.slice(end + CLOSE.length).trim()) return rejected();
     let raw;
     try { raw = JSON.parse(after.slice(0,end).trim()); }
-    catch (_) { return {text:source, patch:null}; }
+    catch (_) { return rejected(); }
     const patch = normalizePatch(raw);
-    if (!patch) return {text:source, patch:null};
+    if (!patch) return rejected();
     const clean = source.slice(0,start).trimEnd();
-    return {text:clean || '（手機收到新動態）', patch};
+    return {text:clean || (privateEnvelope?'（未提供故事正文）':'（手機收到新動態）'), patch};
   }
   const bound = (list,max) => Array.isArray(list) ? list.slice(-max) : [];
   // Notifications are derived from accepted story updates, never authored by a second model.
@@ -332,8 +402,27 @@
     if(delivered.length)result.deliveredSchedules=delivered;
     result.seenIds = bound([...seenIds,id],60);
     result.notifications = bound([...notifications(prior),...newNotifications(patch,id)],40);
+    const privateRows=privatePhoneRecords(prior);
+    // Take a snapshot of already-existing entries in the apps which the
+    // story actually allowed the player to access. No new unlock state or
+    // permanent access; subsequent activity cannot change this snapshot.
+    const acquired=(patch.privatePhoneAccess||[]).flatMap(access=>privateRows
+      .filter(row=>sameOwner(row,access)&&access.kinds.includes(row.kind))
+      .map(row=>({...row,quote:access.quote,source:'device'}))).slice(-24);
+    for(const row of patch.privatePhoneUpdates||[]){
+      if(privateRows.some(old=>old.ownerId===row.ownerId&&old.ownerName!==row.ownerName))continue;
+      const index=privateRows.findIndex(old=>old.ownerId===row.ownerId&&old.id===row.id);
+      if(index>=0){
+        const old=privateRows[index];
+        if(old.kind!==row.kind||!['note','schedule'].includes(row.kind)||
+          (old.text===row.text&&old.time===row.time))continue;
+        privateRows.splice(index,1);
+      }
+      privateRows.push(row);
+    }
+    if(privateRows.length)result.privatePhones=privateRows.slice(-80);
     const revealed= revealedPhones(prior);
-    for(const row of patch.revealedPhones||[]){
+    for(const row of [...acquired,...(patch.revealedPhones||[])]){
       if(revealed.some(old=>old.ownerId===row.ownerId&&old.ownerName!==row.ownerName))continue;
       const index=revealed.findIndex(old=>old.ownerId===row.ownerId&&old.id===row.id);
       if(index>=0){
@@ -503,7 +592,7 @@
   const PROMPT = [
     '【作品手機動態（僅此卡啟用）】',
     '手機 UI 是既有故事的呈現方式，不是新世界。不得為了更新手機而增加事件密度、讓 NPC 全知，或代玩家編造未說過的話。',
-    '只有本輪故事確實產生此手機主人可合理看見的新訊息、通話、貼文或日程時，才在故事正文結束後附加一次下列資料區塊；沒有變動時絕對不要輸出。',
+    '只有本輪故事確實產生手機主人可合理取得的新內容，或下述已發生的 NPC 私人手機活動／取得機會時，才在故事正文結束後附加一次下列資料區塊；沒有變動時絕對不要輸出。',
     'NPC 可在一般故事回合依自己的作息、既有日程、所在地、關係與知情範圍主動聯絡、參與群聊或公開發文，不必等玩家開啟手機。忙碌、睡眠、無訊號或不願回覆均可合理成立；不可把沉默當成必須補發訊息的理由。時間推進與日程到期只是機會，不代表事件已發生，不替玩家行動，不複製 NPC 私人日程至手機。只有確實已送達此手機、或已公開且可見的活動才寫入區塊。沿用故事時間，不使用裝置時間推算 NPC 行為；沒有時間依據就省略時間欄位。',
     OPEN,
     '{"chat":[{"from":"them","time":"23:41","text":"..."}],"tweets":[{"id":"school-event-1","authorId":"npc-a","authorName":"某同學","authorHandle":"@someone","text":"...","date":"今天","eventId":"已知事件ID","sourceKind":"hearsay"},{"id":"school-reply-1","replyTo":"school-event-1","authorId":"npc-b","authorName":"另一位同學","text":"我看到的不是這樣","date":"今天"}],"calls":[{"group":"今天","items":[{"name":"...","type":"未接","time":"23:40","count":"1"}]}],"events":[{"time":"明天","title":"..."}],"instagram":{"messages":[{"from":"them","text":"...","delay":0}]}}',
@@ -511,6 +600,8 @@
     '可選擴充：contacts:[{id,name,avatar}]；threads:[{id,name,participants:[聯絡人ID],messages:[{from,senderId,time,text}]}]；photos:[{id,src,title,caption}]；notes:[{id,title,text}]；storyTime、storyDate 為故事內顯示時間與日期。',
     '一般故事回合若玩家已明確選擇查看另一位 NPC 的手機，而且故事正文確實揭露了手機上的內容，可附 revealedPhones:[{ownerId,ownerName,id,kind:"message/note/call/search/schedule",text,quote,time}]，每輪最多兩筆。ownerId 使用已知聯絡人 ID（主要聯絡人沒有 ID 時使用其名稱），ownerName 必須完全相符；quote 逐字引用本輪正文中包含姓名及 text 的可見內容。只記錄已實際看見的片段，不提供整支手機、不自動取得權限、不代玩家查看、不將其他角色未公開的活動、鎖定內容或內心想法寫入。不因玩家要求就必定成功；玩家可依劇情取得機會、偷看或發現秘密，不要求 NPC 必須主動同意。尊重作者條件、角色行為、世界狀態與後果。不得放入手機私訊、通話或社群回合，不要把這些紀錄混入原手機 chat、notes 或 events；此欄僅為已揭露內容的歷史回看。沒有實際揭露就省略。',
     '收到【角色手機探索｜[角色ID,角色姓名,ask/peek]】開頭的玩家行動時，只是玩家提出當前故事內的查看或偷看嘗試，不代表成功、已拿到手機、已破解密碼或角色已知情。依目前故事位置、角色、鎖定條件及合理機會敘述成功、失敗或被發現；只在正文確實看見內容時附 revealedPhones，限這次明確指定的手機主人，不能跨角色寫入。既有作者機關仍由本機控制，模型不能解鎖。玩家自由文字行動仍照常處理。不得據此操作任何現實裝置。',
+    '一般故事回合，NPC 若依自身生活與已發生的劇情實際使用自己的手機，可在同一區塊附 privatePhoneUpdates:[{ownerId,ownerName,id,kind:"message/note/call/search/schedule",text,quote,time}]，每輪最多兩筆。已知角色 ID 與姓名必須相符；quote 逐字引用正文中該 NPC 已發生的手機活動，正文不需要也不得為填欄位而揭露私人 text。只寫角色自己的實際手機紀錄，不複製玩家手機、作者鎖定內容、未發生的日程或其他角色秘密。不能為了填紀錄編造額外事件。筆記、日程可用同一 ID 更新，訊息、通話、搜尋新增 ID；這些資料只存在該故事本機私人裝置，不進入通知、玩家手機或自動提示詞。', 
+    '玩家以角色手機探索行動指定主人後，若本輪正文確實讓玩家取得該 NPC 手機並有機會看到特定 App，可附 privatePhoneAccess:[{ownerId,ownerName,kinds:["note","search"],quote}]，最多一項；quote 必須逐字包含主人姓名與成功查看的 App 名稱，例如筆記、搜尋紀錄。只選當下確實可查看的種類；仍鎖定、未接觸、被阻止或只是嘗試就不附。夜灣僅取該主人原先已存在的紀錄，不由模型在探索回合補寫秘密，也不代表永久持有手機。正文只描述玩家確實看見的情境；不得說出未提供的既存私密正文，也不得繞過作者機關。', 
     '已查看手機的索引僅供同一角色的同一紀錄識別，不代表目前仍可看手機，也不是其他角色的知情範圍。只有再次實際看見變更後的筆記或行程，才能沿用原 ownerId/id/kind 更新；訊息、通話與搜尋是新增紀錄，使用新 ID。沒有再次揭露時保留之前看見的內容，不補造資料。',
     '以上欄位同樣放進該 JSON 區塊。沿用人物覆寫中的 ID；多人或群聊請用 threads，勿混入主要聯絡人的 chat。新聊天室須提供 name 與 participants；既有聊天室只附新訊息。照片與筆記依 ID 更新，照片只能使用故事已提供的真實圖片網址，不得編造網址。照片與筆記只屬於手機主人可取得的資料。',
     '收到一對一 KakaoTalk 私訊時，角色若以私訊回覆，將回覆文字放在同一個 chat 或 threads 的 messages。偶爾可隨角色意願在同一區塊附 photoOffer:{threadId:"聊天室 ID（主要聯絡人填空字串）",kind:"scene 或 selfie",description:"角色想分享的具體畫面"}。自然適合才提議，不必每輪提供。一般故事回合也可主動提出：同一區塊須含該聊天室的 NPC 新訊息及 photoOffer.senderId（主要聯絡人填手機聯絡人名稱，其他單人聊天室填成員 ID），不得在其他手機私訊或通話回合跨聊天室提出。提議尚未傳送照片，不得描寫已收到、看到或分享；玩家傳來的私訊圖片只有該私訊對象可見。',
@@ -526,5 +617,5 @@
     'photoOffer／xPhotoOffer 的 description 就是本輪直接供圖片模型使用的畫面描述（最多 600 字），不是一句模糊標題。依照片用途描述實際可見人物、當下服裝、姿勢／表情、地點、光線、拍攝視角與構圖；只取該 NPC 合理知道且願意分享的內容。沒有照片意願就不輸出，不另呼叫文字模型，也不虛構已生成圖片。',
     '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
-  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,xPhotoRows});
+  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,xPhotoRows});
 });

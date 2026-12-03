@@ -416,3 +416,48 @@ test('player-directed fictional phone inspection binds the exact target, not per
   assert.deepEqual(Core.inspectionOwners({userName:'玩家',contactName:'林曼',contacts:[]}),[{ownerId:'林曼',ownerName:'林曼'}]);
   assert.deepEqual(Core.inspectionOwners({contacts:[{id:'1',name:'同名'},{id:'2',name:'同名'}]}),[]);
 });
+
+
+test('private device activity persists without becoming player knowledge until a matching inspection',()=>{
+  const display={userName:'玩家',contacts:[{id:'xia',name:'小夏'},{id:'man',name:'林曼'}]};
+  const owner={ownerId:'xia',ownerName:'小夏'};
+  const a={...owner,id:'daily',kind:'note',text:'PRIVATE_A',quote:'小夏低頭在手機上寫了一段筆記。'};
+  const b={ownerId:'man',ownerName:'林曼',id:'daily',kind:'note',text:'PRIVATE_B',quote:'林曼拿出手機寫了備忘錄。'};
+  const state={},ordinary={role:'user',content:'我在咖啡廳看書。'};
+  const scoped=(raw,prose,user=ordinary,normal=true)=>Core.visiblePrivateActivity(Core.normalizePatch(raw),display,prose,normal,user,state.phoneUI);
+  const first=scoped({privatePhoneUpdates:[a,b]},a.quote+b.quote);
+  assert.equal(first.privatePhoneUpdates.length,2);
+  assert.equal(Core.apply(state,first,'first'),true);
+  assert.equal(Core.privatePhoneRecords(state.phoneUI).length,2);
+  assert.deepEqual(Core.revealedPhones(state.phoneUI),[]);
+  assert.deepEqual(Core.notifications(state.phoneUI),[]);
+  assert.doesNotMatch(JSON.stringify(Core.mergeDisplay(display,state.phoneUI)),/PRIVATE_/);
+  assert.deepEqual(Core.revealedIndex(state.phoneUI,display),[]);
+  const attempt={role:'user',content:Core.inspectionDraft(owner,'peek')};
+  const access={...owner,kinds:['note','search'],quote:'你打開小夏的手機，看到了備忘錄。'};
+  assert.equal(scoped({privatePhoneAccess:[access]},'手機仍鎖住。',attempt),null);
+  assert.equal(scoped({privatePhoneAccess:[access]},access.quote,ordinary),null);
+  assert.equal(scoped({privatePhoneAccess:[access]},access.quote,attempt,false),null);
+  assert.equal(scoped({privatePhoneUpdates:[a]},a.quote,attempt),null);
+  const wrong={...access,ownerId:'man',ownerName:'林曼',quote:'你看到林曼的手機備忘錄。'};
+  assert.equal(scoped({privatePhoneAccess:[wrong]},wrong.quote,attempt),null);
+  const accepted=scoped({privatePhoneAccess:[access]},access.quote,attempt);
+  assert.deepEqual(accepted.privatePhoneAccess[0].kinds,['note']);
+  assert.equal(Core.apply(state,accepted,'inspect'),true);
+  assert.deepEqual(Core.revealedPhones(state.phoneUI).map(r=>[r.ownerId,r.text,r.source]),[['xia','PRIVATE_A','device']]);
+  assert.deepEqual(Core.revealedIndex(state.phoneUI,display),[]);
+  const previous=structuredClone(state.phoneUI);
+  const changed={...a,text:'PRIVATE_NEW',quote:'小夏再次修改了手機筆記。'};
+  assert.equal(Core.apply(state,scoped({privatePhoneUpdates:[changed]},changed.quote),'update'),true);
+  assert.equal(Core.revealedPhones(state.phoneUI)[0].text,'PRIVATE_A');
+  const forged={...changed,text:'FORGED',quote:'小夏手機筆記：FORGED。'};
+  assert.equal(Core.visibleRevealed(Core.normalizePatch({revealedPhones:[forged]}),display,forged.quote,true,attempt,state.phoneUI),null);
+  assert.equal(Core.apply(state,scoped({privatePhoneAccess:[access]},access.quote,attempt),'inspect2'),true);
+  assert.equal(Core.revealedPhones(state.phoneUI)[0].text,'PRIVATE_NEW');
+  assert.equal(Core.revealedPhones(previous)[0].text,'PRIVATE_A');
+  assert.equal(Core.privatePhoneRecords(previous).find(r=>r.ownerId==='xia').text,'PRIVATE_A');
+  const malformed='她走開了。'+Core.OPEN+'{"privatePhoneUpdates":[{"text":"PRIVATE_SECRET"';
+  assert.deepEqual(Core.extract(malformed),{text:'她走開了。',patch:null});
+  const invalid='她走開了。'+Core.OPEN+JSON.stringify({privatePhoneUpdates:[{text:'PRIVATE_SECRET'}]})+Core.CLOSE;
+  assert.deepEqual(Core.extract(invalid),{text:'她走開了。',patch:null});
+});
