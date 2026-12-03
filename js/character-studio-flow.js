@@ -45,7 +45,7 @@
     if (document.querySelector('link[href^="css/character-studio-flow.css"]')) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/character-studio-flow.css?v=5";
+    link.href = "css/character-studio-flow.css?v=6";
     document.head.appendChild(link);
   };
 
@@ -260,7 +260,37 @@
       nav.appendChild(button);
     });
 
-    shell.append(intro, meter, nav);
+    // One category navigation, not a second form or a new creation mode.
+    const categoryMenu = document.createElement("details");
+    categoryMenu.className = "studio-category-menu";
+    categoryMenu.open = true;
+    const categoryLabel = document.createElement("summary");
+    categoryLabel.textContent = "編輯分類：基本資料";
+    categoryMenu.append(categoryLabel, nav);
+    const desktop = window.matchMedia("(min-width: 1200px)");
+    desktop.addEventListener("change", event => {
+      if (event.matches) categoryMenu.open = true;
+    });
+
+    const shortcuts = document.createElement("div");
+    shortcuts.className = "studio-workspace-shortcuts";
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "primary";
+    save.dataset.studioQuickSave = "";
+    save.textContent = "快速儲存";
+    save.addEventListener("click", () => {
+      const original = document.getElementById("studio-save-draft");
+      if (original && !original.disabled) original.click();
+    });
+    const review = document.createElement("button");
+    review.type = "button";
+    review.className = "secondary";
+    review.dataset.studioQuickReview = "";
+    review.textContent = "查看試玩選項";
+    review.addEventListener("click", () => go("finish"));
+    shortcuts.append(save, review);
+    shell.append(intro, meter, categoryMenu, shortcuts);
     form.insertAdjacentElement("beforebegin", shell);
     shell.querySelector("[data-studio-flow-all]").addEventListener("click", () => setShowAll(!showAll));
     return shell;
@@ -338,6 +368,8 @@
   const setActive = id => {
     if (!core.STEPS.some(step => step.id === id)) return;
     activeStep = id;
+    const categoryLabel = document.querySelector(".studio-category-menu > summary");
+    if (categoryLabel) categoryLabel.textContent = "編輯分類：" + core.STEPS.find(step => step.id === id).label;
     document.querySelectorAll("[data-flow-step]").forEach(button => {
       const active = button.dataset.flowStep === id;
       button.classList.toggle("active", active);
