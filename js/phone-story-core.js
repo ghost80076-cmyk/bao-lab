@@ -123,11 +123,55 @@
     return revealedPhones(overlay).filter(row=>knownRevealedOwner(row,display)).slice(-8)
       .map(({ownerId,ownerName,id,kind})=>({ownerId,ownerName,id,kind}));
   }
-  function visibleRevealed(patch,display,prose,ordinary){
+  // The player may explicitly propose an in-story inspection (including a
+  // covert attempt). It is not proof that the device was obtained/unlocked.
+  const INSPECT_MARKER='【角色手機探索｜';
+  const inspectionModes=Object.freeze({ask:'詢問是否能查看手機',peek:'嘗試趁對方沒注意時查看手機'});
+  const safeIdentity=value=>typeof value==='string'&&!!value.trim()&&value.length<=80&&!/[\x00-\x1f\x7f】]/.test(value);
+  function inspectionOwners(display){
+    if(!display)return [];
+    const contacts=(display.contacts||[]).filter(c=>safeIdentity(c.id)&&safeIdentity(c.name));
+    const candidates=contacts.map(c=>({ownerId:c.id,ownerName:c.name}));
+    if(safeIdentity(display.contactName)&&!contacts.some(c=>c.name===display.contactName))
+      candidates.push({ownerId:display.contactName,ownerName:display.contactName});
+    return candidates.filter(row=>knownRevealedOwner(row,display)&&
+      candidates.filter(c=>c.ownerId===row.ownerId).length===1&&
+      candidates.filter(c=>c.ownerName===row.ownerName).length===1);
+  }
+  function inspectionPrefix(owner,mode){
+    if(!safeIdentity(owner?.ownerId)||!safeIdentity(owner?.ownerName)||
+      !Object.prototype.hasOwnProperty.call(inspectionModes,mode))return '';
+    return INSPECT_MARKER+JSON.stringify([owner.ownerId,owner.ownerName,mode])+'】';
+  }
+  function inspectionDraft(owner,mode){
+    const prefix=inspectionPrefix(owner,mode);
+    return prefix?prefix+'我想依目前情境'+(mode==='peek'?'找機會偷看':'詢問能否查看')+owner.ownerName+'的手機。由故事判定能否接觸、是否被發現以及實際看見的內容。':'';
+  }
+  function isInspection(user){
+    return user?.role==='user'&&typeof user.content==='string'&&user.content.trimStart().startsWith(INSPECT_MARKER);
+  }
+  function inspectionIntent(user,display){
+    if(!isInspection(user))return null;
+    const content=user.content.trimStart();
+    const end=content.indexOf('】',INSPECT_MARKER.length);
+    if(end<0)return null;
+    try{
+      const row=JSON.parse(content.slice(INSPECT_MARKER.length,end));
+      if(!Array.isArray(row)||row.length!==3)return null;
+      const [ownerId,ownerName,mode]=row,owner={ownerId,ownerName};
+      const prefix=inspectionPrefix(owner,mode),body=content.slice(end+1);
+      if(!prefix||!body.trim()||body.length>1200||content!==prefix+body)return null;
+      return inspectionOwners(display).some(c=>c.ownerId===ownerId&&c.ownerName===ownerName)?
+        {...owner,mode}:null;
+    }catch(_){return null;}
+  }
+  function visibleRevealed(patch,display,prose,ordinary,user){
     if(!patch?.revealedPhones)return patch;
     const {revealedPhones:rows,...rest}=patch;
-    const accepted=ordinary&&typeof prose==='string'?normalizeRevealed(rows).filter(row=>{
-      return knownRevealedOwner(row,display)&&prose.includes(row.quote);
+    const directed=isInspection(user),scope=directed?inspectionIntent(user,display):null;
+    const accepted=ordinary&&typeof prose==='string'&&(!directed||scope)?normalizeRevealed(rows).filter(row=>{
+      return knownRevealedOwner(row,display)&&prose.includes(row.quote)&&
+        (!scope||(row.ownerId===scope.ownerId&&row.ownerName===scope.ownerName));
     }):[];
     return accepted.length?{...rest,revealedPhones:accepted}:Object.keys(rest).length?rest:null;
   }
@@ -465,7 +509,8 @@
     '{"chat":[{"from":"them","time":"23:41","text":"..."}],"tweets":[{"id":"school-event-1","authorId":"npc-a","authorName":"某同學","authorHandle":"@someone","text":"...","date":"今天","eventId":"已知事件ID","sourceKind":"hearsay"},{"id":"school-reply-1","replyTo":"school-event-1","authorId":"npc-b","authorName":"另一位同學","text":"我看到的不是這樣","date":"今天"}],"calls":[{"group":"今天","items":[{"name":"...","type":"未接","time":"23:40","count":"1"}]}],"events":[{"time":"明天","title":"..."}],"instagram":{"messages":[{"from":"them","text":"...","delay":0}]}}',
     CLOSE,
     '可選擴充：contacts:[{id,name,avatar}]；threads:[{id,name,participants:[聯絡人ID],messages:[{from,senderId,time,text}]}]；photos:[{id,src,title,caption}]；notes:[{id,title,text}]；storyTime、storyDate 為故事內顯示時間與日期。',
-    '一般故事回合若玩家已明確選擇查看另一位 NPC 的手機，而且故事正文確實揭露了手機上的內容，可附 revealedPhones:[{ownerId,ownerName,id,kind:"message/note/call/search/schedule",text,quote,time}]，每輪最多兩筆。ownerId 使用已知聯絡人 ID（主要聯絡人沒有 ID 時使用其名稱），ownerName 必須完全相符；quote 逐字引用本輪正文中包含姓名及 text 的可見內容。只記錄已實際看見的片段，不提供整支手機、不自動取得權限、不代玩家查看、不將其他角色未公開的活動、鎖定內容或內心想法寫入。不因玩家要求就必定成功，尊重角色意願與劇情。不得放入手機私訊、通話或社群回合，不要把這些紀錄混入原手機 chat、notes 或 events；此欄僅為已揭露內容的歷史回看。沒有實際揭露就省略。',
+    '一般故事回合若玩家已明確選擇查看另一位 NPC 的手機，而且故事正文確實揭露了手機上的內容，可附 revealedPhones:[{ownerId,ownerName,id,kind:"message/note/call/search/schedule",text,quote,time}]，每輪最多兩筆。ownerId 使用已知聯絡人 ID（主要聯絡人沒有 ID 時使用其名稱），ownerName 必須完全相符；quote 逐字引用本輪正文中包含姓名及 text 的可見內容。只記錄已實際看見的片段，不提供整支手機、不自動取得權限、不代玩家查看、不將其他角色未公開的活動、鎖定內容或內心想法寫入。不因玩家要求就必定成功；玩家可依劇情取得機會、偷看或發現秘密，不要求 NPC 必須主動同意。尊重作者條件、角色行為、世界狀態與後果。不得放入手機私訊、通話或社群回合，不要把這些紀錄混入原手機 chat、notes 或 events；此欄僅為已揭露內容的歷史回看。沒有實際揭露就省略。',
+    '收到【角色手機探索｜[角色ID,角色姓名,ask/peek]】開頭的玩家行動時，只是玩家提出當前故事內的查看或偷看嘗試，不代表成功、已拿到手機、已破解密碼或角色已知情。依目前故事位置、角色、鎖定條件及合理機會敘述成功、失敗或被發現；只在正文確實看見內容時附 revealedPhones，限這次明確指定的手機主人，不能跨角色寫入。既有作者機關仍由本機控制，模型不能解鎖。玩家自由文字行動仍照常處理。不得據此操作任何現實裝置。',
     '已查看手機的索引僅供同一角色的同一紀錄識別，不代表目前仍可看手機，也不是其他角色的知情範圍。只有再次實際看見變更後的筆記或行程，才能沿用原 ownerId/id/kind 更新；訊息、通話與搜尋是新增紀錄，使用新 ID。沒有再次揭露時保留之前看見的內容，不補造資料。',
     '以上欄位同樣放進該 JSON 區塊。沿用人物覆寫中的 ID；多人或群聊請用 threads，勿混入主要聯絡人的 chat。新聊天室須提供 name 與 participants；既有聊天室只附新訊息。照片與筆記依 ID 更新，照片只能使用故事已提供的真實圖片網址，不得編造網址。照片與筆記只屬於手機主人可取得的資料。',
     '收到一對一 KakaoTalk 私訊時，角色若以私訊回覆，將回覆文字放在同一個 chat 或 threads 的 messages。偶爾可隨角色意願在同一區塊附 photoOffer:{threadId:"聊天室 ID（主要聯絡人填空字串）",kind:"scene 或 selfie",description:"角色想分享的具體畫面"}。自然適合才提議，不必每輪提供。一般故事回合也可主動提出：同一區塊須含該聊天室的 NPC 新訊息及 photoOffer.senderId（主要聯絡人填手機聯絡人名稱，其他單人聊天室填成員 ID），不得在其他手機私訊或通話回合跨聊天室提出。提議尚未傳送照片，不得描寫已收到、看到或分享；玩家傳來的私訊圖片只有該私訊對象可見。',
@@ -481,5 +526,5 @@
     'photoOffer／xPhotoOffer 的 description 就是本輪直接供圖片模型使用的畫面描述（最多 600 字），不是一句模糊標題。依照片用途描述實際可見人物、當下服裝、姿勢／表情、地點、光線、拍攝視角與構圖；只取該 NPC 合理知道且願意分享的內容。沒有照片意願就不輸出，不另呼叫文字模型，也不虛構已生成圖片。',
     '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
-  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,xPhotoRows});
+  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,xPhotoRows});
 });
