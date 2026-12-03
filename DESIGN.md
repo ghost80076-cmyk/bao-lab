@@ -1,41 +1,60 @@
-# YoruBay Design — 夜灣設計指南
+# 夜灣 YoruBay｜設計指南
 
-2026-12-03 · Project-level design context for development agents. This is a consolidated entry point, not a redesign specification or a replacement for approved surface designs.
+2026-12-03｜繁體中文開發規範，保留必要技術名稱及檔案路徑。本文件整合既有規範，不取代核准設計稿或授權額外改版。
 
-## Visual identity
+## 品牌與視覺
 
 **有燈的夜晚。夜是背景，故事是被燈照亮的地方，工具退到陰影裡。**
 
-- Core direction: Cinematic Night (夜幕典藏); character artwork, stories and reading take priority over tool chrome.
-- Use the existing night/purple/lantern palette and semantic `--yoru-*` CSS tokens. Preserve warm reading text, restrained purple selection/brand accents and meaningful lantern accents; do not paint every action purple or gold. Inspect current resolved tokens and theme variants rather than deriving a new palette from historical hex values.
-- Poster-first Explore and cinematic work detail: preserve character art, established 2:3 poster presentation where applicable, readable tags and clear start/continue actions. Do not force global styling on authored HTML.
-- Story reading: separate atmosphere, readable narrative and controls; retain comfortable reading measure, hierarchy and usable composer space. Tools should be available when needed without dominating.
-- Player settings, Creator and admin: use calm, task-oriented surfaces, clear labels, fewer nested containers; progressive disclosure must not hide necessary actions.
+- 延續夜幕典藏（Cinematic Night），角色美術、故事與閱讀優先。
+- 沿用夜色、紫色、燈火及既有 `--yoru-*` 語義色彩；暖色閱讀文字、克制的紫色及具意義的燈火強調。以現行 CSS 與主題效果為準，不另造配色。
+- 探索以海報為主，適用時保留既有 2:3 海報、清晰標籤及開始／續玩入口，不以全站樣式覆蓋作者 HTML。
+- 故事區分氛圍、正文及操作，保護閱讀寬度、層級與輸入空間，工具按需出現。
+- 玩家中心、創作室及管理介面以完成任務為先，減少巢狀卡片與干擾，不隱藏必要操作。
 
-Canonical sources: [visual direction](docs/yorubay-visual-direction-audit.md), [CSS ownership](docs/ui-style-ownership-2026-10-18.md), [Cinematic Night](design/night-reading-room.md), [Player UI](docs/player-ui-v2.md). Existing approved surface decisions and actual current source take precedence over historical examples.
+依據：[視覺方向](docs/yorubay-visual-direction-audit.md)、[CSS 責任](docs/ui-style-ownership-2026-10-18.md)、[夜幕典藏](design/night-reading-room.md)、[玩家介面](docs/player-ui-v2.md)。已核准設計及現行程式優先於歷史範例。
 
-## Interaction and motion
+## 去工程化與玩家導向語言（全站原則）
 
-Local guidance informed by [Emil's design engineering skills](https://github.com/emilkowalski/skills), adapted to the existing HTML/CSS/JS architecture rather than imported as runtime code:
+- 首頁、探索、故事、小手機、創作室、設定、會員及引導等玩家可見畫面，優先使用自然易讀的繁體中文；其他語系遵循同樣原則。標題、按鈕、說明、錯誤訊息讓玩家理解可以做什麼、會發生什麼、下一步怎麼做。
+- 不直接將內部模組名、欄位名、協定、資料結構、錯誤代碼或開發階段當作玩家文案。必要專業詞放於進階設定或輔助說明；API 金鑰、費用、權限及資料傳送資訊不可模糊。
+- 預設僅呈現當前任務真正需要的操作；進階能力按需展開、可找到、可使用，不刪除功能或降低創作自由。
+- 同一功能跨畫面沿用一致且已確認的詞彙；保護作者自訂內容與命名。不因本文件自動全面更名、修改內部識別字或新增設定。
 
-- Motion serves orientation, feedback and continuity; omit animation when it delays high-frequency tasks, typing or reading. Prefer brief responsive entry/exit, interruptible transitions and immediate action feedback. No universal animation duration or forced library.
-- Phone sheets and swipes should follow the user's input and settle predictably. Preserve cancellation, back paths, focus, scroll position and state. Provide discoverable tap/keyboard alternatives when gestures are not available; don't hijack story scrolling or browser navigation.
-- Prefer transform/opacity where appropriate; measure jank before optimizing. Respect reduced-motion preferences with usable static alternatives. Do not animate every message, list row or state change.
-- Preserve existing 44 × 44 CSS px comfortable-touch guidance where applicable, safe areas, keyboard behavior and responsive layouts. Distinguish project touch targets from legal accessibility conformance claims.
-- Use existing UI owners, components and CSS cascade. No new framework, animation dependency or global style override merely for visual polish.
+下列為可讀性範例，非已定案的全站改名表；實作須核對功能實義與既有詞彙。
 
-[Taste Skill](https://github.com/Leonxlnx/taste-skill) is optional reference for visual direction and rendered review; Impeccable remains the default visual Skill and Unslop a distinct optional critique. Figma MCP remains a future workflow option if approved design files and an authorized connection exist. No external Skills, MCP, hooks or dependencies are installed by this document.
-
-## Design correction record
-
-Only maintainer-approved decisions belong here or in the authoritative linked document. Record date, affected surface, rejected/accepted choice, reason, and source (approved conversation/design or PR). Do not convert agent suggestions or one-off fixes into universal rules. Update existing owning documentation first if a contract changes.
-
-| Decision | Reason / evidence |
+| 工程詞範例 | 玩家用詞範例 |
 | --- | --- |
-| Keep character/story as visual focus, tools secondary | [Visual direction](docs/yorubay-visual-direction-audit.md) and [Cinematic Night](design/night-reading-room.md) |
-| Reuse existing interaction/state owners before polish | [AGENTS.md](AGENTS.md); [first Skill application](docs/audits/skill-871-873-first-use-2026-10-30.md) |
-| No duplicate settings or extra steps solely for a redesign | [YoruOS roadmap](docs/yoruos-platform-ecosystem-roadmap.md); [AGENTS.md](AGENTS.md) |
+| Provider | 模型服務 |
+| Model Registry | 可用模型 |
+| API Diagnostics | 連線檢查 |
+| Context Pack | 故事記憶包 |
+| World Module / Mod | 世界設定補充 |
+| Rollback | 回到先前劇情 |
+| Branch | 故事分支 |
 
-## Acceptance
+## 互動與動態效果
 
-Before editing, inspect the target and existing approved references. Use the smallest useful Skill set: game-ui-ux first for interaction/state, then Impeccable for presentation. Verify the affected complete task with existing Playwright/CI, relevant mobile/desktop widths, theme contrast, focus, keyboard, touch geometry and rendered evidence. For motion changes, check interruption, reduced motion and scroll/keyboard conflicts. Record actual checks, skipped cases and physical-device limitations separately. See [regression contract](docs/pr-regression-contract.md). This document itself does not establish test passes or new runtime acceptance requirements beyond approved scope.
+參考 [Emil 的設計工程 Skills](https://github.com/emilkowalski/skills)，沿用 HTML/CSS/JS，不移植執行程式：
+
+- 動畫服務定位、回饋與連續性；妨礙頻繁操作、輸入或閱讀則省略。偏好短而及時、可中斷的轉場及即時回饋，不硬定全站動畫秒數或套件。
+- 手機面板與滑動回應操作，收合結果可預期；保留取消、返回、焦點、捲動位置與狀態。提供可發現的點按或鍵盤替代方式，不攔截故事捲動或瀏覽器返回。
+- 適用時優先 transform/opacity，先量測卡頓；尊重減少動態效果偏好，提供靜態替代，不為每筆訊息或列表變化加動畫。
+- 沿用適用的 44 × 44 CSS px 舒適觸控目標、安全區、鍵盤及響應式規範；不將建議尺寸冒稱法規或完整無障礙合規。
+- 沿用既有元件、樣式與互動責任，不因精修增加框架、動畫套件或全域覆寫。
+
+[Taste Skill](https://github.com/Leonxlnx/taste-skill) 僅作選用參考；Impeccable 仍為預設視覺 Skill，Unslop 用於獨立且有明確目的的審美檢查。Figma MCP 待核准設計稿及授權後評估。不安裝外部 Skill、MCP、Hooks 或依賴。
+
+## 設計修正紀錄
+
+只記錄維護者已確認的決策：日期、受影響畫面、採用／拒絕方案、原因及來源。一次性修正或代理建議不得自動升格為通用要求。契約改變先更新原始責任文件。
+
+| 決定 | 依據 |
+| --- | --- |
+| 角色與故事優先、工具退居次要 | [視覺方向](docs/yorubay-visual-direction-audit.md)、[夜幕典藏](design/night-reading-room.md) |
+| 沿用互動與狀態責任，再精修外觀 | [AGENTS.md](AGENTS.md)、[首次 Skill 應用](docs/audits/skill-871-873-first-use-2026-10-30.md) |
+| 不因改版增加重複設定、步驟或工程用詞 | [YoruOS 路線圖](docs/yoruos-platform-ecosystem-roadmap.md)、[玩家介面](docs/player-ui-v2.md)；2026-12-03 維護者再次確認 |
+
+## 驗收
+
+先檢視目標及核准參考。最少必要 Skills：互動與狀態先用 game-ui-ux，再用 Impeccable 檢查外觀。沿用 Playwright/CI、手機及桌面尺寸、主題對比、焦點、鍵盤、觸控及實際畫面證據。文案檢查玩家能否理解操作、必要資訊是否保留、有無重複設定；動態檢查中斷、減少動態效果及捲動／鍵盤衝突。完整任務結果、未測項目及實體裝置限制分別記錄。依 [回歸契約](docs/pr-regression-contract.md) 執行；本文不代表測試通過，也不擴張核准驗收範圍。
