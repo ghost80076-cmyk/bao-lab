@@ -14,6 +14,9 @@ for(const width of [320,390,1280]){
     await expect(page.locator('[name="greeting"]')).toBeHidden();
     await expect(page.locator('[name="id"]')).toBeHidden();
     await expect(page.locator('.studio-flow-nav')).toBeHidden();
+    await expect(page.getByRole('button',{name:'分類編輯',exact:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'全部欄位',exact:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'補充作品資料（選填）',exact:true})).toBeVisible();
 
     const generatedId=await page.locator('[name="id"]').inputValue();
     expect(generatedId).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
@@ -23,7 +26,7 @@ for(const width of [320,390,1280]){
 
     await page.locator('[name="name"]').fill('精簡創作測試');
     await page.getByRole('button',{name:'下一步：故事開場'}).click();
-    await expect(page.locator('#studio-simple-message')).toContainText('核心設定');
+    await expect(page.locator('#studio-simple-message')).toContainText('角色個性與故事核心');
     await page.locator('[name="system_prompt"]').fill('角色保留自己的目標、口吻與資訊邊界。');
     await page.getByRole('button',{name:'下一步：故事開場'}).click();
     await expect(page.locator('[name="greeting"]')).toBeVisible();
@@ -37,6 +40,7 @@ for(const width of [320,390,1280]){
     await expect(page.locator('[name="system_prompt"]')).toBeHidden();
     await page.locator('[data-flow-step="world"]').click();
     await page.locator('[name="world"]').fill('港口城市；世界有自己的日常事件。');
+    await expect(page.locator('#studio-return-simple')).toHaveText('返回快速創作');
     await page.locator('#studio-return-simple').click();
     await expect(page.locator('.studio-editor')).toHaveAttribute('data-studio-simple','true');
     await expect(page.locator('[name="system_prompt"]')).toHaveValue('角色保留自己的目標、口吻與資訊邊界。');
@@ -72,7 +76,8 @@ for(const width of [320,390,1280]){
 test('advanced worldbook and role fields survive round-trip through simple UI',async({page})=>{
   await page.goto('./character-studio.html');
   await page.waitForFunction(()=>Boolean(window.BAOStudioSimpleCreate && window.BAOCharacterStudio?.addWorldbookPack));
-  await page.locator('#studio-simple-open-all').click();
+  await page.getByRole('button',{name:'全部欄位',exact:true}).click();
+  await expect(page.locator('.studio-flow-workspace')).toHaveAttribute('data-show-all','true');
   await page.locator('[name="name"]').fill('世界書角色');
   await page.locator('[name="system_prompt"]').fill('每個人物各自根據資訊行動。');
   await page.locator('[name="greeting"]').fill('從港口開始。');
