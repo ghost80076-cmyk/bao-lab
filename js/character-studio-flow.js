@@ -45,7 +45,7 @@
     if (document.querySelector('link[href^="css/character-studio-flow.css"]')) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/character-studio-flow.css?v=6";
+    link.href = "css/character-studio-flow.css?v=7";
     document.head.appendChild(link);
   };
 
@@ -504,5 +504,137 @@
     targetFor,
     setShowAll,
     installCreationRoutes
+  });
+})();
+
+
+/* The expanded editor is a temporary local editing surface, not a second
+   card field or a second draft owner. Only Apply updates the original field. */
+(() => {
+  "use strict";
+  const form = document.getElementById("studio-form");
+  if (!form || typeof HTMLDialogElement === "undefined" ||
+      typeof HTMLDialogElement.prototype.showModal !== "function") return;
+
+  const fields = Object.freeze({
+    system_prompt: "角色個性與故事核心",
+    greeting: "故事開場",
+    profile: "主要角色設定",
+    world: "世界設定",
+    lore: "背景資料與世界書",
+    author_instructions: "作者敘事偏好",
+    creator_notes: "作者備註"
+  });
+  const dialog = document.createElement("dialog");
+  dialog.id = "studio-long-editor";
+  dialog.className = "studio-long-editor";
+  dialog.setAttribute("aria-labelledby", "studio-long-editor-title");
+  dialog.innerHTML = '<header class="studio-long-head"><h2 id="studio-long-editor-title"></h2>' +
+    '<p>修改只會在套用後回到原欄位，不會自動儲存作品。</p></header>' +
+    '<textarea id="studio-long-editor-text" aria-labelledby="studio-long-editor-title"></textarea>' +
+    '<p class="studio-long-message" role="status" aria-live="polite" hidden></p>' +
+    '<footer class="studio-long-actions"><button type="button" class="secondary" data-long-cancel>取消修改</button>' +
+    '<button type="button" class="primary" data-long-apply>套用文字</button></footer>';
+  document.body.appendChild(dialog);
+  const input = dialog.querySelector("textarea");
+  const title = dialog.querySelector("h2");
+  const message = dialog.querySelector(".studio-long-message");
+  const buttons = new Map();
+  let session = null;
+
+  function updateViewport() {
+    const viewport = window.visualViewport;
+    if (!dialog.open || !viewport) return;
+    dialog.style.setProperty("--studio-long-height", viewport.height + "px");
+    dialog.style.setProperty("--studio-long-top", viewport.offsetTop + "px");
+  }
+  function finish() {
+    const current = session;
+    session = null;
+    if (dialog.open) dialog.close();
+    input.value = "";
+    message.hidden = true;
+    message.textContent = "";
+    window.visualViewport?.removeEventListener("resize", updateViewport);
+    window.visualViewport?.removeEventListener("scroll", updateViewport);
+    dialog.style.removeProperty("--studio-long-height");
+    dialog.style.removeProperty("--studio-long-top");
+    if (current?.button.isConnected) current.button.focus({preventScroll:true});
+  }
+  function open(source, button, name) {
+    if (session || source.disabled || source.readOnly) return;
+    session = { source, button, original: source.value };
+    title.textContent = fields[name];
+    input.value = source.value;
+    if (source.maxLength >= 0) input.maxLength = source.maxLength;
+    else input.removeAttribute("maxlength");
+    input.spellcheck = source.spellcheck;
+    input.dir = source.dir || "auto";
+    dialog.showModal();
+    window.visualViewport?.addEventListener("resize", updateViewport);
+    window.visualViewport?.addEventListener("scroll", updateViewport);
+    updateViewport();
+    input.focus({preventScroll:true});
+    input.setSelectionRange(source.selectionStart ?? 0, source.selectionEnd ?? 0);
+  }
+  dialog.querySelector("[data-long-cancel]").addEventListener("click", finish);
+  dialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    finish();
+  });
+  dialog.addEventListener("close", () => {
+    if (!dialog.open && session) finish();
+  });
+  dialog.querySelector("[data-long-apply]").addEventListener("click", () => {
+    if (!session) return;
+    const { source, original } = session;
+    if (!form.contains(source) || source.disabled || source.readOnly ||
+        source.value !== original) {
+      message.textContent = "原欄位已變更，請取消並重新開啟編輯。";
+      message.hidden = false;
+      return;
+    }
+    if (input.maxLength >= 0 && input.value.length > input.maxLength) {
+      message.textContent = "文字超過原欄位可容納的長度，請先調整。";
+      message.hidden = false;
+      return;
+    }
+    if (source.value !== input.value) {
+      source.value = input.value;
+      source.dispatchEvent(new Event("input", {bubbles:true}));
+      source.dispatchEvent(new Event("change", {bubbles:true}));
+    }
+    finish();
+  });
+  window.addEventListener("bao:character-studio-card-shown", () => {
+    if (session) finish();
+  });
+
+  // Quick creation moves the existing label between panels. Keep each
+  // button beside its original label without moving or duplicating controls.
+  function attachButtons() {
+    for (const [name, labelText] of Object.entries(fields)) {
+      const source = form.elements.namedItem(name);
+      const label = source?.closest("label");
+      if (!(source instanceof HTMLTextAreaElement) || !label) continue;
+      let button = buttons.get(name);
+      if (!button) {
+        button = document.createElement("button");
+        button.type = "button";
+        button.className = "secondary studio-long-expand";
+        button.dataset.longEdit = name;
+        button.textContent = "展開編輯";
+        button.setAttribute("aria-label", "展開編輯：" + labelText);
+        button.addEventListener("click", () => open(source, button, name));
+        buttons.set(name, button);
+      }
+      if (label.nextElementSibling !== button) label.after(button);
+      button.disabled = source.disabled || source.readOnly;
+    }
+  }
+  attachButtons();
+  new MutationObserver(attachButtons).observe(form, {
+    childList:true, subtree:true, attributes:true,
+    attributeFilter:["disabled","readonly"]
   });
 })();
