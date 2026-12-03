@@ -35,7 +35,7 @@
 
 ## 互動與動態效果
 
-參考 [Emil 的設計工程 Skills](https://github.com/emilkowalski/skills)，沿用 HTML/CSS/JS，不移植執行程式：
+使用已匯入的 [Emil 設計工程 Skills](https://github.com/emilkowalski/skills)，沿用 HTML/CSS/JS，不增加玩家端執行程式；具體選用方式見 [Skills 清單](.agents/skills/README.md)：
 
 - 動畫服務定位、回饋與連續性；妨礙頻繁操作、輸入或閱讀則省略。偏好短而及時、可中斷的轉場及即時回饋，不硬定全站動畫秒數或套件。
 - 手機面板與滑動回應操作，收合結果可預期；保留取消、返回、焦點、捲動位置與狀態。提供可發現的點按或鍵盤替代方式，不攔截故事捲動或瀏覽器返回。
@@ -43,11 +43,11 @@
 - 沿用適用的 44 × 44 CSS px 舒適觸控目標、安全區、鍵盤及響應式規範；不將建議尺寸冒稱法規或完整無障礙合規。
 - 沿用既有元件、樣式與互動責任，不因精修增加框架、動畫套件或全域覆寫。
 
-[Taste Skill](https://github.com/Leonxlnx/taste-skill) 僅作選用參考；Impeccable 仍為預設視覺 Skill，Unslop 用於獨立且有明確目的的審美檢查。Figma MCP 待核准設計稿及授權後評估。不安裝外部 Skill、MCP、Hooks 或依賴。
+[Taste Skill](https://github.com/Leonxlnx/taste-skill) 僅作選用參考；Impeccable 仍為預設視覺 Skill，Unslop 用於獨立且有明確目的的審美檢查。Figma MCP 待核准設計稿及授權後評估。Emil 的九個專案內開發 Skills 已納入本 PR；不安裝額外外部 Skill、MCP、Hooks 或執行依賴。
 
 ## 設計修正紀錄
 
-只記錄維護者已確認的決策：日期、受影響畫面、採用／拒絕方案、原因及來源。一次性修正或代理建議不得自動升格為通用要求。契約改變先更新原始責任文件。
+可在設計工作結束後手動選用 `learn-taste`，先提出候選規則，經維護者確認後才寫入。只記錄維護者已確認的決策：日期、受影響畫面、採用／拒絕方案、原因及來源。一次性修正或代理建議不得自動升格為通用要求。契約改變先更新原始責任文件。
 
 | 決定 | 依據 |
 | --- | --- |
