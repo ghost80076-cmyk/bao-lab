@@ -490,7 +490,7 @@
     const active=apps.find(([kind])=>kind===revealedKind);
     if(active){
       add(area,appHeader(selected[1]+' · '+active[1]),
-        $('p','bp-revealed-hint','先前在故事中看見的內容'));
+        $('p','bp-revealed-hint','先前在故事中取得的內容 · 非即時存取'));
       for(const row of ownRows.filter(item=>item.kind===active[0]).reverse()){
         const card=$('section','bp-note-item bp-revealed-record');
         if(row.time)card.append($('small','bp-revealed-hint',row.time));
@@ -505,7 +505,7 @@
     const identity=$('div','bp-revealed-identity');
     add(identity,$('div','bp-home-brand','YoruOS'),
       $('div','bp-revealed-name',selected[1]),
-      $('p','bp-revealed-hint','曾查看的手機內容 · 非即時存取'));
+      $('p','bp-revealed-hint','曾取得的手機內容 · 非即時存取'));
     const grid=$('div','bp-apps bp-revealed-apps');
     for(const [kind,label,glyph] of apps){
       const wrap=$('div','bp-app-wrap');
