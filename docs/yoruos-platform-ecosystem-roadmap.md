@@ -4,6 +4,22 @@
 
 夜灣要讓第一次來的玩家選一個喜歡的故事就能開始，也讓熟悉平台的人帶著慣用的 RP 身分、模型和設定直接續玩。品牌化的主要改版面是「我的」。首頁和探索繼續讓人找作品，故事裡的小手機繼續讓人和角色互動。玩家可以從原本的位置直接做事。
 
+## 開局、續玩與兩種桌面的畫面參考
+
+四張圖均來自夜灣同一版 Chromium 旅程測試（390 × 900），使用測試故事。點圖可放大。圖中的開局步驟與按鈕文案可用於後續對照；首輪成功率、真機鍵盤和實際耗時仍需操作驗證。[原始截圖包](https://github.com/ghost80076-cmyk/bao-lab/actions/runs/46999014175/artifacts/15667823039) · [產生截圖的測試與版本](https://github.com/ghost80076-cmyk/bao-lab/blob/63a6178ba994ab5ca0c78709fd415b0707a52d85/tests/e2e/journey-visual-audit.spec.cjs)
+
+| 平台「我的」 | 玩家第一次開局 |
+| --- | --- |
+| [![「我的」列出最近的故事、故事書庫、我的人物、服務連線、官方公告](references/yoruos-1110/390-01-my-hub.webp)](references/yoruos-1110/390-01-my-hub.webp) | [![已選好作品，開始前確認只顯示還缺連線金鑰](references/yoruos-1110/390-06-quick-setup.webp)](references/yoruos-1110/390-06-quick-setup.webp) |
+| **看入口歸屬。** 故事書庫、RP 人物、服務連線和官方公告在同一個個人中心。回歸時從故事與「我的」各開一次，確認用到同一份設定。[方向來源 #1035](https://github.com/ghost80076-cmyk/bao-lab/pull/1035) | **看修正後回哪裡。** 畫面保留已選作品，並指出缺少哪項連線資料。後續要走完填寫、取消、重試與首輪回覆，確認玩家不必重選作品。[開局與連線重用 #1101](https://github.com/ghost80076-cmyk/bao-lab/pull/1101) |
+
+| 回訪玩家的首頁 | 故事裡的手機 |
+| --- | --- |
+| [![首頁先提供「繼續上次故事」，下方仍可開始探索](references/yoruos-1110/390-22-resume-home.webp)](references/yoruos-1110/390-22-resume-home.webp) | [![故事手機顯示故事時間、通訊、相簿、備忘錄及可展開的天氣與行程](references/yoruos-1110/390-15-phone-home.webp)](references/yoruos-1110/390-15-phone-home.webp) |
+| **看續玩入口。** 有存檔時，「繼續上次故事」和「開始探索」同時可見。驗收要點進去核對原本的故事與章節。[旅程稽核](audits/full-journey-ux-2026-10-29.md) | **看故事與平台如何區分。** 夜紫底色、暖金圖示、故事時間與可展開的行程服務於角色扮演。這張是玩家在故事中的桌面；NPC 手機另需辨認主人及可查看範圍。[桌面視覺決策 #1108](https://github.com/ghost80076-cmyk/bao-lab/pull/1108) · [角色手機 #1110](https://github.com/ghost80076-cmyk/bao-lab/pull/1110) |
+
+以上為該版實作截圖。原始 PNG 位於截圖包的 `test-results/journey-audit/`，與此處 WebP 同主檔名、同尺寸。後續改版請把相關原型或參考畫面與實作並列，註明來源、採用的操作，以及仍待驗證的行為。
+
 ## 討論形成的決策
 
 | 起點 | 決定 | 玩家會看到什麼 |
