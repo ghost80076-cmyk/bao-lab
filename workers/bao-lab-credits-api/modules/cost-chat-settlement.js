@@ -328,9 +328,30 @@ async function costUsdChatRoute(
   result.estimatedInputTokens = plan.estimatedInputTokens;
   await recordRequestTrace(db, requestId, result);
 
+  // A provider refusal is not evidence of a free request. Only normalized
+  // upstream usage from a single dispatch qualifies here. Never infer cost
+  // from missing counts, the reservation maximum or the HTTP status.
+  const billed = result.attemptCount === 1 && result.billingUsage
+    ? actualUsageCostMicrousd(config, result.billingUsage) : null;
+  const billedVerified = Number.isSafeInteger(billed) && billed >= 0 && billed <= 1_000_000_000_000;
+
   if (
     !result.ok
   ) {
+    if (billedVerified) {
+      const settled = await settleWallet(db, {requestId, playerId:player.id, actualCost:billed,
+        stored:result.billingUsage, status:billed===0?"failed":"failed_charged",
+        billingMode:COST_BILLING_MODE, pricingVersion, provider, model});
+      await recordUsageFailure(db,requestId,providerFailureCode(result),result);
+      if (settled?.state !== "settled") return fail("reservation_already_refunded",409,{request_id:requestId});
+      return providerFailureResponse(result,requestId,{provider,model,settlement:{
+        actual_cost_microusd:billed, charged_microusd:settled.charged_microusd,
+        wallet_balance_microusd:settled.balance_after_microusd,
+        wallet_balance_usd:settled.balance_after_microusd/1_000_000,
+        billing_mode:COST_BILLING_MODE,pricing_version:pricingVersion,
+        settlement_status:settled.settlement_status,
+      }});
+    }
     const ambiguousTransportFailure =
       result.category ===
         "relay_network_error" ||
@@ -443,12 +464,9 @@ async function costUsdChatRoute(
       1e9
     );
 
-  const stored =
-    usageForStorage(
-      result
-    );
+  const stored = billedVerified && !verified ? result.billingUsage : usageForStorage(result);
 
-  if (!verified) {
+  if (!verified && !billedVerified) {
     const refunded = await refundReservation("unverified_refunded", stored);
 
     await recordUsageFailure(
@@ -635,22 +653,22 @@ async function costUsdChatRoute(
 
     usage: {
       input_tokens:
-        stored.input,
+        stored.input ?? null,
 
       fresh_input_tokens:
-        stored.freshInput,
+        stored.freshInput ?? null,
 
       cached_tokens:
-        stored.cached,
+        stored.cached ?? null,
 
       cache_write_tokens:
-        stored.cacheWrite,
+        stored.cacheWrite ?? null,
 
       output_tokens:
-        stored.output,
+        stored.output ?? null,
 
       reasoning_tokens:
-        stored.reasoning,
+        stored.reasoning ?? null,
 
       provider_cost_microusd:
         stored
@@ -734,7 +752,7 @@ async function costUsdChatRoute(
         settlementStatus,
 
       estimated_or_unverified:
-        settlementStatus !==
+        !verified || settlementStatus !==
         "ok",
     },
   });
