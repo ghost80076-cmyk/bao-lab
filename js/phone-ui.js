@@ -1004,9 +1004,9 @@
       const send=$('button','',post?'傳送至故事':'發布至故事內 X');send.type='submit';
       form.append(input);
       if(post && publicPost(config,post.id)){
-        const choice=$('label','bp-muted');const anonymous=$('input');
+        const choice=$('label','bp-x-anonymous-choice');const anonymous=$('input');
         anonymous.type='checkbox';anonymous.name='anonymous';
-        add(choice,anonymous,document.createTextNode(' 以匿名小號留言（只送文字）'));
+        add(choice,anonymous,$('span','','以匿名小號留言（只送文字）'));
         form.append(choice);
       }
       form.append(send);area.append(form);
