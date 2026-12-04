@@ -14,6 +14,13 @@
     if (returnFocus?.isConnected && returnFocus.getClientRects().length &&
         returnFocus.closest("#me-view.active")) returnFocus.focus({preventScroll:true});
   };
+  // Only an explicit user dismissal may restore a parent tool. Internal
+  // navigation, imports, deletion and story transitions still use close().
+  const dismiss = () => {
+    const returnTo = document.querySelector('.story-tools-backdrop')?.__baoReturnTo;
+    close();
+    if (typeof returnTo === 'function') returnTo();
+  };
   const tell = message => alert(message);
   const openCharacterImport = () => {
     close();
@@ -1290,7 +1297,7 @@
     // Only the initial display changes by experience level; users can expand.
     const more = host.querySelector("[data-story-desk-more]");
     if (more) more.open = window.YoruExperience?.get?.().level === "pro";
-    host.querySelector(".story-tools-close").onclick = close;
+    host.querySelector(".story-tools-close").onclick = dismiss;
     bindMobileHelp(host, "[data-story-tools-help]", "story-tools-help-open");
     host.querySelector("[data-library]").onclick = () => libraryScreen(host);
     host.querySelector("[data-export]").onclick = async event => {
@@ -1349,15 +1356,16 @@
     host.querySelector("[data-preview]").onclick = () => previewScreen(host);
   };
 
-  const open = () => {
+  const open = (options = {}) => {
     if (!App.activeCharacter || !GameState.current) return tell("請先開始或讀取一個故事。");
     ensureStyles();
     close();
     const wrap = document.createElement("div");
     wrap.className = "story-tools-backdrop";
     wrap.innerHTML = '<section class="story-tools-modal" role="dialog" aria-modal="true"><div class="story-tools-main"></div></section>';
+    if (typeof options?.returnTo === "function") wrap.__baoReturnTo = options.returnTo;
     document.body.appendChild(wrap);
-    wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
+    wrap.addEventListener("click", event => { if (event.target === wrap) dismiss(); });
     home(wrap.querySelector(".story-tools-main"));
   };
 
