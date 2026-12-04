@@ -75,7 +75,10 @@
 
   const addVariant = (message, content, type, meta = {}) => {
     normalizeAssistantMessage(message);
-    const phone = window.BAOPhoneStoryBridge?.extractRevision?.(content);
+    const position = Chat.messages.indexOf(message);
+    const preceding = position > 0 ? Chat.messages.slice(0, position).reverse().find(item => item.role === "user") || null : null;
+    const originalPatch = message.variants.find(item => item.type === "original")?.phonePatch ?? message.phonePatch;
+    const phone = window.BAOPhoneStoryBridge?.extractRevision?.(content, preceding, originalPatch);
     const text = String(phone?.text ?? content ?? '').trim();
     if (!text) return false;
     if (phone?.patch) meta = { ...meta, phonePatch: phone.patch };

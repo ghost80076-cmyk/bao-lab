@@ -119,5 +119,11 @@
     owner.phoneUI = shadow.phoneUI;
     return { applied: true, unconfirmed: false };
   };
-  window.BAOPhoneStoryBridge = Object.freeze({enabled, inspectionOwners, rebuildFromHistory, extractRevision: (content,user) => {if(!enabled())return {text:String(content||''),patch:null};const parsed=Core.extract(content);const preceding=user||Chat.messages.slice().reverse().find(m=>m.role==='user');return {...parsed,patch:scopedActivity(callPatch(parsed.patch,preceding),preceding,parsed.text,window.BAOStoryNativeTurn?.phoneReplyScope?.())};}});
+  window.BAOPhoneStoryBridge = Object.freeze({enabled, inspectionOwners, rebuildFromHistory, extractRevision: (content,user,originalPatch) => {
+    if(!enabled())return {text:String(content||''),patch:null};
+    const parsed=Core.extract(content);
+    const preceding=user===undefined?Chat.messages.slice().reverse().find(m=>m.role==='user'):user;
+    const candidate=Core.retainXPlayerPost(callPatch(parsed.patch,preceding),preceding,originalPatch);
+    return {...parsed,patch:scopedActivity(candidate,preceding,parsed.text,window.BAOStoryNativeTurn?.phoneReplyScope?.())};
+  }});
 })();

@@ -575,6 +575,18 @@
       return patch ? normalizePatch({...patch,tweets:other}) : null;
     return normalizePatch({...patch,tweets:[intent,...other]});
   }
+  // A reply revision may change NPC reactions, not the player's already
+  // accepted publication. Never infer a successful publication from the
+  // model's revised output or resurrect a rejected original action.
+  function retainXPlayerPost(patch,user,originalPatch) {
+    const intent=xPlayerIntent(user);
+    if(!intent)return patch;
+    const prior=(originalPatch?.tweets||[]).filter(t=>t.id===intent.id);
+    const accepted=prior.length===1&&prior[0].from==='me'&&!prior[0].authorId&&
+      prior[0].replyTo===intent.replyTo&&prior[0].text===intent.text;
+    const other=(patch?.tweets||[]).filter(t=>t.id!==intent.id&&t.from!=='me');
+    return normalizePatch({...patch,tweets:accepted?[intent,...other.slice(0,2)]:other.slice(0,3)});
+  }
   const xFingerprint=t=>JSON.stringify([t.id,t.replyTo || '',t.from,t.authorId || '',t.text]);
   function xPhotoRows(messages,tweets,allowed=()=>true) {
     const rows=[];let user=null;
@@ -638,5 +650,5 @@
     'photoOffer／xPhotoOffer 的 description 就是本輪直接供圖片模型使用的畫面描述（最多 600 字），不是一句模糊標題。依照片用途描述實際可見人物、當下服裝、姿勢／表情、地點、光線、拍攝視角與構圖；只取該 NPC 合理知道且願意分享的內容。沒有照片意願就不輸出，不另呼叫文字模型，也不虛構已生成圖片。',
     '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
-  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,xPhotoRows});
+  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows});
 });
