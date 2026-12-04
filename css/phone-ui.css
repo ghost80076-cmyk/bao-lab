@@ -83,6 +83,9 @@
 .bp-x-composer{display:flex;flex-direction:column;gap:10px;margin:18px 0 0;padding-bottom:10px}
 .bp-x-composer textarea{width:100%;min-height:68px;resize:vertical;background:#17181d;border:1px solid #4a4a59;border-radius:12px;padding:12px;color:#fff;font:inherit}
 .bp-x-composer button{min-height:44px;align-self:flex-end;padding:10px 16px;border:0;border-radius:12px;background:#7164a0;color:#fff;font-weight:650}
+.bp-x-composer .bp-x-anonymous-choice{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:44px;margin:0;color:#c6c4d1;font-size:13px;line-height:1.45;cursor:pointer}
+.bp-x-composer .bp-x-anonymous-choice input[type="checkbox"]{flex:0 0 20px;inline-size:20px;block-size:20px;margin:0;padding:0;accent-color:#a99bd8}
+.bp-x-composer .bp-x-anonymous-choice span{min-width:0;overflow-wrap:anywhere}
 
 .bp-instagram,.bp-spotify{background:#080809;color:#fff}
 .bp-insta{height:100%;background:linear-gradient(180deg,#191825,#0a0a0f 58%,#030304);display:flex;align-items:center;flex-direction:column;padding:100px 20px 35px;text-align:center;position:relative}
