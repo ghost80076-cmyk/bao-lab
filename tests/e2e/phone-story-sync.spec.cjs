@@ -833,3 +833,116 @@ test('X notices open the exact visible post and clear only its own unread marker
   expect(result.prompt).not.toContain('隱藏帳號正文');
   expect(result.sends).toBe(0);
 });
+
+for(const viewport of [{width:320,height:568},{width:390,height:844}]){
+  test('private phone complete discovery and six-app revisit journey at '+viewport.width+'px',async({page})=>{
+    await page.setViewportSize(viewport);
+    await ready(page);
+    await page.evaluate(({OPEN,CLOSE})=>{
+      App.activeCharacter.phone_ui.userName='玩家';
+      App.activeCharacter.phone_ui.contacts=[{id:'xia',name:'小夏'},{id:'man',name:'林曼'}];
+      window.__deviceSends=0;App.sendMessage=()=>{window.__deviceSends++;};
+      const rows=[
+        ['message','訊息','DEVICE_MSG'],['voice','語音訊息','DEVICE_VOICE'],
+        ['call','通話紀錄','DEVICE_CALL'],['note','手札','DEVICE_NOTE_OLD'],
+        ['search','搜尋紀錄','DEVICE_SEARCH'],['schedule','日程','DEVICE_AGENDA'],
+        ['photo','相簿','DEVICE_PHOTO']
+      ].map(([kind,label,text])=>({ownerId:'xia',ownerName:'小夏',id:kind,kind,text,time:'21:30',quote:'小夏在手機上整理了'+label+'。'}));
+      rows.push({ownerId:'man',ownerName:'林曼',id:'note',kind:'note',text:'OTHER_DEVICE',quote:'林曼在手機上寫了手札。'});
+      for(let i=0;i<rows.length;i+=2){
+        const batch=rows.slice(i,i+2);
+        Chat.add('user','我留在房間看書。');
+        Chat.add('assistant',batch.map(r=>r.quote).join('')+OPEN+JSON.stringify({privatePhoneUpdates:batch})+CLOSE);
+      }
+      App.saveStory(false);
+      window.__deviceBefore=structuredClone(Storage.loadStory());
+    },{OPEN,CLOSE});
+    const overlay=page.locator('.bao-phone-overlay'),area=overlay.locator('.bp-app-page');
+    const openHome=async()=>{
+      await page.locator('#bao-phone-launch').click();await overlay.locator('.bp-home-handle').click();
+    };
+    const openList=async(history)=>{
+      await openHome();
+      await overlay.getByRole('button',{name:history?'查看過的角色手機':'探索角色手機',exact:true}).click();
+    };
+    const explore=async()=>overlay.getByRole('button',{name:'探索 小夏 的手機',exact:true}).click();
+    const back=async()=>overlay.locator('.bp-back').click();
+    const openDevice=async()=>overlay.getByRole('button',{name:'小夏 的手機',exact:true}).click();
+    await openList(false);await explore();await back();
+    await expect(overlay.getByRole('button',{name:'探索 林曼 的手機',exact:true})).toBeVisible();
+    await explore();
+    await overlay.getByRole('button',{name:'嘗試偷看手機',exact:true}).click();
+    await expect(overlay).toHaveCount(0);
+    const acquired=await page.evaluate(({OPEN,CLOSE})=>{
+      const input=document.getElementById('user-input');
+      const draft=input.value;input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+      const access={ownerId:'xia',ownerName:'小夏',kinds:['message','voice','call','note','search','schedule','photo'],
+        quote:'你打開小夏的手機，看到了訊息、語音訊息、通話紀錄、手札、搜尋紀錄、日程和相簿。'};
+      Chat.add('user',draft);Chat.add('assistant','手機仍鎖住，未能看見。'+OPEN+JSON.stringify({privatePhoneAccess:[access]})+CLOSE);
+      const denied=BAOPhoneStoryCore.revealedPhones(GameState.current.phoneUI);
+      Chat.add('user',draft);Chat.add('assistant',access.quote+OPEN+JSON.stringify({privatePhoneAccess:[access]})+CLOSE);
+      App.saveStory(false);window.__deviceAcquired=structuredClone(Storage.loadStory());
+      return {denied,rows:BAOPhoneStoryCore.revealedPhones(GameState.current.phoneUI),prompt:App.buildSystemPrompt()};
+    },{OPEN,CLOSE});
+    expect(acquired.denied).toEqual([]);
+    expect(acquired.rows).toHaveLength(7);
+    expect(acquired.rows.every(r=>r.ownerId==='xia')).toBe(true);
+    expect(acquired.prompt).not.toContain('DEVICE_');
+    await openList(true);
+    await expect(overlay.getByRole('button',{name:'林曼 的手機',exact:true})).toHaveCount(0);
+    await explore();await back();
+    // Existing history must not turn the list's Back into a desktop jump.
+    await expect(overlay.getByRole('button',{name:'探索 林曼 的手機',exact:true})).toBeVisible();
+    await openDevice();
+    await expect(overlay.locator('.bp-revealed-apps button')).toHaveCount(6);
+    await page.screenshot({path:'test-results/private-phone-journey-'+viewport.width+'.png'});
+    for(const [label,body] of [['訊息','DEVICE_MSG'],['通話紀錄','DEVICE_CALL'],['手札','DEVICE_NOTE_OLD'],['搜尋紀錄','DEVICE_SEARCH'],['日程','DEVICE_AGENDA'],['相簿','DEVICE_PHOTO']]){
+      await overlay.getByRole('button',{name:label,exact:true}).click();
+      await expect(area).toContainText(body);await expect(area).not.toContainText('OTHER_DEVICE');
+      if(label==='訊息'){
+        await area.getByText('查看語音文字',{exact:true}).click();
+        await expect(area.locator('.bp-voice-transcript .bp-document')).toBeVisible();
+        await expect(area.locator('.bp-voice-transcript .bp-document')).toHaveText('DEVICE_VOICE');
+      }
+      expect(await area.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+      await back();
+      await expect(overlay.locator('.bp-revealed-desktop')).toBeVisible();
+    }
+    await overlay.getByRole('button',{name:'在故事中再次查看',exact:true}).click();await back();
+    await expect(overlay.locator('.bp-revealed-desktop')).toBeVisible();
+    await overlay.getByRole('button',{name:'在故事中再次查看',exact:true}).click();
+    await overlay.getByRole('button',{name:'詢問查看手機',exact:true}).click();
+    await expect(page.locator('#user-input')).toHaveValue(/角色手機探索.*詢問/);
+    await page.evaluate(({OPEN,CLOSE})=>{
+      const input=document.getElementById('user-input');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+      const row={ownerId:'xia',ownerName:'小夏',id:'note',kind:'note',text:'DEVICE_NOTE_NEW',quote:'小夏更新了手機手札。'};
+      Chat.add('user','我繼續看書。');Chat.add('assistant',row.quote+OPEN+JSON.stringify({privatePhoneUpdates:[row]})+CLOSE);
+      App.saveStory(false);
+    },{OPEN,CLOSE});
+    await openList(true);await openDevice();await overlay.getByRole('button',{name:'手札',exact:true}).click();
+    await expect(area).toContainText('DEVICE_NOTE_OLD');await expect(area).not.toContainText('DEVICE_NOTE_NEW');
+    await back();
+    await overlay.getByRole('button',{name:'在故事中再次查看',exact:true}).click();
+    await overlay.getByRole('button',{name:'詢問查看手機',exact:true}).click();
+    await page.evaluate(({OPEN,CLOSE})=>{
+      const input=document.getElementById('user-input'),draft=input.value;input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+      const access={ownerId:'xia',ownerName:'小夏',kinds:['note'],quote:'小夏讓你再次看見手機手札。'};
+      Chat.add('user',draft);Chat.add('assistant',access.quote+OPEN+JSON.stringify({privatePhoneAccess:[access]})+CLOSE);App.saveStory(false);
+    },{OPEN,CLOSE});
+    await openList(true);await openDevice();await overlay.getByRole('button',{name:'手札',exact:true}).click();
+    await expect(area).toContainText('DEVICE_NOTE_NEW');await expect(area).not.toContainText('DEVICE_NOTE_OLD');
+    await page.keyboard.press('Escape');
+    // Restore the actual saved snapshots, not a reconstructed fixture.
+    await page.evaluate(()=>{Storage.restoreStory(window.__deviceAcquired);App.renderChatShell(false);App.showView('chat');});
+    await openList(true);await openDevice();await overlay.getByRole('button',{name:'手札',exact:true}).click();
+    await expect(area).toContainText('DEVICE_NOTE_OLD');await expect(area).not.toContainText('DEVICE_NOTE_NEW');
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>{Storage.restoreStory(window.__deviceBefore);App.renderChatShell(false);App.showView('chat');});
+    await openList(false);
+    await expect(overlay.getByRole('button',{name:'小夏 的手機',exact:true})).toHaveCount(0);
+    await expect(area).not.toContainText('DEVICE_');
+    const result=await page.evaluate(()=>({count:BAOPhoneStoryCore.privatePhoneRecords(GameState.current.phoneUI).length,
+      revealed:BAOPhoneStoryCore.revealedPhones(GameState.current.phoneUI),prompt:App.buildSystemPrompt(),sends:window.__deviceSends}));
+    expect(result.count).toBe(8);expect(result.revealed).toEqual([]);expect(result.prompt).not.toContain('DEVICE_');expect(result.sends).toBe(0);
+  });
+}
