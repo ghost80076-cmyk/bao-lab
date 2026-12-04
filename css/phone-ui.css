@@ -330,3 +330,10 @@
    author events without truncating the text or expanding the default desktop. */
 .bp-screen [data-phone-date][hidden]{display:none!important}
 .bp-home-details .bp-agenda{display:block;white-space:normal;overflow-wrap:anywhere;-webkit-line-clamp:unset;overflow:visible}
+
+/* Account browsing is an optional link in the existing post byline. */
+.bp-x-account-link{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:44px;max-width:100%;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
+.bp-x-account-link strong,.bp-x-account-link small{max-width:100%;display:block}
+.bp-x-account-link small{text-decoration:underline;text-underline-offset:3px}
+.bp-x-account-link:focus-visible{outline:2px solid #c1b3ff;outline-offset:3px;border-radius:4px}
+.bp-x-account-profile h2,.bp-x-account-profile .bp-muted{overflow-wrap:anywhere}
