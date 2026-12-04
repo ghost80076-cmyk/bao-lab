@@ -23,7 +23,7 @@ function database() {
   return db;
 }
 const full = loadWorkerTestSource().replace(/export\s+default\s+\{/, 'const worker = {');
-const { worker } = new Function(full + '\nreturn {worker};')();
+const { worker, WorkerUsageSignals } = new Function(full + '\nreturn {worker, WorkerUsageSignals};')();
 const today = () => new Date().toISOString().slice(0,10);
 const request = (body, extra={}) => new Request('https://api.yorubay.com/usage-signals', {
   method:'POST', headers:{origin:'https://yorubay.com', ...extra}, body:JSON.stringify(body)
@@ -82,6 +82,18 @@ function browser(saved={}, preference=null, navigator={}) {
   await worker.fetch(request(packet('d'.repeat(32))),env);
   assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM usage_signal_receipts WHERE day='2020-01-01'").get().n,0);
   assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM usage_signal_days WHERE day='2020-01-01'").get().n,0);
+
+  // No collection or admin read is required to enforce retention.
+  db.sqlite.prepare("INSERT INTO usage_signal_days(day) VALUES ('2020-01-01')").run();
+  db.sqlite.prepare("INSERT INTO usage_signal_receipts VALUES ('2020-01-01','old')").run();
+  await WorkerUsageSignals.purge(db);
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM usage_signal_receipts WHERE day='2020-01-01'").get().n,0);
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM usage_signal_days WHERE day='2020-01-01'").get().n,0);
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM usage_signal_days WHERE day=?").get(today()).n,1);
+  assert.ok(db.sqlite.prepare("SELECT count(*) AS n FROM usage_signal_receipts WHERE day=?").get(today()).n>0);
+  const freshDb=database();
+  await WorkerUsageSignals.purge(freshDb);
+  assert.equal(freshDb.sqlite.prepare("SELECT count(*) AS n FROM usage_signal_days").get().n,0);
 
   const b=browser();
   b.context.App.show('chat'); b.context.BAOUsageSignals.flush();
