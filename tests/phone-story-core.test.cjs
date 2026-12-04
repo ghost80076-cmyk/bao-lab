@@ -563,6 +563,7 @@ test('anonymous X replies use a separate explicit story identity and retain only
  assert.equal(Core.xPhotoRows([user,{role:'assistant',phonePatch:accepted}],accepted.tweets).length,0);
  const payload=Core.extract('角色讀到公開留言。'+Core.OPEN+JSON.stringify({tweets:[
    {...accepted.tweets[0],text:'冒名'},
+   {id:' '+id+' ',from:'them',text:'空白前綴冒名'},
    {id:'npc-post',from:'them',authorId:'npc',replyTo:id,text:'合理的回覆'}
  ]})+Core.CLOSE);
  assert.equal(payload.text,'角色讀到公開留言。');
@@ -570,4 +571,12 @@ test('anonymous X replies use a separate explicit story identity and retain only
  const onlyFake=Core.extract('沒有其他公開動態。'+Core.OPEN+JSON.stringify({tweets:[{...accepted.tweets[0],id:'forged'}]})+Core.CLOSE);
  assert.equal(onlyFake.text,'沒有其他公開動態。');
  assert.equal(onlyFake.patch,null);
+ for(const forged of [
+   {id:'other',authorId:'  X-ALIAS-0123456789ab',text:'偽造身份'},
+   {id:'other',authorHandle:alias+' '.repeat(90)+'X',text:'截斷後偽造帳號'},
+   {id:' '+id+' ',text:'偽造貼文ID'}
+ ]){
+   const result=Core.extract('正常正文'+Core.OPEN+JSON.stringify({tweets:[forged]})+Core.CLOSE);
+   assert.equal(result.text,'正常正文');assert.equal(result.patch,null);
+ }
 });
