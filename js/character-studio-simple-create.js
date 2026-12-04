@@ -52,7 +52,7 @@
   openFull.className = 'secondary';
   openFull.id = 'studio-simple-open-full';
   openFull.textContent = '分類編輯';
-  openFull.title = '依六個分類逐區編輯，保留已填內容';
+  openFull.title = '依八個分類逐區編輯，保留已填內容';
   header.append(copy,openFull);
   root.append(header);
 
@@ -153,7 +153,7 @@
   allTools.className = 'secondary studio-simple-all';
   allTools.id = 'studio-simple-open-all';
   allTools.textContent = '全部欄位';
-  allTools.title = '一次展開六個分類的欄位，所有內容都會保留';
+  allTools.title = '一次展開八個分類的欄位，所有內容都會保留';
   header.append(allTools);
   const workspace = form.querySelector('.studio-flow-workspace');
   if (!workspace) return;
@@ -264,7 +264,7 @@
     if (original && !original.disabled) original.click();
   });
 
-  // Sidebar shortcuts have their own established six-step routes.
+  // Sidebar shortcuts have their own established category routes.
   const sidebar=editor.parentElement?.querySelector('.studio-actions');
   sidebar?.addEventListener('click',event=>{
     // File imports do not use flow.go; other shortcuts announce their own

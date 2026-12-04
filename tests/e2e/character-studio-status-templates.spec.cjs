@@ -6,7 +6,7 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({width,height:844});
     await page.goto('./character-studio.html');
     await page.waitForFunction(() => Boolean(window.BAOStudioStatusTemplates && window.BAOStudioNPCEditor && window.BAOCharacterStatusTemplates && window.BAOCharacterStudioFlow));
-    await page.locator('[data-creation-route="lorebook"]').click();
+    await page.evaluate(() => BAOCharacterStudioFlow.go('people'));
     const npcs = page.locator('#studio-npc-editor');
     await npcs.locator('summary').click();
     await npcs.locator('[data-npc-add]').click();
@@ -28,7 +28,7 @@ for (const width of [390, 1280]) {
     await page.evaluate(() => BAOCharacterStudioFlow.go('finish',true));
     await page.locator('#studio-save-draft').click();
     await expect(page.locator('#studio-status')).toContainText('人物數值仍有未儲存');
-    await page.evaluate(() => BAOCharacterStudioFlow.go('world',true));
+    await page.evaluate(() => BAOCharacterStudioFlow.go('people',true));
     await panel.locator('[data-status-save-values]').click();
     await panel.locator('[data-status-add]').click();
     await panel.locator('[data-status-field="key"]').fill('morale');
@@ -56,7 +56,7 @@ for (const width of [390, 1280]) {
     await page.reload();
     await page.waitForFunction(() => Boolean(window.BAOStudioStatusTemplates && window.BAOCharacterStudio));
     await page.locator('#studio-drafts .studio-draft-row button').first().click();
-    await page.evaluate(() => BAOCharacterStudioFlow.go('world',true));
+    await page.evaluate(() => BAOCharacterStudioFlow.go('people',true));
     const reopened = page.locator('#studio-status-templates');
     await reopened.locator('summary').click();
     await expect(reopened.locator('[data-preset]')).toHaveCount(7);

@@ -161,7 +161,7 @@
 <label>標籤（以逗號或換行分隔）<input name="tags" placeholder="都市, 日常, 自主 NPC"></label>
 <label>角色個性與故事核心 <span class="required">*</span><textarea name="system_prompt" rows="9" required placeholder="只寫這張作品專屬的角色個性、動機、關係、語氣、世界規則與特殊限制。如果角色有特殊的說話方式、口癖或表達習慣，請直接寫清楚，並附上幾句對話範例，AI 會更容易理解。"></textarea><small>寫下你希望 AI 扮演的人物、個性、關係與故事規則。玩家自己的台詞和行動由玩家決定。</small></label>
 <label>故事開場 <span class="required">*</span><textarea name="greeting" rows="5" required placeholder="例：今天是你進入皇家魔法學院的第一天……"></textarea><small>這是玩家打開故事時看到的第一幕。可以是一句訊息、一次相遇，或一個等待玩家回應的場景。世界背景可另外補充。</small></label>
-<details class="studio-advanced"><summary>進階設定：主要角色、世界、作者備註</summary><label>主要 AI 角色／作品主體設定（自由文字）<textarea name="profile" rows="4" placeholder="單角色卡：寫主要 AI 角色的外貌、性格、習慣與關係。多 NPC 世界：只寫作品主體或固定主要角色，不要把所有 NPC 集中塞在這裡。"></textarea><small>這欄會被當成「主要 AI 角色／作品主體」設定，不是 NPC 名冊，也不是玩家 Persona。玩家人物由玩家自己設定；其他 NPC 請放入「背景資料／按需世界書」，或進故事後用「新增 AI 人物／NPC」管理。</small></label>
+<label>主要 AI 角色／作品主體設定（自由文字）<textarea name="profile" rows="4" placeholder="單角色卡：寫主要 AI 角色的外貌、性格、習慣與關係。多 NPC 世界：只寫作品主體或固定主要角色，不要把所有 NPC 集中塞在這裡。"></textarea><small>這欄會被當成「主要 AI 角色／作品主體」設定，不是 NPC 名冊，也不是玩家 Persona。玩家人物由玩家自己設定；其他 NPC 請放入「背景資料／按需世界書」，或進故事後用「新增 AI 人物／NPC」管理。</small></label>
 <details id="studio-affection-guide">
 <summary>寫卡提示：角色怎麼表達在乎？（選讀）</summary>
 <p class="note">從下列問題挑一兩個補進角色設定。已經寫清楚的部分可以跳過。</p>
@@ -177,14 +177,15 @@
 </ul>
 <p class="note"><strong>試玩看看</strong>　讓角色先發起邀約，再分別試婉拒和沉默。觀察角色是否有自己的下一步、是否延續原有關係，以及玩家還能不能接話。</p>
 </details>
-<label>世界設定（這個世界如何運作？）<textarea name="world" rows="4" placeholder="例：魔法與科技共存。魔法師需要執照，五大王國彼此對立。"></textarea><small>填寫時代、社會制度、力量體系及世界的基本規則；沒有特殊設定可以留白。這裡的內容預設每輪提供給 AI。</small></label><label>背景資料／按需世界書<textarea name="lore" rows="9" placeholder="固定世界歷史可直接填寫。人物、勢力或地點的長篇細節，按下方「＋ 新增按需條目」加入。"></textarea><small>未包裝的一般背景文字仍每輪提供給 AI；世界書條目只在相關關鍵字或目前位置命中時載入。舊角色卡的背景文字不會自動刪除或轉換。</small></label><button type="button" class="secondary" id="studio-add-lore-entry">＋ 新增按需條目</button>
+<details class="studio-advanced" data-studio-category="world"><summary>世界規則與世界書（選填）</summary><label>世界設定（這個世界如何運作？）<textarea name="world" rows="4" placeholder="例：魔法與科技共存。魔法師需要執照，五大王國彼此對立。"></textarea><small>填寫時代、社會制度、力量體系及世界的基本規則；沒有特殊設定可以留白。這裡的內容預設每輪提供給 AI。</small></label><label>背景資料／按需世界書<textarea name="lore" rows="9" placeholder="固定世界歷史可直接填寫。人物、勢力或地點的長篇細節，按下方「＋ 新增按需條目」加入。"></textarea><small>未包裝的一般背景文字仍每輪提供給 AI；世界書條目只在相關關鍵字或目前位置命中時載入。舊角色卡的背景文字不會自動刪除或轉換。</small></label><button type="button" class="secondary" id="studio-add-lore-entry">＋ 新增按需條目</button>
 <div class="studio-worldbook-import">
   <button type="button" class="secondary" id="studio-import-worldbook">匯入 Luna／夜灣世界書 JSON</button>
   <input id="studio-worldbook-file" type="file" accept=".json,application/json" hidden>
   <p class="note" id="studio-worldbook-import-status" role="status" aria-live="polite">世界書會附在目前角色卡草稿，並隨夜灣角色 JSON 匯出；匯入後預設不啟用，外部規則需逐條確認。</p>
   <div id="studio-worldbook-import-list" aria-label="本作品已附加世界書"></div>
 </div>
-<details class="studio-npc-axes" id="studio-npc-personality">
+<small id="studio-lore-status" class="note" role="status" aria-live="polite"></small><p class="note">範例：<code>【世界書：魔法學院｜魔法學院,學院】</code>，下一行寫學院資料，最後以 <code>【/世界書】</code> 結尾。每輪最多載入 3 條相關資料；長內容仍會佔用 Token。若要寫故事的第一幕，請使用「開場劇情」。</p></details>
+<section class="studio-category-fields" data-studio-category="people"><p class="note">設定故事裡有哪些人物、他們的關係與行為。沒有額外人物或規則時，可以留白。</p><details class="studio-npc-axes" id="studio-npc-personality">
 <summary>NPC 人格四軸 · 成因／行為／失控／代價（選填）</summary>
 <p class="note">幫作者整理真正影響角色行動的四個因素；不替你生成個性，也不修改平台的 NPC 自主權或資訊隔離。只有按「加入角色卡」才會寫入，下次儲存草稿／匯出時跟原有設定一起保存。</p>
 <div class="studio-npc-axes-fields">
@@ -206,7 +207,9 @@
 </div>
 <p class="note" role="status" aria-live="polite" data-npc-personality-status>這是選填工具，不會自行改變角色卡設定。</p>
 <pre data-npc-personality-preview hidden aria-label="人格四軸文字預覽"></pre>
-</details><small id="studio-lore-status" class="note" role="status" aria-live="polite"></small><p class="note">範例：<code>【世界書：魔法學院｜魔法學院,學院】</code>，下一行寫學院資料，最後以 <code>【/世界書】</code> 結尾。每輪最多載入 3 條相關資料；長內容仍會佔用 Token。若要寫故事的第一幕，請使用上方「初始訊息」。</p><p class="note">以下兩欄都是補充這張作品的特殊需求，不必重寫網站內建的 NPC 自主、資訊限制及基本敘事規則。核心設定已有相同內容時，留白即可；填寫的內容預設會隨每輪對話送給 AI，重複文字會增加 Token。</p><label>本作品特殊 NPC 規則（選填）<textarea name="npc_rules" rows="3" placeholder="例：學院老師依課表行動；校長不會立即得知宿舍內的事件。"></textarea><small>只寫這張作品的 NPC 特殊行為或限制。網站已有基本 NPC 自主規則；沒有額外要求就留白。</small></label><label>作者專屬敘事偏好（選填）<textarea name="author_instructions" rows="3" placeholder="例：使用近距離第三人稱，不提前揭露謎底。"></textarea><small>只寫這張作品特有的敘事視角、文風或節奏。網站已有基礎敘事模式；核心設定寫過就不要重複。</small></label><label>創作者備註（預設不送 AI）<textarea name="creator_notes" rows="3"></textarea></label><label>角色短句／引言<input name="quote" maxlength="400"></label></details>
+</details><label>本作品特殊 NPC 規則（選填）<textarea name="npc_rules" rows="3" placeholder="例：學院老師依課表行動；校長不會立即得知宿舍內的事件。"></textarea><small>只寫這張作品的 NPC 特殊行為或限制。網站已有基本 NPC 自主規則；沒有額外要求就留白。</small></label></section>
+<section class="studio-category-fields" data-studio-category="advanced"><p class="note">只補充作品特有的敘事偏好與作者備註。核心已寫過的內容不用重複。</p><label>作者專屬敘事偏好（選填）<textarea name="author_instructions" rows="3" placeholder="例：使用近距離第三人稱，不提前揭露謎底。"></textarea><small>只寫這張作品特有的敘事視角、文風或節奏。網站已有基礎敘事模式；核心設定寫過就不要重複。</small></label><label>創作者備註（預設不送 AI）<textarea name="creator_notes" rows="3"></textarea></label></section>
+<label>角色短句／引言<input name="quote" maxlength="400"></label>
 <details class="studio-advanced" id="studio-feature-guide"><summary>新功能放哪裡？作者設定與玩家選擇</summary>
 <p class="note">作品欄位會隨草稿、角色庫及匯出保存；玩家故事偏好由玩家另外設定，不會因匯入角色卡而授權 AI 代演。</p>
 <ul>
@@ -272,7 +275,7 @@
 <script src="js/character-library-repair.js"></script>
 <script src="js/character-import-upgrade.js"></script>
 <script src="js/gameplay-ui-core.js?v=14"></script>
-<script src="js/character-studio-flow-core.js"></script>
+<script src="js/character-studio-flow-core.js?v=2"></script>
 <script src="js/character-studio-lifecycle-core.js"></script>
 <script src="js/character-studio-actions-core.js"></script>
 <script src="js/worldbook-library-core.js?v=9"></script>
@@ -283,7 +286,7 @@
 <script src="js/gameplay-ui-preview-client.js?v=3"></script>
 <script src="js/character-studio-gameplay-composer.js?v=3"></script>
 <script src="js/character-studio-phone-builder.js?v=4"></script>
-<script src="js/character-studio-flow.js?v=11"></script>
+<script src="js/character-studio-flow.js?v=12"></script>
 <script src="js/character-studio-worldbook-import.js?v=1"></script>
 <script src="js/npc-personality-helper-core.js?v=1"></script>
 <script src="js/npc-personality-helper.js?v=1"></script>
@@ -293,10 +296,10 @@
 <script src="js/character-studio-status-templates-core.js?v=2"></script>
 <script src="js/character-studio-status-templates.js?v=2"></script>
 <script src="js/character-studio-creation-map-core.js?v=1"></script>
-<script src="js/character-studio-creation-map.js?v=1"></script>
+<script src="js/character-studio-creation-map.js?v=2"></script>
 <script src="js/bao-doctor.js"></script>
 <script src="js/character-studio-lifecycle.js?v=2"></script>
 <script src="js/character-studio-rehearsal-core.js?v=1"></script>
 <script src="js/character-studio-rehearsal.js?v=1"></script>
-<script src="js/character-studio-simple-create.js?v=2"></script>
+<script src="js/character-studio-simple-create.js?v=3"></script>
 </body></html>

@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const core = require("../js/character-studio-flow-core.js");
 
-assert.equal(core.STEPS.length, 6);
+assert.equal(core.STEPS.length, 8);
 assert.equal(core.validId("my-world_01"), true);
 assert.equal(core.validId("bad id"), false);
 
@@ -56,9 +56,13 @@ assert.equal(core.validId("bad id"), false);
 }
 
 {
-  const states = core.stepStates({}, { worldStructured: true });
-  assert.equal(states.world.state, "complete");
-  assert.equal(states.world.label, "已填寫");
+  const states = core.stepStates({}, { peopleStructured: true });
+  assert.equal(states.people.state, "complete");
+  assert.equal(states.people.label, "已填寫");
+  assert.equal(states.world.state, "optional");
 }
 
 console.log("character studio flow core test passed");
+
+assert.deepEqual(core.STEPS.map(s=>s.id),["basic","core","world","people","opening","appearance","advanced","finish"]);
+assert.equal(core.stepStates({creator_notes:"備註"}).advanced.state,"complete");

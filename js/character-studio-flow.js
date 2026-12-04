@@ -10,32 +10,34 @@
     && !node.matches('input:is([type="checkbox"],[type="radio"],[type="button"],[type="submit"],[type="file"],[type="range"],[type="color"])');
   const STEP_COPY = Object.freeze({
     basic: {
-      kicker: "FOUNDATION",
       title: "先把作品的輪廓定下來",
       detail: "名稱、作品方向與封面資訊先完成；其他複雜設定不用一次處理。"
     },
     core: {
-      kicker: "CHARACTER / WORLD",
       title: "告訴 AI 這個角色或世界如何運作",
       detail: "把真正影響演繹的個性、動機、關係與世界規則放在這裡。"
     },
     opening: {
-      kicker: "OPENING",
       title: "寫下玩家打開故事時看到的第一幕",
       detail: "先把場景、氣氛與可回應的切入點寫清楚；後續故事交給玩家與世界繼續。"
     },
     world: {
-      kicker: "DEPTH",
       title: "需要時，再補人物與世界深度",
-      detail: "世界書、NPC 規則與作者敘事偏好都屬於進階層；沒有需要可以直接跳過。"
+      detail: "世界書與背景資料補充世界如何運作，沒有需要可以直接跳過。"
+    },
+    people: {
+      title: "讓故事中的人物有自己的生活",
+      detail: "管理初始人物、關係、行為與人物數值；沒有額外人物也可以跳過。"
+    },
+    advanced: {
+      title: "補充作品特有的要求",
+      detail: "選填敘事偏好與作者備註，保留既有資料用途。"
     },
     appearance: {
-      kicker: "EXPERIENCE",
       title: "決定玩家會怎麼看見這個作品",
-      detail: "手機、頭像與 Gameplay UI 都是選配；不啟用時完全沿用夜灣原生閱讀體驗。"
+      detail: "手機、頭像與互動畫面都是選配；不啟用時完全沿用夜灣原生閱讀體驗。"
     },
     finish: {
-      kicker: "REVIEW",
       title: "預覽、檢查，然後決定下一步",
       detail: "先在本機確認內容，再儲存、試玩或匯出；這些操作都不會自動公開作品。"
     }
@@ -45,7 +47,7 @@
     if (document.querySelector('link[href^="css/character-studio-flow.css"]')) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/character-studio-flow.css?v=7";
+    link.href = "css/character-studio-flow.css?v=8";
     document.head.appendChild(link);
   };
 
@@ -72,7 +74,9 @@
     basic: field("name"),
     core: field("system_prompt"),
     opening: field("greeting"),
-    world: field("profile"),
+    world: field("world"),
+    people: field("npc_rules"),
+    advanced: field("author_instructions"),
     appearance: field("phone_ui_enabled") || field("dialogue_mode") || field("gameplay_theme"),
     finish: document.getElementById("studio-preview-button")
   })[id] || null;
@@ -85,10 +89,14 @@
 
   const stepForNode = node => {
     if (!node) return "finish";
-    if (["name", "id", "category", "rating", "mode", "description", "avatar", "tags"].some(name => hasField(node, name))) return "basic";
-    if (["system_prompt", "recommended_styles"].some(name => hasField(node, name))) return "core";
+    if (core.STEPS.some(step => step.id === node.dataset?.studioCategory)) return node.dataset.studioCategory;
+    if (["name", "id", "category", "rating", "mode", "description", "avatar", "tags", "quote"].some(name => hasField(node, name))) return "basic";
+    if (["system_prompt", "recommended_styles", "profile"].some(name => hasField(node, name))) return "core";
     if (hasField(node, "greeting")) return "opening";
-    if (node.id === "studio-feature-guide" || ["profile", "world", "lore", "npc_rules", "author_instructions", "creator_notes", "quote"].some(name => hasField(node, name))) return "world";
+    if (node.id === "studio-affection-guide") return "core";
+    if (node.id === "studio-feature-guide" || ["world", "lore"].some(name => hasField(node, name))) return "world";
+    if (hasField(node, "npc_rules")) return "people";
+    if (["author_instructions", "creator_notes"].some(name => hasField(node, name))) return "advanced";
     if (["studio-gameplay-theme","studio-gameplay-composer"].includes(node.id) || ["phone_ui_enabled", "dialogue_mode"].some(name => hasField(node, name))) return "appearance";
     if (node.classList?.contains("studio-button-row")) return "finish";
     return "finish";
@@ -112,9 +120,7 @@
       panel.setAttribute("aria-labelledby", "studio-stage-title-" + step.id);
       panel.innerHTML =
         '<header class="studio-stage-head">' +
-          '<div class="studio-stage-number">STEP ' + (index + 1) + ' / ' + core.STEPS.length + '</div>' +
           '<div class="studio-stage-copy">' +
-            '<span>' + (copy.kicker || "CREATE") + '</span>' +
             '<h3 id="studio-stage-title-' + step.id + '">' + (copy.title || step.label) + '</h3>' +
             '<p>' + (copy.detail || "") + '</p>' +
           '</div>' +
@@ -233,7 +239,7 @@
     const intro = document.createElement("div");
     intro.className = "studio-flow-summary";
     intro.innerHTML =
-      '<div class="studio-flow-title"><span class="eyebrow">CREATION FLOW</span><b>創作流程</b></div>' +
+      '<div class="studio-flow-title"><b>創作分類</b></div>' +
       '<div class="studio-flow-summary-actions">' +
         '<strong id="studio-flow-progress" role="status" aria-live="polite">必填 0/4</strong>' +
         '<button type="button" class="studio-flow-mode" data-studio-flow-all aria-pressed="false">全部欄位</button>' +
@@ -249,7 +255,7 @@
 
     const nav = document.createElement("nav");
     nav.className = "studio-flow-nav";
-    nav.setAttribute("aria-label", "創作步驟");
+    nav.setAttribute("aria-label", "創作分類");
     core.STEPS.forEach((step, index) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -265,7 +271,7 @@
     categoryMenu.className = "studio-category-menu";
     categoryMenu.open = true;
     const categoryLabel = document.createElement("summary");
-    categoryLabel.textContent = "編輯分類：基本資料";
+    categoryLabel.textContent = "編輯分類：作品總覽";
     categoryMenu.append(categoryLabel, nav);
     const desktop = window.matchMedia("(min-width: 1200px)");
     desktop.addEventListener("change", event => {
@@ -390,7 +396,7 @@
     );
     const states = core.stepStates(currentValues, {
       gameplayEnabled: !Boolean(field("gameplay_theme")?.disabled),
-      worldStructured: structuredWorld
+      peopleStructured: structuredWorld
     });
     const required = core.requiredProgress(currentValues);
     const progress = shell.querySelector("#studio-flow-progress");
@@ -431,7 +437,7 @@
     setActive(id);
 
     if (id === "world") {
-      field("profile")?.closest("details")?.setAttribute("open", "");
+      field("world")?.closest("details")?.setAttribute("open", "");
     }
 
     target.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });

@@ -9,12 +9,14 @@
   const validId = value => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(text(value));
 
   const STEPS = Object.freeze([
-    { id: "basic", label: "基本資料", short: "基本" },
-    { id: "core", label: "角色／世界核心", short: "核心" },
-    { id: "opening", label: "故事開場", short: "開場" },
-    { id: "world", label: "人物與世界", short: "世界" },
-    { id: "appearance", label: "互動 UI", short: "外觀" },
-    { id: "finish", label: "預覽與完成", short: "完成" }
+    { id: "basic", label: "作品總覽", short: "總覽" },
+    { id: "core", label: "角色設定", short: "角色" },
+    { id: "world", label: "故事與世界", short: "世界" },
+    { id: "people", label: "人物與關係", short: "人物" },
+    { id: "opening", label: "開場劇情", short: "開場" },
+    { id: "appearance", label: "外觀與互動", short: "外觀" },
+    { id: "advanced", label: "進階設定", short: "進階" },
+    { id: "finish", label: "發布與權限", short: "完成" }
   ]);
 
   function requiredProgress(values = {}) {
@@ -36,7 +38,9 @@
   function stepStates(values = {}, options = {}) {
     const required = requiredProgress(values);
     const basicDone = required.checks.name && required.checks.id;
-    const worldDone = optionalFilled(values) || Boolean(options.worldStructured);
+    const worldDone = ["world", "lore"].some(key => Boolean(text(values[key])));
+    const peopleDone = Boolean(text(values.npc_rules)) || Boolean(options.peopleStructured);
+    const advancedDone = ["author_instructions", "creator_notes"].some(key => Boolean(text(values[key])));
     return {
       basic: {
         state: basicDone ? "complete" : "required",
@@ -53,6 +57,14 @@
       world: {
         state: worldDone ? "complete" : "optional",
         label: worldDone ? "已填寫" : "選填"
+      },
+      people: {
+        state: peopleDone ? "complete" : "optional",
+        label: peopleDone ? "已填寫" : "選填"
+      },
+      advanced: {
+        state: advancedDone ? "complete" : "optional",
+        label: advancedDone ? "已填寫" : "選填"
       },
       appearance: {
         state: options.gameplayEnabled ? "available" : "optional",
