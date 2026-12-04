@@ -267,7 +267,8 @@ test('X renders separate NPC accounts and a reply thread, and routes player repl
   }));
   expect(read.keys).toContain('x:festival-1');
   expect(read.saved).toContain('x:festival-1');
-  expect(read.prompt).toContain('目擊者：我看到校慶舞台上的衝突');
+  expect(read.prompt).toContain('目擊者（@witness）：我看到校慶舞台上的衝突');
+  expect(read.prompt).toContain('"authorHandle":"@witness"');
   expect(read.prompt).not.toContain('我聽說的版本不一樣');
   await page.evaluate(()=>{window.__xSent=[];App.sendMessage=()=>{
     window.__xSent.push(document.getElementById('user-input').value);
@@ -1049,4 +1050,43 @@ test('player can explicitly reply with a story-only anonymous account and reuse 
   await page.evaluate(()=>{Storage.restoreStory(window.__aliasBefore);App.renderChatShell(false);App.showView('chat');});
   await openX();await overlay.locator('[data-phone-action="x-post:public-root"]').click();
   await expect(overlay.locator('.bp-x-comment')).toHaveCount(0);
+});
+
+test('anonymous social reactions depend on accepted publication, not on a rejected player intent',async({page})=>{
+  await ready(page);
+  await page.waitForFunction(()=>Boolean(window.BAOStoryReader?.addVariant));
+  const result=await page.evaluate(({OPEN,CLOSE})=>{
+    const Core=BAOPhoneStoryCore,alias='@night_0123456789ab';
+    const refused='player-x-11111111-2222-3333-4444-555555555555',accepted='player-x-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,apps:['x','notes'],userName:'玩家真名',twitterHandle:'@main',
+      tweets:[{id:'hidden',authorId:'secret',authorHandle:'@secret',text:'HIDDEN_BODY'},
+        {id:'root',authorId:'npc',authorName:'小夏',authorHandle:'@xia',text:'日常'}],
+      notes:[{id:'clue',title:'線索',text:'秘密'}],
+      interactions:{version:1,locks:[{target:{app:'x',id:'hidden'},hidden:true}],events:[]}});
+    App.saveStory(false);
+    Chat.add('user',Core.xPublishPrefix(refused,'hidden',alias)+'尚未發出的留言');
+    const payload=OPEN+JSON.stringify({tweets:[
+      {id:'nested',authorId:'npc-b',replyTo:'fake-reaction',text:'未成立的間接回覆'},
+      {id:'fake-reaction',authorId:'npc-a',replyTo:refused,text:'未成立的直接回覆'},
+      {id:'ordinary',authorId:'npc-c',text:'角色自己的日常'}
+    ]})+CLOSE;
+    const rejectedMessage=Chat.add('assistant','角色各自繼續日常。'+payload);
+    const original=structuredClone(rejectedMessage.phonePatch);
+    BAOStoryReader.addVariant(rejectedMessage,'角色稍後才查看手機。'+payload,'regenerate');
+    const revised=structuredClone(rejectedMessage.variants[rejectedMessage.activeVariant].phonePatch);
+    Chat.add('user',Core.xPublishPrefix(accepted,'root',alias)+'匿名晚安');
+    Chat.add('assistant','角色讀到小號的公開留言。'+OPEN+JSON.stringify({tweets:[{id:'valid-reaction',authorId:'npc',replyTo:accepted,text:'晚安'}]})+CLOSE);
+    App.saveStory(false);
+    const saved=structuredClone(Storage.loadStory());
+    Storage.restoreStory(saved);App.renderChatShell(false);App.showView('chat');
+    return {original,revised,posts:GameState.current.phoneUI.tweets,prompt:App.buildSystemPrompt(),notices:GameState.current.phoneUI.notifications};
+  },{OPEN,CLOSE});
+  expect(result.original.tweets.map(t=>t.id)).toEqual(['ordinary']);
+  expect(result.revised.tweets.map(t=>t.id)).toEqual(['ordinary']);
+  expect(result.posts.map(t=>t.id)).toContain('valid-reaction');
+  expect(result.posts.map(t=>t.id)).not.toContain('fake-reaction');
+  expect(result.notices.map(n=>n.targetId)).not.toContain('nested');
+  expect(result.prompt).toContain('"authorHandle":"@night_0123456789ab"');
+  expect(result.prompt).not.toContain('HIDDEN_BODY');
+  expect(result.prompt).not.toContain('@secret');
 });

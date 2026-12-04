@@ -162,7 +162,9 @@
       .find(item=>targetWasRead(story,'x',item.id) && canIncludeBody('x',item.id));
     if(recentTweet){
       const body=snapshotText(recentTweet.text,180);
-      if(body)lines.push('最近已讀貼文：'+snapshotText(recentTweet.authorName || recentTweet.authorHandle || config.userName || '使用者',80)+'：'+body);
+      const name=snapshotText(recentTweet.authorName || recentTweet.authorHandle || config.userName || '使用者',80);
+      const handle=snapshotText(recentTweet.authorHandle,80);
+      if(body)lines.push('最近已讀貼文：'+name+(handle&&handle!==name?'（'+handle+'）':'')+'：'+body);
     }
     if(readNoticeTarget(story,'phone','') && config.calls?.length){
       const group=config.calls.at(-1),call=group?.items?.at(-1);
@@ -199,7 +201,10 @@
       '主要聯絡人：'+contact,
       '聯絡人 ID：'+JSON.stringify(config.contacts.map(({id,name})=>({id,name}))),
       '聊天室 ID：'+JSON.stringify(config.threads.map(({id,name,participants})=>({id,name,participants}))),
-      ...(config.apps.includes('x') && config.tweets.length ? ['X 貼文 ID：'+JSON.stringify(config.tweets.slice(-8).map(({id,authorId,authorName,replyTo,eventId})=>({id,authorId,authorName,replyTo,eventId})))] : []),
+      ...(config.apps.includes('x') && config.tweets.length ? [
+        'X 貼文 ID：'+JSON.stringify(config.tweets.slice(-8).map(({id,authorId,authorName,authorHandle,replyTo,eventId})=>({id,authorId,authorName,...(authorHandle?{authorHandle}:{}),replyTo,eventId}))),
+        'X 的帳號名稱、代號及貼文 ID 只是目前玩家可見的社群身份，不是角色真身、角色在場或已知情的證據。不同帳號不可自動視為同一人；玩家手機主人與小號的對應不是 NPC 的已知資訊。角色只依自身有來源的目擊、告知、傳聞或推斷行動。'
+      ] : []),
       '照片 ID：'+JSON.stringify(config.photos.map(({id,title})=>({id,title}))),
       '筆記 ID：'+JSON.stringify(config.notes.map(({id,title})=>({id,title}))),
       ...(config.interactions || raw?.interactions ? ['手機機關進度：'+JSON.stringify(Interactions?.progress(raw,story?.phoneInteractions))] : []),

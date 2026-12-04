@@ -626,17 +626,34 @@
     }
     return post;
   }
+  // A rejected alias action never became public. Its dependent replies are
+  // therefore not evidence that a character saw it. Keep independent updates,
+  // including unrelated NPC posts and activity in other apps.
+  function withoutUnacceptedAliasReplies(rows, intent){
+    if(!intent?.authorHandle)return rows;
+    const rejected=new Set([intent.id]);
+    let changed=true;
+    while(changed){
+      changed=false;
+      for(const row of rows){
+        if(row.id&&rejected.has(row.replyTo)&&!rejected.has(row.id)){
+          rejected.add(row.id);changed=true;
+        }
+      }
+    }
+    return rows.filter(row=>!rejected.has(row.id)&&!rejected.has(row.replyTo));
+  }
   function withXPlayerPost(patch,user,tweets,allowed,primaryHandle='') {
     const intent=xPlayerIntent(user);
     if(!intent)return patch;
     // Even if the target disappeared or locked during the request, never let
     // the model's echo bypass the platform's explicit-publication gate.
-    const other=(patch?.tweets || []).filter(t=>t.id!==intent.id && t.from!=='me').slice(0,2);
+    const other=(patch?.tweets || []).filter(t=>t.id!==intent.id && t.from!=='me');
     if((tweets || []).some(t=>t.id===intent.id) ||
        (intent.authorHandle&&!xAliasAvailable(tweets,intent.authorHandle,primaryHandle)) ||
        (intent.replyTo && !xPublicPost(tweets,intent.replyTo,allowed)))
-      return patch ? normalizePatch({...patch,tweets:other}) : null;
-    return normalizePatch({...patch,tweets:[intent,...other]});
+      return patch ? normalizePatch({...patch,tweets:withoutUnacceptedAliasReplies(other,intent).slice(0,2)}) : null;
+    return normalizePatch({...patch,tweets:[intent,...other.slice(0,2)]});
   }
   // A reply revision may change NPC reactions, not the player's already
   // accepted publication. Never infer a successful publication from the
@@ -647,7 +664,7 @@
     const prior=(originalPatch?.tweets||[]).filter(t=>t.id===intent.id);
     const accepted=prior.length===1&&matchesXIntent(prior[0],intent);
     const other=(patch?.tweets||[]).filter(t=>t.id!==intent.id&&t.from!=='me');
-    return normalizePatch({...patch,tweets:accepted?[intent,...other.slice(0,2)]:other.slice(0,3)});
+    return normalizePatch({...patch,tweets:accepted?[intent,...other.slice(0,2)]:withoutUnacceptedAliasReplies(other,intent).slice(0,3)});
   }
   const xFingerprint=t=>JSON.stringify([t.id,t.replyTo || '',t.from,t.authorId || '',t.text]);
   function xPhotoRows(messages,tweets,allowed=()=>true) {
