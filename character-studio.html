@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="assets/bao-mark.svg">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/character-studio.css?v=7">
-<link rel="stylesheet" href="css/character-studio-simple.css?v=1">
+<link rel="stylesheet" href="css/character-studio-simple.css?v=2">
 <link rel="stylesheet" href="css/character-studio-lifecycle.css?v=2">
 <link rel="stylesheet" href="css/bao-brand-v2.css">
 <link rel="stylesheet" href="css/avatar-chat.css?v=1">
@@ -23,7 +23,7 @@
 <body>
 <div class="app-shell"><header class="topbar"><a class="brand" href="./" aria-label="回夜灣首頁"><img src="assets/bao-mark.svg" alt="" width="32" height="32"><span>夜灣 YoruBay</span></a><nav><a href="./">返回首頁</a></nav></header>
 <main class="studio-main">
-<header class="studio-heading"><div><div class="eyebrow">LOCAL CHARACTER STUDIO</div><h1>夜灣創作工作室</h1><p>從喜歡的角色開始，寫下個性與故事開場，就能建立自己的作品。世界、手機與互動工具可之後再加入。手動創作不需要 API 金鑰，草稿也不會自動公開。</p></div><img src="assets/bao-bun.svg" alt="BAO 肉包" width="82" height="82"></header>
+<header class="studio-heading"><div><h1>夜灣創作工作室</h1><p>從喜歡的角色開始，寫下個性與故事開場，就能建立自己的作品。世界、手機與互動工具可之後再加入。手動創作不需要 API 金鑰，草稿也不會自動公開。</p></div><img src="assets/bao-bun.svg" alt="BAO 肉包" width="82" height="82"></header>
 <div class="studio-notice">🔒 草稿只存在這台瀏覽器。請定期匯出 JSON 備份；清除網站資料可能會刪除草稿。「加入我的角色」也只加入本機角色庫，不會自動公開。</div>
 <div class="studio-layout"><aside class="studio-panel studio-sidebar"><h2>我的草稿</h2><div class="studio-actions"><button type="button" class="primary" id="studio-new">＋ 新建角色卡</button><button type="button" class="secondary" id="studio-import">匯入 JSON／PNG</button><button type="button" class="secondary" id="studio-toggle-archived" aria-pressed="false">查看封存</button><input type="file" id="studio-file" accept=".json,.png,application/json,image/png" hidden></div><div id="studio-drafts" class="studio-drafts" aria-label="本機草稿列表"></div><p class="note">這裡列的是創作草稿，與故事存檔互相獨立。</p></aside>
 <section class="studio-panel studio-editor"><div class="studio-toolbar"><h2>編輯角色卡</h2><span id="studio-status" role="status" aria-live="polite">準備中…</span></div>
@@ -301,5 +301,5 @@
 <script src="js/character-studio-lifecycle.js?v=2"></script>
 <script src="js/character-studio-rehearsal-core.js?v=1"></script>
 <script src="js/character-studio-rehearsal.js?v=1"></script>
-<script src="js/character-studio-simple-create.js?v=3"></script>
+<script src="js/character-studio-simple-create.js?v=4"></script>
 </body></html>

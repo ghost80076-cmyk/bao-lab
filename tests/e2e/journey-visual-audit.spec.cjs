@@ -119,9 +119,11 @@ for(const width of [390,1440]) {
   await page.goto('/character-studio.html');
   await page.waitForFunction(()=>window.BAOCharacterStudioFlow && window.BAOCharacterStudioLifecycle);
   await capture(page,`${width}-30-studio-entry`);
-  // The initial capture covers the default three-step UX; then audit native advanced stages.
+  // Capture the direct workspace, then the optional guide and all eight categories.
+  await page.locator('#studio-return-simple').click();
+  await capture(page,`${width}-30-studio-optional-guide`);
   await page.locator('#studio-simple-open-full').click();
-  for(const step of ['core','opening','world','appearance','finish']){
+  for(const step of ['basic','core','world','people','opening','appearance','advanced','finish']){
     await page.locator(`[data-flow-step="${step}"]`).click();
     await capture(page,`${width}-31-studio-${step}`);
   }

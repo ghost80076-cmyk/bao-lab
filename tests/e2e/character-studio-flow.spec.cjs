@@ -5,7 +5,6 @@ test('character studio defaults to a focused creation flow and keeps the full wo
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./character-studio.html');
   await page.waitForFunction(() => Boolean(window.BAOCharacterStudioFlow && window.BAOCharacterStudio && window.BAOStudioSimpleCreate));
-  await page.locator('#studio-simple-open-full').click();
 
   const flow = page.locator('#studio-flow-shell');
   const workspace = page.locator('.studio-flow-workspace');
@@ -123,7 +122,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
     await page.setViewportSize(viewport);
     await page.goto('./character-studio.html');
     await page.waitForFunction(() => window.BAOCharacterStudioFlow && window.BAOCharacterStudioLifecycle && window.BAOStudioSimpleCreate);
-    await page.locator('#studio-simple-open-full').click();
     const flow = page.locator('#studio-flow-shell');
     const lifecycle = page.locator('#studio-lifecycle');
     const preview = page.locator('#studio-preview');
@@ -178,7 +176,6 @@ test('deferred step focus cannot override a later manual edit', async ({page}) =
   await page.setViewportSize({width:1280,height:900});
   await page.goto('/character-studio.html');
   await page.waitForFunction(()=>window.BAOCharacterStudioFlow && window.BAOStudioSimpleCreate);
-  await page.locator('#studio-simple-open-full').click();
   const result=await page.evaluate(async()=>{
     const flow=BAOCharacterStudioFlow;
     flow.go('finish',true);
@@ -196,7 +193,6 @@ for (const width of [320,360,390,430,1280]) {
     await page.setViewportSize({width,height:844});
     await page.goto('./character-studio.html');
     await page.waitForFunction(() => Boolean(window.BAOStudioSimpleCreate && window.BAOCharacterStudioFlow));
-    await page.locator('#studio-simple-open-full').click();
     const shell=page.locator('#studio-flow-shell');
     const menu=shell.locator('.studio-category-menu');
     const nav=shell.locator('.studio-flow-nav');
@@ -237,6 +233,7 @@ for (const width of [320,360,390,430,1280]) {
     await page.setViewportSize({width,height:width===320?568:844});
     await page.goto('./character-studio.html');
     await page.waitForFunction(()=>Boolean(window.BAOStudioSimpleCreate));
+    await page.locator('#studio-return-simple').click();
     const source=page.locator('[name="system_prompt"]');
     const trigger=page.locator('[data-long-edit="system_prompt"]');
     const modal=page.locator('#studio-long-editor');
@@ -291,7 +288,6 @@ for (const width of [320,390,1280]) {
     await page.setViewportSize({width,height:844});
     await page.goto('./character-studio.html');
     await page.waitForFunction(()=>Boolean(window.BAOStudioSimpleCreate && window.BAOStudioCreationMap));
-    await page.locator('#studio-simple-open-full').click();
     const flow=page.locator('#studio-flow-shell');
     await expect(flow.locator('[data-flow-step] b')).toHaveText(['作品總覽','角色設定','故事與世界','人物與關係','開場劇情','外觀與互動','進階設定','發布與權限']);
     const pairs=[['advanced','creator_notes','作者備註'],['people','npc_rules','人物規則'],['world','world','世界背景'],['core','profile','主要角色'],['opening','greeting','第一幕'],['basic','quote','角色短句']];
