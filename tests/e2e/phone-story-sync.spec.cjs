@@ -972,7 +972,8 @@ test('ongoing account discovery gates generated social updates and survives save
   expect(await page.evaluate(()=>App.buildSystemPrompt())).not.toContain('night-new');
   await overlay.locator('.bp-home-handle').click();
   await overlay.locator('.bp-apps .bp-icon-notes').click();
-  await overlay.locator('[data-phone-action="note:clue"]').click();
+  await overlay.locator('.bp-notes-list .bp-note-item').filter({has:page.getByText('線索',{exact:true})}).click();
+  await expect(overlay.locator('.bp-document')).toHaveText('發現帳號');
   await overlay.locator('.bp-home-handle').click();
   await overlay.locator('.bp-apps .bp-icon-x').click();
   await expect(overlay).toContainText('HIDDEN_LATER');
