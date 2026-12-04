@@ -1213,7 +1213,15 @@
     if(window.BAOStoryNativeTurn?.hasDraft?.()){(dm?.error || window.alert)('故事輸入框已有待送音訊，請先處理，以免傳錯對象。');return;}
     if(window.BAOStoryImages?.hasDraft?.()){(dm?.error || window.alert)('故事輸入框已有待送照片，請先處理，以免傳錯對象。');return;}
     let xPrefix='';
-    if(medium==='X' && (dm?.image || !post)){
+    // Fully public text replies and image posts share the same explicit
+    // player-owned publication. A visible reply with a hidden ancestor
+    // retains its existing text-only path; never expand photo permissions.
+    const publicTarget=medium==='X' && post && window.BAOPhoneStoryCore?.xPublicPost(
+      config.tweets,post.id,id=>{
+        const access=accessFor({app:'x',id});
+        return access.exists && !access.locked && !access.hidden;
+      });
+    if(medium==='X' && (dm?.image || !post || publicTarget)){
       xPrefix=window.BAOPhoneStoryCore.xPublishPrefix('player-x-'+crypto.randomUUID(),post?.id||'');
       if(!xPrefix){(dm?.error || window.alert)('無法識別公開貼文，請重新開啟 X。');return;}
     }
@@ -1301,6 +1309,10 @@
       });return;
     }
     if(!value)return;
+    if(form.dataset.phoneForm==='x-publish'){
+      sendToStory(value,'X');
+      return;
+    }
     if(form.dataset.phoneForm==='x-reply'){
       const post=config.tweets.find(item=>subpage==='post:'+item.id);
       if(post && !accessFor({app:'x',id:post.id}).locked)sendToStory(value,'X',post);

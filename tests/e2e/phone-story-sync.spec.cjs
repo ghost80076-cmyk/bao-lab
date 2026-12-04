@@ -274,7 +274,7 @@ test('X renders separate NPC accounts and a reply thread, and routes player repl
   };});
   await page.locator('[data-phone-form="x-reply"] textarea').fill('我也在現場');
   await page.locator('[data-phone-form="x-reply"] button').click();
-  expect(await page.evaluate(()=>window.__xSent)).toEqual([expect.stringContaining('回覆貼文 ID：festival-1')]);
+  expect(await page.evaluate(()=>window.__xSent)).toEqual([expect.stringContaining('｜回覆 ID：festival-1】')]);
   expect((await page.evaluate(()=>window.__xSent[0]))).toContain('我也在現場');
   await expect(page.locator('#bao-phone-stage')).toHaveCount(0);
 });
@@ -681,4 +681,52 @@ test('X publication remains the player action across assistant reply revisions',
   expect(result.plain.tweets).toEqual(result.original.tweets);
   expect(result.revised.tweets.map(t=>t.text)).toEqual(['玩家原始貼文','角色新的留言']);
   expect(result.shadow.tweets.filter(t=>t.from==='me')).toHaveLength(1);
+});
+
+test('public text replies and root posts use explicit X intent without media helpers or model echo',async({page})=>{
+  await ready(page);
+  await page.waitForFunction(()=>Boolean(window.BAOStoryReader?.addVariant));
+  await page.evaluate(({OPEN,CLOSE})=>{
+    Chat.add('user','看看社群。');
+    Chat.add('assistant','角色分享日常。'+OPEN+JSON.stringify({tweets:[
+      {id:'daily-root',authorId:'xia',authorName:'小夏',text:'雨港的日常'}
+    ]})+CLOSE);
+    App.saveStory(false);
+    window.BAOPhoneDMPhotos=undefined;
+    window.__publicTextSends=[];
+    App.sendMessage=()=>{
+      const input=document.getElementById('user-input');
+      const text=input.value;
+      window.__publicTextSends.push(text);
+      input.value='';
+      Chat.add('user',text);
+      Chat.add('assistant','角色按照自己的節奏繼續生活。');
+      App.saveStory(false);
+    };
+  },{OPEN,CLOSE});
+  const openX=async()=>{
+    await page.locator('#bao-phone-launch').click();
+    await page.locator('.bp-home-handle').click();
+    await page.locator('.bp-apps .bp-icon-x').click();
+  };
+  await openX();
+  await page.locator('[data-phone-action="x-post:daily-root"]').click();
+  await page.locator('[data-phone-form="x-reply"] textarea').fill('今天也下雨了');
+  await page.locator('[data-phone-form="x-reply"] button[type=submit]').click();
+  await expect(page.locator('.bao-phone-overlay')).toHaveCount(0);
+  await openX();
+  await page.locator('[data-phone-form="x-publish"] textarea').fill('我去散步');
+  await page.locator('[data-phone-form="x-publish"] button[type=submit]').click();
+  await expect(page.locator('.bao-phone-overlay')).toHaveCount(0);
+  const result=await page.evaluate(()=>{
+    const messages=window.__publicTextSends.map(content=>BAOPhoneStoryCore.xPlayerIntent({role:'user',content}));
+    const latest=Chat.messages.at(-1);
+    BAOStoryReader.addVariant(latest,'角色稍後才看到。','regenerate');
+    return {messages,tweets:GameState.current.phoneUI.tweets.filter(t=>t.from==='me'),
+      variant:latest.variants[latest.activeVariant].phonePatch};
+  });
+  expect(result.messages).toHaveLength(2);
+  expect(result.messages.map(m=>[m.replyTo,m.text])).toEqual([['daily-root','今天也下雨了'],['','我去散步']]);
+  expect(result.tweets.map(t=>[t.id,t.replyTo,t.text])).toEqual(result.messages.map(m=>[m.id,m.replyTo,m.text]));
+  expect(result.variant.tweets[0].id).toBe(result.messages[1].id);
 });
