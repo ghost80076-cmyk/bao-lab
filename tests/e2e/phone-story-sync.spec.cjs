@@ -267,7 +267,8 @@ test('X renders separate NPC accounts and a reply thread, and routes player repl
   }));
   expect(read.keys).toContain('x:festival-1');
   expect(read.saved).toContain('x:festival-1');
-  expect(read.prompt).toContain('目擊者：我看到校慶舞台上的衝突');
+  expect(read.prompt).toContain('目擊者（@witness）：我看到校慶舞台上的衝突');
+  expect(read.prompt).toContain('"authorHandle":"@witness"');
   expect(read.prompt).not.toContain('我聽說的版本不一樣');
   await page.evaluate(()=>{window.__xSent=[];App.sendMessage=()=>{
     window.__xSent.push(document.getElementById('user-input').value);
