@@ -730,3 +730,56 @@ test('public text replies and root posts use explicit X intent without media hel
   expect(result.tweets.map(t=>[t.id,t.replyTo,t.text])).toEqual(result.messages.map(m=>[m.id,m.replyTo,m.text]));
   expect(result.variant.tweets[0].id).toBe(result.messages[1].id);
 });
+
+test('story social accounts browse only visible posts of the selected explicit identity',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await ready(page);
+  await page.evaluate(()=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,apps:['x','notes'],tweets:[
+      {id:'main-1',authorId:'npc',authorName:'日常帳',authorHandle:'@day',text:'日常貼文'},
+      {id:'alt-1',authorId:'alias',authorName:'夜間帳',authorHandle:'@night',text:'已可見的夜間貼文'},
+      {id:'alt-2',authorId:'alias',authorName:'夜間帳',authorHandle:'@night',text:'另一則夜間貼文'},
+      {id:'hidden-1',authorId:'alias',authorName:'夜間帳',authorHandle:'@night',text:'未發現的私密正文'},
+      {id:'same-handle',authorId:'other',authorName:'另一位人物',authorHandle:'@night',text:'同名但不同身份'},
+      {id:'secret-account',authorId:'secret',authorName:'未發現帳號',authorHandle:'@secret',text:'未發現帳號正文'}
+    ],notes:[{id:'clue',title:'已取得的線索',text:'一項故事線索'}],
+    interactions:{version:1,locks:[{target:{app:'x',id:'hidden-1'},hidden:true},{target:{app:'x',id:'secret-account'},hidden:true}],
+      events:[{id:'find-night',when:{action:'read',target:{app:'notes',id:'clue'}},unlock:[{app:'x',id:'hidden-1'}]}]}
+    });
+    App.saveStory(false);
+    window.__accountRequests=0;App.sendMessage=()=>{window.__accountRequests++;};
+  });
+  await page.locator('#bao-phone-launch').click();
+  await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-x').click();
+  const overlay=page.locator('.bao-phone-overlay');
+  await expect(overlay).not.toContainText('@secret');
+  await overlay.locator('[data-phone-action="x-account:alt-1"]').click();
+  await expect(overlay.locator('.bp-x-account-profile')).toContainText('@night');
+  await expect(overlay.locator('.bp-tweet')).toHaveCount(2);
+  await expect(overlay).not.toContainText('日常貼文');
+  await expect(overlay).not.toContainText('同名但不同身份');
+  await expect(overlay).not.toContainText('未發現的私密正文');
+  expect(await page.evaluate(()=>GameState.current.phoneInteractions?.read||[])).not.toContain('x:alt-1');
+  await overlay.locator('[data-phone-action="x-post:alt-2"]').click();
+  await expect(overlay.locator('.bp-tweet').first()).toContainText('另一則夜間貼文');
+  await overlay.locator('.bp-back').click();
+  await expect(overlay.locator('.bp-x-account-profile')).toContainText('@night');
+  await overlay.locator('.bp-back').click();
+  await expect(overlay.locator('.bp-tweet').filter({hasText:'日常貼文'})).toBeVisible();
+  await page.evaluate(()=>{
+    const phone=BAOPhoneUICore.normalize(App.activeCharacter.phone_ui);
+    const result=BAOPhoneInteractionCore.open(phone,GameState.current.phoneInteractions,{app:'notes',id:'clue'});
+    if(!result.ok)throw Error(result.error);
+    GameState.current.phoneInteractions=result.progress;
+    App.saveStory(false);
+    BAOPhoneUI.refreshFromState();
+  });
+  await overlay.locator('[data-phone-action="x-account:alt-1"]').click();
+  await expect(overlay.locator('.bp-tweet')).toHaveCount(3);
+  await expect(overlay).toContainText('未發現的私密正文');
+  await expect(overlay).not.toContainText('@secret');
+  expect(await page.evaluate(()=>window.__accountRequests)).toBe(0);
+  expect(await overlay.locator('.bp-x-account-profile').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.screenshot({path:'test-results/story-social-account-390.png'});
+});

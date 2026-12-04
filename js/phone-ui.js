@@ -17,7 +17,7 @@
   const readingPositions=new Map();
   let readingThread=null;
   const HISTORY_PAGE_SIZE=50;
-  let previousView='', revealedKind='';
+  let previousView='', revealedKind='', xAccountReturn='';
   function rememberReading(){
     const view=readingThread;readingThread=null;
     view?.cleanup?.();
@@ -238,7 +238,7 @@
     playing = false; position = 0; trackIndex = -1; expanded = false;
   }
   function close() {
-    readingThread?.cleanup?.();readingThread=null;readingPositions.clear();previousView='';revealedKind='';
+    readingThread?.cleanup?.();readingThread=null;readingPositions.clear();previousView='';revealedKind='';xAccountReturn='';
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
     voicePanel?.cleanup();voicePanel=null;
     imageCollectionCleanup(); imageCollectionCleanup=()=>{};
@@ -250,7 +250,7 @@
     if (prevFocus?.isConnected) prevFocus.focus(); prevFocus = null;
   }
   function enterHome() {
-    clearTimers(); stopMedia(); page = 'home'; subpage = ''; revealedKind=''; render();
+    clearTimers(); stopMedia(); page = 'home'; subpage = ''; revealedKind='';xAccountReturn=''; render();
   }
   function open() {
     config = phoneSource();
@@ -955,6 +955,16 @@
     }
     add(screen,area);
   }
+  // A visible social account is not proof of the NPC behind it. Use only
+  // explicitly supplied handles and existing author IDs; never infer a link
+  // from contact names, matching avatars or hidden posts.
+  const xAccountKey = post => post?.from==='them' && post.authorHandle
+    ? JSON.stringify([post.authorId || '',post.authorHandle]) : '';
+  const xAccountAnchor = id => {
+    const post=itemsFor('x').find(item=>item.id===id);
+    const access=post && accessFor({app:'x',id});
+    return xAccountKey(post) && access?.exists && !access.hidden && !access.locked ? post : null;
+  };
   function renderX(area) {
     const items=itemsFor('x');
     // An invisible parent must not swallow replies that are visible on their own.
@@ -1001,7 +1011,13 @@
       const row=$('article','bp-tweet'+(reply?' bp-x-comment':''));
       const name=postLabel(tweet);
       const byline=$('div','bp-x-byline');
-      add(byline,$('strong','',name),$('small','bp-muted',postHandle(tweet)+' · '+(tweet.date || '')));
+      const account=xAccountAnchor(tweet.id);
+      if(account && !subpage.startsWith('account:')){
+        const profile=button('','x-account:'+tweet.id,'bp-x-account-link');
+        profile.setAttribute('aria-label','查看 '+account.authorHandle+' 的帳號');
+        add(profile,$('strong','',name),$('small','bp-muted',postHandle(tweet)+' · '+(tweet.date || '')));
+        byline.append(profile);
+      }else add(byline,$('strong','',name),$('small','bp-muted',postHandle(tweet)+' · '+(tweet.date || '')));
       const head=$('div','bp-x-post-header');
       add(head,image(tweet.avatar || (tweet.authorId && config.contacts.find(c=>c.id===tweet.authorId)?.avatar),'bp-x-avatar',name.slice(0,1)||'X'),byline);
       row.append(head);
@@ -1017,6 +1033,22 @@
       if(openButton)row.append(button((reply?'查看這則回覆及後續留言 · ':'查看貼文與留言 · ')+countFor(tweet),'x-post:'+tweet.id,'bp-x-open'));
       return row;
     };
+    if(subpage.startsWith('account:')){
+      const anchor=xAccountAnchor(subpage.slice(8));
+      if(anchor){
+        const accountKey=xAccountKey(anchor);
+        const profile=$('div','bp-x-profile bp-x-account-profile');
+        add(area,appHeader('帳號動態',true),profile);
+        add(profile,$('h2','',anchor.authorName || anchor.authorHandle),
+          $('div','bp-muted',anchor.authorHandle));
+        const posts=items.filter(item=>xAccountKey(item)===accountKey && !!xAccountAnchor(item.id));
+        posts.forEach(tweet=>area.append(renderPost(tweet,false,true)));
+        mountPosts();return;
+      }
+      // The source may disappear or become locked after a rewind. Never
+      // retain the previous profile or derive its existence from hidden data.
+      subpage='';xAccountReturn='';
+    }
     if(subpage.startsWith('post:') && opened){
       add(area,appHeader('貼文與回覆',true),renderPost(opened,false,false));
       const responses=repliesFor(opened);
@@ -1323,7 +1355,11 @@
   function goBack(){
     if(page==='spotify' && expanded){expanded=false;return render();}
     if(page==='revealed'&&revealedKind){revealedKind='';return render();}
-    if(['kakao','photos','notes','x','revealed'].includes(page) && subpage){subpage='';return render();}
+    if(page==='x' && subpage.startsWith('post:') && xAccountReturn){
+      const anchor=xAccountAnchor(xAccountReturn);xAccountReturn='';
+      if(anchor){subpage='account:'+anchor.id;return render();}
+    }
+    if(['kakao','photos','notes','x','revealed'].includes(page) && subpage){subpage='';xAccountReturn='';return render();}
     return enterHome();
   }
   function onAction(e) {
@@ -1370,12 +1406,19 @@
       const item=itemsFor(page)[Number(action.slice(9))];
       if(item)enterTarget(page,item.id);return;
     }
+    if(action.startsWith('x-account:') && page==='x'){
+      const anchor=xAccountAnchor(action.slice(10));
+      if(anchor){subpage='account:'+anchor.id;xAccountReturn='';render();}
+      return;
+    }
     if (action.startsWith('x-post:')){
+      const accountOrigin=page==='x' && subpage.startsWith('account:') ? subpage.slice(8) : '';
       const id=action.slice(7);
       const post=itemsFor('x').find(item=>item.id===id);
       if(!post)return;
       const access=accessFor({app:'x',id});
       if(!access.locked && !commitOpen({app:'x',id}))return;
+      xAccountReturn=accountOrigin;
       page='x';subpage='post:'+id;render();return;
     }
     if (action==='hangup')return enterHome();
