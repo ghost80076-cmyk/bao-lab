@@ -518,7 +518,8 @@ const WorkerAccountAuth = (() => {
   
   async function authLogout(
     request,
-    db
+    db,
+    allDevices = false
   ) {
     const token =
       sessionTokenFrom(
@@ -526,6 +527,7 @@ const WorkerAccountAuth = (() => {
       );
   
     if (!token) {
+      if (allDevices) return fail("unauthorized", 401);
       return clearSessionCookie(
         json({
           logged_out:
@@ -539,6 +541,26 @@ const WorkerAccountAuth = (() => {
         token
       );
   
+    if (allDevices) {
+      if (token.length > 512) return fail("unauthorized", 401);
+      // Authorize and revoke in one statement. Never accept an account ID
+      // from the client, nor authorize a revoked or expired session.
+      const result = await db.prepare(`
+        UPDATE auth_sessions
+        SET revoked_at = CURRENT_TIMESTAMP
+        WHERE player_id = (
+          SELECT player_id FROM auth_sessions
+          WHERE token_hash = ?
+            AND revoked_at IS NULL
+            AND datetime(expires_at) > datetime('now')
+          LIMIT 1
+        )
+        AND revoked_at IS NULL
+      `).bind(tokenHash).run();
+      if (!(result?.meta?.changes > 0)) return fail("unauthorized", 401);
+      return clearSessionCookie(json({logged_out: true, all_devices: true}));
+    }
+
     await db
       .prepare(
         `
