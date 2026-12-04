@@ -171,7 +171,11 @@ const request = body => new Request("https://api.example.test/auth", {
 
   // Execute the actual inline logout handler with a synthetic transport/UI.
   const accountSource=fs.readFileSync(path.join(__dirname,"../account.html"),"utf8");
-  const handler=accountSource.slice(accountSource.indexOf("  var logoutPending=false;"),accountSource.indexOf('  document.querySelectorAll("[data-tab]")'));
+  const handlerStart = accountSource.indexOf("  var logoutPending=false;");
+  assert.notEqual(handlerStart, -1, "logout handler start must exist");
+  const handlerEnd = accountSource.indexOf('  document.querySelectorAll("[data-tab]")', handlerStart);
+  assert.ok(handlerEnd > handlerStart, "tab event bindings must follow the logout handler");
+  const handler = accountSource.slice(handlerStart, handlerEnd);
   assert.ok(handler.includes("async function logout"));
   const vm=require("node:vm");
   const status={textContent:"",isConnected:true};
