@@ -297,7 +297,7 @@
           <div class="explore-search-box">
             <span aria-hidden="true">⌕</span>
             <input id="explore-search-input" type="search" autocomplete="off" spellcheck="false"
-              placeholder="搜尋標題、描述、標籤…">
+              placeholder="搜尋作品、作者、標籤…">
             <button type="button" class="text-button explore-search-clear" data-explore-clear hidden>清除</button>
           </div>
         </div>
@@ -320,7 +320,7 @@
       <dialog id="explore-filter-sheet" class="explore-filter-sheet" aria-labelledby="explore-filter-title">
         <div class="explore-filter-panel">
           <div class="explore-filter-head">
-            <div><span class="eyebrow">DISCOVER</span><h3 id="explore-filter-title">調整探索方式</h3></div>
+            <div><h3 id="explore-filter-title">調整探索方式</h3></div>
             <button type="button" class="text-button" data-explore-filter-close aria-label="關閉篩選">關閉</button>
           </div>
 
@@ -347,6 +347,7 @@
             <h4 id="explore-category-label">作品取向</h4>
             <div class="explore-option-row">
               <button type="button" data-explore-category="all">全部</button>
+              <button type="button" data-explore-category="general">一般向</button>
               <button type="button" data-explore-category="world">世界</button>
               <button type="button" data-explore-category="female">女性向</button>
               <button type="button" data-explore-category="male">男性向</button>
@@ -363,11 +364,11 @@
           </section>
 
           <section class="explore-filter-group" aria-labelledby="explore-capability-label">
-            <h4 id="explore-capability-label">作品能力</h4>
+            <h4 id="explore-capability-label">故事玩法</h4>
             <div class="explore-option-row">
               <button type="button" data-explore-capability="all">全部</button>
               <button type="button" data-explore-capability="world">世界模擬</button>
-              <button type="button" data-explore-capability="ui">互動 UI</button>
+              <button type="button" data-explore-capability="ui">互動畫面</button>
             </div>
           </section>
 
@@ -863,7 +864,7 @@
         category: { general: "一般向", world: "世界", female: "女性向", male: "男性向" },
         rating: { all: "全部展示", general: "一般展示", mature: "成熟內容" },
         scope: { favorites: "收藏", recent: "最近看過", updates: "有近期更新" },
-        capability: { world: "世界模擬", ui: "互動 UI" },
+        capability: { world: "世界模擬", ui: "互動畫面" },
         sort: { latest: "最近發布", updated: "最近更新排序" }
       };
       if (hasQuery) chips.push({ key: "query", label: "搜尋：" + core.clean(state.query) });
