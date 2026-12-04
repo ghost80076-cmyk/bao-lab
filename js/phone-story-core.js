@@ -362,8 +362,18 @@
     let raw;
     try { raw = JSON.parse(after.slice(0,end).trim()); }
     catch (_) { return rejected(); }
+    // Only an explicit player-owned intent can create a player publication or
+    // anonymous identity. NPCs may reference these IDs as replyTo, not forge them.
+    let stripped=false;
+    if(Array.isArray(raw?.tweets)){
+      const safe=raw.tweets.filter(t=>!object(t)||(!xIdPattern.test(String(t.id||''))&&
+        !String(t.authorId||'').startsWith('x-alias-')&&
+        !xAliasPattern.test(String(t.authorHandle||'').trim().toLowerCase())));
+      stripped=safe.length!==raw.tweets.length;
+      if(stripped)raw={...raw,tweets:safe};
+    }
     const patch = normalizePatch(raw);
-    if (!patch) return rejected();
+    if (!patch&&!stripped) return rejected();
     const clean = source.slice(0,start).trimEnd();
     return {text:clean || (privateEnvelope?'（未提供故事正文）':'（手機收到新動態）'), patch};
   }
@@ -549,19 +559,58 @@
   // Public X photos are never inferred from DM/group attachments, galleries,
   // or arbitrary image URLs in a model patch. An explicit player action owns its ID.
   const xIdPattern=/^player-x-[a-f0-9-]{36}$/;
-  function xPublishPrefix(id,replyTo='') {
-    if(!xIdPattern.test(id) || typeof replyTo!=='string' || replyTo.length>80)return '';
-    try{return '【X｜公開發佈｜貼文 ID：'+id+'｜回覆 ID：'+encodeURIComponent(replyTo)+'】';}catch(_){return '';}
+  const xAliasPattern=/^@night_[a-f0-9]{12}$/;
+  function xAliasIdentity(handle){
+    if(typeof handle!=='string'||!xAliasPattern.test(handle))return null;
+    return {authorId:'x-alias-'+handle.slice(7),authorName:'匿名使用者',authorHandle:handle};
+  }
+  const isAliasPost=post=>{
+    const identity=xAliasIdentity(post?.authorHandle);
+    return !!identity&&post.from==='me'&&xIdPattern.test(post.id)&&
+      post.authorId===identity.authorId&&post.authorName===identity.authorName;
+  };
+  function xAliasAvailable(tweets,handle,primaryHandle=''){
+    const identity=xAliasIdentity(handle);
+    if(!identity||String(primaryHandle).trim().toLowerCase()===handle)return false;
+    return !(tweets||[]).some(post=>(post.authorId===identity.authorId||
+      String(post.authorHandle||'').trim().toLowerCase()===handle)&&!isAliasPost(post));
+  }
+  function xPublishPrefix(id,replyTo='',alias='') {
+    if(!xIdPattern.test(id) || typeof replyTo!=='string' || replyTo.length>80||
+      (alias!==''&&(!replyTo||!xAliasIdentity(alias))))return '';
+    try{return '【X｜公開發佈｜貼文 ID：'+id+'｜回覆 ID：'+encodeURIComponent(replyTo)+(alias?'｜匿名帳號：'+alias:'')+'】';}catch(_){return '';}
   }
   function xPlayerIntent(message) {
     if(message?.role!=='user' || typeof message.content!=='string')return null;
-    const m=/^【X｜公開發佈｜貼文 ID：(player-x-[a-f0-9-]{36})｜回覆 ID：([^】]*)】([\s\S]+)$/.exec(message.content);
+    const m=/^【X｜公開發佈｜貼文 ID：(player-x-[a-f0-9-]{36})｜回覆 ID：([^｜】]*)(?:｜匿名帳號：(@night_[a-f0-9]{12}))?】([\s\S]+)$/.exec(message.content);
     if(!m)return null;
     try{
-      const replyTo=decodeURIComponent(m[2]),text=m[3].trim();
-      if(!text || text.length>1200 || message.content!==xPublishPrefix(m[1],replyTo)+m[3])return null;
-      return {id:m[1],replyTo,text,from:'me'};
+      const replyTo=decodeURIComponent(m[2]),alias=m[3]||'',text=m[4].trim();
+      if(!text || text.length>1200 || (alias&&(!replyTo||message.storyImage)) ||
+        message.content!==xPublishPrefix(m[1],replyTo,alias)+m[4])return null;
+      return {id:m[1],replyTo,text,from:'me',...(alias?xAliasIdentity(alias):{})};
     }catch(_){return null;}
+  }
+  function matchesXIntent(post,intent){
+    if(!post||!intent||post.id!==intent.id||post.from!=='me'||
+      post.replyTo!==intent.replyTo||post.text!==intent.text)return false;
+    return intent.authorId?isAliasPost(post)&&post.authorId===intent.authorId&&
+      post.authorHandle===intent.authorHandle:!post.authorId;
+  }
+  // Recover an accepted alias only from this story's selected history or its
+  // own saved posts. Never use a platform account, device ID, or another story.
+  function xAliasFromHistory(messages,tweets){
+    let user=null,handle='';
+    for(const message of messages||[]){
+      if(message.role==='user'){user=message;continue;}
+      if(message.role!=='assistant'||!user)continue;
+      const intent=xPlayerIntent(user);user=null;
+      const selected=message.variants?.[message.activeVariant||0];
+      const patch=selected?selected.phonePatch:message.phonePatch;
+      if(intent?.authorHandle&&(patch?.tweets||[]).filter(t=>matchesXIntent(t,intent)).length===1)
+        handle=intent.authorHandle;
+    }
+    return handle||(tweets||[]).slice().reverse().find(isAliasPost)?.authorHandle||'';
   }
   function xPublicPost(tweets,id,allowed=()=>true) {
     const seen=new Set();let next=id,post=null;
@@ -575,13 +624,14 @@
     }
     return post;
   }
-  function withXPlayerPost(patch,user,tweets,allowed) {
+  function withXPlayerPost(patch,user,tweets,allowed,primaryHandle='') {
     const intent=xPlayerIntent(user);
     if(!intent)return patch;
     // Even if the target disappeared or locked during the request, never let
     // the model's echo bypass the platform's explicit-publication gate.
     const other=(patch?.tweets || []).filter(t=>t.id!==intent.id && t.from!=='me').slice(0,2);
     if((tweets || []).some(t=>t.id===intent.id) ||
+       (intent.authorHandle&&!xAliasAvailable(tweets,intent.authorHandle,primaryHandle)) ||
        (intent.replyTo && !xPublicPost(tweets,intent.replyTo,allowed)))
       return patch ? normalizePatch({...patch,tweets:other}) : null;
     return normalizePatch({...patch,tweets:[intent,...other]});
@@ -593,12 +643,11 @@
     const intent=xPlayerIntent(user);
     if(!intent)return patch;
     const prior=(originalPatch?.tweets||[]).filter(t=>t.id===intent.id);
-    const accepted=prior.length===1&&prior[0].from==='me'&&!prior[0].authorId&&
-      prior[0].replyTo===intent.replyTo&&prior[0].text===intent.text;
+    const accepted=prior.length===1&&matchesXIntent(prior[0],intent);
     const other=(patch?.tweets||[]).filter(t=>t.id!==intent.id&&t.from!=='me');
     return normalizePatch({...patch,tweets:accepted?[intent,...other.slice(0,2)]:other.slice(0,3)});
   }
-  const xFingerprint=t=>JSON.stringify([t.id,t.replyTo || '',t.from,t.authorId || '',t.text]);
+  const xFingerprint=t=>JSON.stringify([t.id,t.replyTo || '',t.from,t.authorId || '',t.authorHandle || '',t.text]);
   function xPhotoRows(messages,tweets,allowed=()=>true) {
     const rows=[];let user=null;
     for(const message of messages || []){
@@ -657,9 +706,10 @@
     '角色可依情境自主選擇傳文字或語音，不需要玩家要求，也不必每輪傳語音。在既有 chat 或 threads.messages 的該則角色訊息加 kind:"voice"、from:"them"、明確 senderId 與 text（真正會說出口的台詞，最多 1200 字，不含動作、內心描寫或音效）。主要聯絡人 chat 使用手機主要聯絡人 ID／名稱；threads 使用該聊天室的成員 ID。不替玩家傳語音，不虛構音訊網址、聲線 ID、秒數、已播放或已聽見。夜灣在玩家點擊時依其共用聲線播放；不增加額外故事事件。',
     'X 的 tweets 使用 id 指向貼文，replyTo 引用已存在的貼文 ID 即為留言；每個 NPC 可有各自的 authorId、authorName、authorHandle。eventId 僅引用故事已確認的事件 ID；sourceKind 可用 witness/media/hearsay/unknown，沒有根據就省略。不可讓角色知道沒接觸過的私密事件、不可把傳聞當成事實，也不必讓所有貼文圍繞玩家。舊版只有 text/date/replies 數字的貼文仍有效。',
     '收到【X｜公開發佈｜貼文 ID：…｜回覆 ID：…】時，這是玩家明確選擇故事內公開的貼文或留言，只有這次傳送的附件可作為公開照片。玩家貼文 ID、文字與 replyTo 由夜灣記錄；模型只需提供其他 NPC 的合理反應，不要再代玩家發文。不要把私訊、群聊、收藏相簿或未公開的照片帶入 X。',
+    '若公開留言標記另含「匿名帳號」，該次文字只以指定故事小號公開；NPC 能接觸的只有可見帳號、留言及合理已知的公開資訊。小號與玩家真身的對應是玩家操作資訊，不是任何 NPC 自動知道的事。不得從玩家身分、手機主人、過去私訊、模型上下文或內部 ID 推定小號真身，不得讓 NPC 自動揭穿、稱呼真名、跨帳號傳訊或建立知情關係。只有故事中有獨立且已發生的合理證據才可形成角色知情；不得代玩家揭露。小號不附照片，模型不得偽造 player-x 或 x-alias 開頭的身分或貼文。',
     'NPC 可偶爾提出公開照片：同一區塊的 tweets 必須含明確 id、authorId、文字及必要 replyTo；另填 xPhotoOffer:{postId:"該貼文 ID",senderId:"相同 authorId",kind:"scene 或 selfie",description:"公開照片的具體畫面"}。只限公開、來源合理的貼文，不在私訊／群聊／視訊回合提出，不每輪提出，未經玩家確認生成及發布前不能敘述照片已公開或被看見。不得使用相簿 ID、私訊 ID 或編造照片網址。每輪最多一張提議。',
     'photoOffer／xPhotoOffer 的 description 就是本輪直接供圖片模型使用的畫面描述（最多 600 字），不是一句模糊標題。依照片用途描述實際可見人物、當下服裝、姿勢／表情、地點、光線、拍攝視角與構圖；只取該 NPC 合理知道且願意分享的內容。沒有照片意願就不輸出，不另呼叫文字模型，也不虛構已生成圖片。',
     '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
-  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows});
+  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows,xAliasFromHistory,xAliasAvailable});
 });
