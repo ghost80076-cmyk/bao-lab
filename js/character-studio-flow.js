@@ -469,6 +469,18 @@
   installCreationRoutes();
   installEditDone();
 
+  // Native focus + scrolling, no hash changes (the fragment can identify a rehearsal draft).
+  const jumpTo = (buttonId, headingId) => {
+    document.getElementById(buttonId)?.addEventListener("click", () => {
+      const heading = document.getElementById(headingId);
+      if (!heading) return;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+  };
+  jumpTo("studio-jump-library", "studio-library-heading");
+  jumpTo("studio-jump-editor", "studio-editor-heading");
+
   form.addEventListener("input", update);
   form.addEventListener("change", update);
   window.addEventListener("bao:studio-npcs-changed", update);

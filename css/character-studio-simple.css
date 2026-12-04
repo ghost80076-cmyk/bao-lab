@@ -32,10 +32,17 @@
 .studio-simple-controls button[hidden]{visibility:hidden;display:block!important;pointer-events:none}
 .studio-simple-controls>span{text-align:center;font-size:12px;color:var(--muted)}
 .studio-simple-nav button:focus-visible,.studio-simple-actions button:focus-visible,.studio-simple-controls button:focus-visible,.studio-simple-head button:focus-visible{outline:2px solid var(--secondary);outline-offset:2px}
+/* On mobile, prioritize the work itself in both direct editing and the optional guide.
+   Keep all draft actions available in the original library; a toolbar shortcut
+   takes authors there without changing the current form or the URL fragment. */
+.studio-mobile-jump{display:none}
+.studio-library-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 @media(max-width:800px){
-  .studio-layout:has(.studio-editor[data-studio-simple="true"]){display:flex;flex-direction:column;align-items:stretch}
-  .studio-layout:has(.studio-editor[data-studio-simple="true"])>.studio-editor{order:0}
-  .studio-layout:has(.studio-editor[data-studio-simple="true"])>.studio-sidebar{order:1}
+  .studio-layout{display:flex;flex-direction:column;align-items:stretch}
+  .studio-layout>.studio-editor{order:0}
+  .studio-layout>.studio-sidebar{order:1}
+  .studio-mobile-jump{display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;white-space:normal}
+  #studio-editor-heading,#studio-library-heading{scroll-margin-top:85px}
 }
 @media(max-width:530px){
   #studio-simple-create{gap:14px;scroll-margin-top:12px}
