@@ -3,10 +3,20 @@ const fs=require('node:fs/promises');
 test.use({reducedMotion:'reduce'});
 
 for(const width of [320,390,1280]){
-  test('fresh studio uses three fields and keeps advanced content intact at '+width+'px',async({page})=>{
+  test('optional three-field guide keeps advanced content intact at '+width+'px',async({page})=>{
     await page.setViewportSize({width,height:width===320?568:900});
     await page.goto('./character-studio.html');
     await page.waitForFunction(()=>Boolean(window.BAOStudioSimpleCreate && window.BAOCharacterStudio));
+    await expect(page.locator('.studio-editor')).toHaveAttribute('data-studio-simple','false');
+    await expect(page.locator('#studio-simple-create')).toBeHidden();
+    await expect(page.locator('.studio-flow-nav')).toBeVisible();
+    await expect(page.locator('[data-flow-step]')).toHaveCount(8);
+    await expect(page.locator('[name="name"]')).toBeVisible();
+    await expect(page.locator('[name="system_prompt"]')).toBeHidden();
+    const guide=page.locator('#studio-return-simple');
+    await expect(guide).toHaveText('新手引導');
+    expect((await guide.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await guide.click();
     await expect(page.locator('.studio-editor')).toHaveAttribute('data-studio-simple','true');
     await expect(page.locator('[data-simple-step]')).toHaveCount(3);
     await expect(page.locator('[name="name"]')).toBeVisible();
@@ -40,7 +50,7 @@ for(const width of [320,390,1280]){
     await expect(page.locator('[name="system_prompt"]')).toBeHidden();
     await page.locator('[data-flow-step="world"]').click();
     await page.locator('[name="world"]').fill('港口城市；世界有自己的日常事件。');
-    await expect(page.locator('#studio-return-simple')).toHaveText('返回快速創作');
+    await expect(page.locator('#studio-return-simple')).toHaveText('新手引導');
     await page.locator('#studio-return-simple').click();
     await expect(page.locator('.studio-editor')).toHaveAttribute('data-studio-simple','true');
     await expect(page.locator('[name="system_prompt"]')).toHaveValue('角色保留自己的目標、口吻與資訊邊界。');

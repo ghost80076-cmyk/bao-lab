@@ -55,3 +55,7 @@
   .studio-simple-actions button{padding:8px 5px;font-size:12px}
 }
 @media(max-height:600px){.studio-simple-controls{position:static}}
+
+/* The optional guide is a visible, accessible action in the normal toolbar. */
+#studio-return-simple{min-height:44px;max-width:100%;white-space:normal}
+#studio-return-simple:focus-visible{outline:2px solid var(--secondary);outline-offset:2px}

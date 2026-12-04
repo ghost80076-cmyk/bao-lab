@@ -38,14 +38,14 @@
 
   const root = document.createElement('section');
   root.id = 'studio-simple-create';
-  root.setAttribute('aria-label','精簡角色卡創作流程');
+  root.setAttribute('aria-label','選用的新手創作引導');
   const header = document.createElement('div');
   header.className = 'studio-simple-head';
   const copy = document.createElement('div');
   const heading = document.createElement('h3');
-  heading.textContent = '三步完成角色卡';
+  heading.textContent = '三步開始創作';
   const desc = document.createElement('p');
-  desc.textContent = '快速創作只需名稱、角色個性與故事開場。想補充人物、世界書或手機玩法，選「分類編輯」；想一次查看所有設定，選「全部欄位」。切換不會清除已填內容。';
+  desc.textContent = '這個引導只需要名稱、角色個性與故事開場。隨時可以返回分類編輯、補充世界書或手機玩法；已填內容會保留。';
   copy.append(heading,desc);
   const openFull = document.createElement('button');
   openFull.type = 'button';
@@ -163,8 +163,8 @@
   returnButton.type = 'button';
   returnButton.className = 'secondary';
   returnButton.id = 'studio-return-simple';
-  returnButton.textContent = '返回快速創作';
-  returnButton.title = '使用三步驟介面繼續編輯，所有既有設定保持不變';
+  returnButton.textContent = '新手引導';
+  returnButton.title = '選用三步引導，所有既有設定保持不變';
   editor.querySelector('.studio-toolbar')?.append(returnButton);
 
   function moveFields() {
@@ -296,5 +296,9 @@
     getState:()=>({quick,step:active}),
     navigate
   });
-  enterSimple();
+  // Default entry is the same eight-category workbench. The guide is opt-in.
+  // Do not scroll or focus on first load; the existing form owns initial state.
+  editor.dataset.studioSimple = 'false';
+  root.hidden = true;
+  returnButton.hidden = false;
 })();
