@@ -213,8 +213,15 @@ export default {
     if(event.cron==="17 3 * * *") {
       const db=getDb(env);
       if(db){
-        await purgeOfficialCases(db);
-        for(let i=0;i<10;i++)if(await recoverExpiredMediaReservations(db)<100)break;
+        const results = await Promise.allSettled([
+          (async () => {
+            await purgeOfficialCases(db);
+            for(let i=0;i<10;i++)if(await recoverExpiredMediaReservations(db)<100)break;
+          })(),
+          WorkerUsageSignals.purge(db)
+        ]);
+        const failed = results.find(result => result.status === "rejected");
+        if (failed) throw failed.reason;
       }
     }
   },
