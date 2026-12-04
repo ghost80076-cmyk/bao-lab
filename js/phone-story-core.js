@@ -366,9 +366,11 @@
     // anonymous identity. NPCs may reference these IDs as replyTo, not forge them.
     let stripped=false;
     if(Array.isArray(raw?.tweets)){
-      const safe=raw.tweets.filter(t=>!object(t)||(!xIdPattern.test(String(t.id||''))&&
-        !String(t.authorId||'').startsWith('x-alias-')&&
-        !xAliasPattern.test(String(t.authorHandle||'').trim().toLowerCase())));
+      // Match the adapter's truncation and trimming before testing reserved IDs.
+      const normalizedId=value=>String(value??'').slice(0,80).trim().toLowerCase();
+      const safe=raw.tweets.filter(t=>!object(t)||(!xIdPattern.test(normalizedId(t.id))&&
+        !normalizedId(t.authorId).startsWith('x-alias-')&&
+        !xAliasPattern.test(normalizedId(t.authorHandle))));
       stripped=safe.length!==raw.tweets.length;
       if(stripped)raw={...raw,tweets:safe};
     }
