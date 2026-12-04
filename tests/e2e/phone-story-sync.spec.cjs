@@ -1022,6 +1022,11 @@ test('player can explicitly reply with a story-only anonymous account and reuse 
     const form=overlay.locator('[data-phone-form="x-reply"]');
     const choice=form.getByRole('checkbox',{name:'以匿名小號留言（只送文字）'});
     await expect(choice).not.toBeChecked();
+    const label=form.locator('.bp-x-anonymous-choice');
+    const labelBox=await label.boundingBox(),box=await choice.boundingBox(),copy=await label.locator('span').boundingBox();
+    expect(labelBox.height).toBeGreaterThanOrEqual(44);
+    expect(copy.x).toBeGreaterThan(box.x+box.width);
+    expect(Math.abs(copy.y+copy.height/2-box.y-box.height/2)).toBeLessThan(3);
     await choice.check();await form.locator('textarea').fill(text);
     await form.locator('button[type=submit]').click();
     await expect(overlay).toHaveCount(0);
