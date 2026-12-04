@@ -569,3 +569,48 @@ test('general audience and combined public metadata search remain available from
   await expect(card('p1-female')).toBeVisible();
   await expect(input).toHaveValue('海港 慢熱');
 });
+
+for (const width of [390,1180]) {
+  test(`work preview and detail share the same collection without starting a story (${width}px)`,async({page})=>{
+    await page.setViewportSize({width,height:844});
+    await page.goto('./');
+    await page.waitForFunction(()=>Boolean(window.BAOExploreDiscovery && App.characters?.length));
+    await page.evaluate(()=>App.showView('explore'));
+    const card=page.locator('#character-list [data-character-id="night-sky-magic-academy"]');
+    await card.locator('.character-image-wrap').click();
+    const preview=page.locator('#explore-work-preview');
+    const favorite=preview.locator('[data-explore-work-favorite]');
+    await expect(favorite).toHaveAttribute('aria-pressed','false');
+    await favorite.click();
+    await expect(favorite).toHaveAttribute('aria-pressed','true');
+    await expect(preview).toBeVisible();
+    expect((await favorite.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await page.screenshot({path:`test-results/p1-preview-collection-${width}.png`,animations:'disabled'});
+    await preview.getByRole('button',{name:'查看作品',exact:true}).click();
+    await expect(page.locator('#detail-view')).toHaveClass(/active/);
+    const detail=page.locator('#character-detail [data-explore-work-favorite]');
+    await expect(detail).toHaveCount(1);
+    await expect(detail).toHaveAttribute('aria-pressed','true');
+    await detail.click();
+    await expect(detail).toHaveAttribute('aria-pressed','false');
+    await expect(page.locator('#detail-view')).toHaveClass(/active/);
+    await detail.click();
+    await expect(detail).toHaveAttribute('aria-pressed','true');
+    await page.screenshot({path:`test-results/p1-detail-collection-${width}.png`,animations:'disabled'});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await page.evaluate(()=>App.showView('explore'));
+    await expect(card.locator('[data-explore-favorite]')).toHaveAttribute('aria-pressed','true');
+    await page.reload();
+    await page.waitForFunction(()=>Boolean(window.BAOExploreDiscovery && App.characters?.length));
+    await page.evaluate(()=>App.showView('explore'));
+    await chooseFilter(page,'★ 收藏');
+    await expect(card).toBeVisible();
+    await card.locator('.character-image-wrap').click();
+    await expect(favorite).toHaveAttribute('aria-pressed','true');
+    await favorite.click();
+    await expect(favorite).toHaveAttribute('aria-pressed','false');
+    await preview.getByRole('button',{name:'繼續瀏覽'}).click();
+    await expect(card).toBeHidden();
+    expect(await page.evaluate(()=>BAOExploreDiscovery.library().favorites.includes('night-sky-magic-academy'))).toBe(false);
+  });
+}
