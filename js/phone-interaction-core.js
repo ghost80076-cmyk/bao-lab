@@ -36,9 +36,22 @@
     }
     return rules;
   }
+  // Incomplete identity is not proof of a different public account. If one
+  // explicit component matches an opted-in protected account and the other
+  // is missing, retain its visibility boundary without assigning ownership.
+  // Two complete, conflicting identities remain separate.
+  function matchesAccountBoundary(post,rule){
+    if(!object(post)||['me','我','나'].includes(post.from))return false;
+    if(accountKey(post)===rule.identity)return true;
+    const [ruleId,ruleHandle]=JSON.parse(rule.identity);
+    const id=text(post.authorId,80).trim(),handle=text(post.authorHandle,80).trim();
+    const expectedHandle=ruleHandle.trim();
+    if(id&&ruleId&&id!==ruleId)return false;
+    if(handle&&expectedHandle&&handle!==expectedHandle)return false;
+    return !!((id&&ruleId&&id===ruleId)||(handle&&expectedHandle&&handle===expectedHandle));
+  }
   function accountProtected(phone,post){
-    const identity=accountKey(post);
-    return !!identity&&accountRules(phone).some(rule=>rule.identity===identity);
+    return accountRules(phone).some(rule=>matchesAccountBoundary(post,rule));
   }
   function pinnedSocialIds(phone){
     const ids=new Set();
@@ -149,8 +162,7 @@
     const current=progress(phone,state);
     if(t.app==='x'){
       const post=list(phone.tweets,150).find(item=>item?.id===t.id);
-      const identity=accountKey(post);
-      if(identity&&accountRules(phone,config).some(rule=>rule.identity===identity&&!current.fired.includes(rule.id)))
+      if(accountRules(phone,config).some(rule=>!current.fired.includes(rule.id)&&matchesAccountBoundary(post,rule)))
         return {exists:true,hidden:true,locked:true,hint:'',password:false};
     }
     const lock=config?.locks.find(item=>key(item.target)===key(t));
