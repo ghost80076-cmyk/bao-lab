@@ -196,13 +196,16 @@
     const contact=config.contactName || '未指定';
     const snapshot=contextSnapshot(story,author,raw);
     const clock=clockDisplay(config,story);
+    // A public reply may remain independently readable, but its hidden or
+    // missing parent is not a model-visible reference. Do not change the save.
+    const visiblePostIds=new Set(config.tweets.map(post=>post.id));
     return [
       '手機主人：'+owner,
       '主要聯絡人：'+contact,
       '聯絡人 ID：'+JSON.stringify(config.contacts.map(({id,name})=>({id,name}))),
       '聊天室 ID：'+JSON.stringify(config.threads.map(({id,name,participants})=>({id,name,participants}))),
       ...(config.apps.includes('x') && config.tweets.length ? [
-        'X 貼文 ID：'+JSON.stringify(config.tweets.slice(-8).map(({id,authorId,authorName,authorHandle,replyTo,eventId})=>({id,authorId,authorName,...(authorHandle?{authorHandle}:{}),replyTo,eventId}))),
+        'X 貼文 ID：'+JSON.stringify(config.tweets.slice(-8).map(({id,authorId,authorName,authorHandle,replyTo,eventId})=>({id,authorId,authorName,...(authorHandle?{authorHandle}:{}),...(!replyTo||visiblePostIds.has(replyTo)?{replyTo}:{}),eventId}))),
         'X 的帳號名稱、代號及貼文 ID 只是目前玩家可見的社群身份，不是角色真身、角色在場或已知情的證據。不同帳號不可自動視為同一人；玩家手機主人與小號的對應不是 NPC 的已知資訊。角色只依自身有來源的目擊、告知、傳聞或推斷行動。'
       ] : []),
       '照片 ID：'+JSON.stringify(config.photos.map(({id,title})=>({id,title}))),
