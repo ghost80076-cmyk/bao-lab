@@ -580,3 +580,27 @@ test('anonymous X replies use a separate explicit story identity and retain only
    assert.equal(result.text,'正常正文');assert.equal(result.patch,null);
  }
 });
+
+test('a refused anonymous publication cannot acquire dependent NPC replies in either original or revised turns',()=>{
+  const id='player-x-11111111-2222-3333-4444-555555555555',alias='@night_0123456789ab';
+  const user={role:'user',content:Core.xPublishPrefix(id,'root',alias)+'我的匿名留言'};
+  const root={id:'root',from:'them',authorId:'npc',text:'日常'};
+  const patch=Core.normalizePatch({tweets:[
+    {id:'nested',authorId:'npc-b',replyTo:'reaction',text:'未成立留言的間接回覆'},
+    {id:'reaction',authorId:'npc-a',replyTo:id,text:'未成立留言的直接回覆'},
+    {id:'independent',authorId:'npc-c',text:'獨立日常'}
+  ],events:[{time:'明天',title:'原本的行程'}],xPhotoOffer:{postId:'reaction',senderId:'npc-a',kind:'scene',description:'不存在留言的照片'}});
+  const denied=Core.withXPlayerPost(patch,user,[root],()=>false);
+  assert.deepEqual(denied.tweets.map(t=>t.id),['independent']);
+  assert.equal(denied.events[0].title,'原本的行程');
+  assert.equal(denied.xPhotoOffer,undefined);
+  const revised=Core.retainXPlayerPost(patch,user,denied);
+  assert.deepEqual(revised.tweets.map(t=>t.id),['independent']);
+  assert.equal(revised.xPhotoOffer,undefined);
+  const accepted=Core.withXPlayerPost(null,user,[root],()=>true);
+  const reply=Core.normalizePatch({tweets:[{id:'reaction',authorId:'npc-a',replyTo:id,text:'有效公開回覆'}]});
+  assert.deepEqual(Core.retainXPlayerPost(reply,user,accepted).tweets.map(t=>t.id),[id,'reaction']);
+  const onlyDependent=Core.normalizePatch({tweets:[{id:'reaction',replyTo:id,text:'不存在的回覆'}]});
+  assert.equal(Core.withXPlayerPost(onlyDependent,user,[root],()=>false),null);
+  assert.equal(Core.retainXPlayerPost(onlyDependent,user,null),null);
+});
