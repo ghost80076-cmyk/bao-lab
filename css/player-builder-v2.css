@@ -302,3 +302,29 @@ body:has(#bao-chat-api-backdrop) .bao-support-float{display:none!important}
   #builder-view .bao-guided-setup-actions{display:grid;grid-template-columns:1fr}
   #builder-view .bao-guided-setup-actions :is(button,a){width:100%;min-height:44px}
 }
+
+/* Google free-tier quick start uses the same credential field and theme tokens. */
+#builder-view .bao-google-free-start{
+  display:grid;gap:10px;min-width:0;padding:15px;border-radius:15px;
+  border:1px solid var(--yoru-card-border,rgba(177,156,255,.28));
+  background:color-mix(in srgb,var(--yoru-card,#1d1928) 88%,var(--yoru-purple,#8160bd));
+  color:var(--yoru-text,#eee8f5)
+}
+#builder-view .bao-google-free-start [hidden],#builder-view .bao-google-free-start[hidden]{display:none!important}
+#builder-view .bao-google-free-start h4{font-size:16px;line-height:1.4;margin:0}
+#builder-view .bao-google-free-start p{font-size:13px;line-height:1.6;margin:0;overflow-wrap:anywhere}
+#builder-view .bao-google-free-start .bao-google-free-note{color:var(--yoru-muted,#bdb3d0);font-size:12px}
+#builder-view .bao-google-free-link,#builder-view .bao-google-free-start>button{
+  display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;
+  width:100%;max-width:100%;padding:8px 12px;border-radius:9px;white-space:normal;
+}
+#builder-view .bao-google-free-link{
+  color:var(--yoru-text,#eee8f5);background:var(--yoru-control,#312b3b);
+  border:1px solid var(--yoru-control-border,rgba(177,156,255,.24));text-decoration:none
+}
+#builder-view #bao-google-free-key-slot .api-key-primary{padding:0;border:0;background:transparent}
+#builder-view #bao-google-free-key-slot input{max-width:100%;min-width:0;min-height:44px}
+#builder-view .bao-google-free-start :is(a,button):focus-visible{outline:2px solid var(--yoru-lantern,#dfb46e);outline-offset:3px}
+#builder-view #bao-google-free-status:empty{display:none}
+#builder-view[data-bao-setup="quick"][data-bao-google-free="true"] #start-story,
+#builder-view[data-bao-google-free="true"] [data-bao-guide="start-story"]{display:none!important}
