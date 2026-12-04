@@ -247,6 +247,7 @@
     const label = field?.closest("label");
     const slot = $("bao-google-free-key-slot");
     const chosen = active && googleFreeChosen;
+    view.dataset.baoGoogleFree = chosen ? "true" : "false";
     // Move the original password input (not a copy), and restore its exact
     // original position when leaving this optional shortcut.
     if (chosen && label && slot && !slot.contains(label)) slot.append(label);
@@ -256,6 +257,8 @@
     if (slot) slot.hidden = !chosen;
     const choose = $("bao-google-free-choose");
     if (choose) choose.hidden = chosen;
+    const cancel = $("bao-google-free-cancel");
+    if (cancel) cancel.hidden = !chosen;
     const verify = $("bao-google-free-verify");
     if (verify) {
       verify.hidden = !chosen;
@@ -302,7 +305,7 @@
       if (revision !== googleFreeRevision || before !== App.activeCharacter || !googleFreeChosen
           || !googleFreeQuick() || !googleFreeRoute() || key !== String($("api-key")?.value || "").trim()) return;
       if (!result?.ok) {
-        googleFreeStatus(result?.standard?.category === "rate_limit"
+        googleFreeStatus(result?.standard?.category === "quota"
           ? "Google 額度或使用頻率受限，請確認額度後再試。"
           : "Google 連線未成功，請確認金鑰、額度與模型權限後再試。");
         return;
@@ -340,6 +343,7 @@
       <button type="button" class="secondary" id="bao-google-free-choose">已有金鑰，開始設定</button>
       <div id="bao-google-free-key-slot" hidden></div>
       <button type="button" class="primary" id="bao-google-free-verify" hidden>驗證並開始遊玩</button>
+      <button type="button" class="secondary" id="bao-google-free-cancel" hidden>返回一般連線設定</button>
       <p id="bao-google-free-status" role="status" aria-live="polite"></p>
       <p class="bao-google-free-note">推薦 Gemini 3.8 Flash。驗證會使用一次 Google 請求；實際額度、資格與費用由 Google 帳戶決定。免費方案的內容可能用於改善 Google 產品，勿傳送私密或機密資訊。</p>
       <p class="bao-google-free-note">僅限符合 Google 使用資格的成年使用者。<a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">服務條款</a> · <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">查看額度</a></p>`;
@@ -349,6 +353,13 @@
       if (chooseGoogleFreeStart()) $("api-key")?.focus();
     });
     $("bao-google-free-verify").addEventListener("click", verifyGoogleFreeStart);
+    $("bao-google-free-cancel").addEventListener("click", () => {
+      googleFreeChosen = false;
+      googleFreeRevision++;
+      googleFreeStatus("");
+      syncGoogleFreeStart();
+      provider()?.focus();
+    });
     for (const id of ["api-type", "model-select", "model-id", "base-url", "api-key", "bao-demo-mode"]) {
       for (const event of ["input", "change"]) $(id)?.addEventListener(event, () => {
         googleFreeRevision++;
