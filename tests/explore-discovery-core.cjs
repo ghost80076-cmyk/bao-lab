@@ -44,6 +44,11 @@ assert.deepEqual(core.filter(works, { category: "all", capability: "world" }).ma
 assert.deepEqual(core.filter(works, { category: "all", capability: "ui" }).map(x => x.id), ["room"]);
 assert.deepEqual(core.filter(works, { category: "all", query: "長篇" }).map(x => x.id), ["city"]);
 assert.deepEqual(core.filter(works, { category: "all", query: "作者甲" }, () => ({ author: "作者甲" })).map(x => x.id), ["city", "room"]);
+assert.deepEqual(core.filter(works, { query: "作者甲　長篇 港口" }, item => ({ author: item.id === "city" ? "作者甲" : "作者乙" })).map(x => x.id), ["city"]);
+assert.deepEqual(core.filter(works, { query: "作者甲 慢熱" }, item => ({ author: item.id === "city" ? "作者甲" : "作者乙" })).map(x => x.id), []);
+assert.deepEqual(core.filter(works, { query: "港口城市" }).map(x => x.id), ["city"]);
+assert.deepEqual(core.filter(works, { query: "作者甲 R18" }, () => ({author:"作者甲"})).map(x => x.id), []);
+assert.deepEqual(core.filter(works, { query: "作者甲 長篇", category:"female" }, () => ({author:"作者甲"})).map(x => x.id), []);
 
 const femaleAudienceMaleCharacter = {
   id: "female-audience-male-character",
@@ -211,7 +216,7 @@ assert.deepEqual(
 );
 
 assert.deepEqual(core.capabilityLabels(works[0]), ["世界模擬"]);
-assert.deepEqual(core.capabilityLabels(works[1]), ["互動 UI"]);
+assert.deepEqual(core.capabilityLabels(works[1]), ["互動畫面"]);
 assert.equal(core.resultLabel(3, false), "目前顯示 3 個作品");
 assert.match(core.resultLabel(3, true), /載入更多後搜尋範圍會擴大/);
 
