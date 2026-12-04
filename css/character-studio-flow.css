@@ -280,3 +280,14 @@
 .studio-category-fields{display:grid;gap:15px;min-width:0}
 .studio-flow-panel .studio-stage-head{grid-template-columns:minmax(0,1fr) auto}
 @media(max-width:1199px){.studio-category-menu[open]>.studio-flow-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Tablet widths have room for four categories per row, without hiding any
+   of the eight destinations or reducing the minimum touch target. */
+@media(min-width:531px) and (max-width:800px){
+  .studio-category-menu[open]>.studio-flow-nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .studio-main{padding-top:16px}
+  .studio-heading{margin-bottom:12px}
+  .studio-heading p{font-size:13px;line-height:1.6}
+  .studio-notice{margin-bottom:12px;padding:10px 12px;font-size:13px;line-height:1.6}
+  .studio-panel.studio-editor{padding:14px}
+}

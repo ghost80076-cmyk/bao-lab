@@ -47,7 +47,7 @@
     if (document.querySelector('link[href^="css/character-studio-flow.css"]')) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/character-studio-flow.css?v=8";
+    link.href = "css/character-studio-flow.css?v=9";
     document.head.appendChild(link);
   };
 
@@ -468,6 +468,18 @@
   makeControls();
   installCreationRoutes();
   installEditDone();
+
+  // Native focus + scrolling, no hash changes (the fragment can identify a rehearsal draft).
+  const jumpTo = (buttonId, headingId) => {
+    document.getElementById(buttonId)?.addEventListener("click", () => {
+      const heading = document.getElementById(headingId);
+      if (!heading) return;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+  };
+  jumpTo("studio-jump-library", "studio-library-heading");
+  jumpTo("studio-jump-editor", "studio-editor-heading");
 
   form.addEventListener("input", update);
   form.addEventListener("change", update);

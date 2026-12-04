@@ -383,3 +383,42 @@ for (const width of [320,390,1280]) {
     await expect(preview.locator('[data-display-quote]')).toHaveText('今晚，雨會停嗎？');
   });
 }
+
+for (const width of [320,390,430,800,1280]) {
+  test('mobile editor precedes draft management and keeps both shortcuts at '+width+'px', async ({page})=>{
+    await page.setViewportSize({width,height:900});
+    await page.goto('./character-studio.html');
+    await page.waitForFunction(()=>Boolean(window.BAOStudioSimpleCreate && window.BAOCharacterStudioFlow));
+    const editor=page.locator('.studio-editor');
+    const library=page.locator('.studio-sidebar');
+    const jump=page.locator('#studio-jump-library');
+    const back=page.locator('#studio-jump-editor');
+    const mobile=width<=800;
+    const e=await editor.boundingBox(), l=await library.boundingBox();
+    if(mobile){
+      expect(e.y).toBeLessThan(l.y);
+      await expect(jump).toBeVisible();
+      expect((await jump.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      const name=page.locator('[name="name"]');
+      expect((await name.boundingBox()).y).toBeLessThan(900);
+      await name.fill('保留編輯中的作品');
+      await name.blur();
+      const url=page.url();
+      await jump.click();
+      await expect(page.locator('#studio-library-heading')).toBeFocused();
+      await expect(page.locator('#studio-new')).toBeVisible();
+      await expect(page.locator('#studio-import')).toBeVisible();
+      expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await back.click();
+      await expect(page.locator('#studio-editor-heading')).toBeFocused();
+      await expect(name).toHaveValue('保留編輯中的作品');
+      expect(page.url()).toBe(url);
+    } else {
+      expect(l.x).toBeLessThan(e.x);
+      await expect(jump).toBeHidden();
+      await expect(back).toBeHidden();
+    }
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({path:'test-results/studio-editor-first-'+width+'.png'});
+  });
+}
