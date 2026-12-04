@@ -116,7 +116,7 @@ test('explore page lets players search works and filter capabilities without exp
   await tools.locator('[data-explore-filter-open]').click();
   const filterDialog = page.locator('#explore-filter-sheet');
   await expect(filterDialog.getByRole('button', { name: '世界模擬', exact: true })).toBeVisible();
-  await expect(filterDialog.getByRole('button', { name: '互動 UI', exact: true })).toBeVisible();
+  await expect(filterDialog.getByRole('button', { name: '互動畫面', exact: true })).toBeVisible();
   await filterDialog.locator('[data-explore-filter-close]').click();
 
   const adultVisible = await page.locator('#character-list [data-character-id="desire-district"]:visible').count();
@@ -533,3 +533,39 @@ for (const width of [390, 1280]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(2);
   });
 }
+
+test('general audience and combined public metadata search remain available from the existing discovery sheet',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('./');
+  await page.waitForFunction(()=>Boolean(window.BAOExploreDiscovery && App.characters?.length));
+  await page.evaluate(()=>{
+    for(const [id,category,tags,description] of [
+      ['p1-general','general',['慢熱'],'海港日常'],
+      ['p1-female','female',['慢熱'],'海港日常'],
+      ['p1-other','general',['冒險'],'山區旅行']
+    ]){
+      App.characters.unshift(CharacterEngine.normalize({id,name:'探索測試'+id,title:'探索測試'+id,category,rating:'general',tags,description,source:'custom',system_prompt:'test',greeting:'test'}));
+    }
+    App.showView('explore');App.renderCharacters('all');
+  });
+  const input=page.locator('#explore-search-input');
+  await expect(input).toHaveAttribute('placeholder','搜尋作品、作者、標籤…');
+  await input.fill('海港 慢熱');
+  const card=id=>page.locator('#character-list [data-character-id="'+id+'"]');
+  await expect(card('p1-general')).toBeVisible();
+  await expect(card('p1-female')).toBeVisible();
+  await expect(card('p1-other')).toBeHidden();
+  await page.locator('[data-explore-filter-open]').click();
+  const sheet=page.locator('#explore-filter-sheet');
+  await expect(sheet).not.toContainText('DISCOVER');
+  await expect(sheet.getByRole('button',{name:'一般向',exact:true})).toBeVisible();
+  await sheet.getByRole('button',{name:'一般向',exact:true}).click();
+  await sheet.getByRole('button',{name:'完成',exact:true}).click();
+  await expect(card('p1-general')).toBeVisible();
+  await expect(card('p1-female')).toBeHidden();
+  await expect(page.locator('#explore-active-filters')).toContainText('一般向');
+  await page.screenshot({path:'test-results/p1-explore-search-390.png',animations:'disabled'});
+  await page.locator('[data-explore-remove="category"]').click();
+  await expect(card('p1-female')).toBeVisible();
+  await expect(input).toHaveValue('海港 慢熱');
+});
