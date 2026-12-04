@@ -136,6 +136,58 @@ const request = body => new Request("https://api.example.test/auth", {
   assert.match(setCookie, /Secure/);
   assert.match(setCookie, /SameSite=Lax/);
 
+  // Real SQLite semantics for the D1 statement, using only synthetic sessions.
+  const { DatabaseSync } = require("node:sqlite");
+  const { sha256Hex } = await import(pathToFileURL(path.join(path.dirname(modulePath), "crypto.js")).href);
+  const sql = new DatabaseSync(":memory:");
+  sql.exec("CREATE TABLE auth_sessions (token_hash TEXT PRIMARY KEY, player_id TEXT NOT NULL, revoked_at TEXT, expires_at TEXT NOT NULL)");
+  const insert = sql.prepare("INSERT INTO auth_sessions VALUES (?, ?, ?, ?)");
+  for (const [token, player, revoked, expiry] of [
+    ["device-a", "p1", null, "2099-01-01"], ["device-b", "p1", null, "2099-01-01"],
+    ["device-c", "p2", null, "2099-01-01"], ["expired", "p2", null, "2000-01-01"],
+    ["revoked", "p2", "2020-01-01", "2099-01-01"],
+  ]) insert.run(await sha256Hex(token), player, revoked, expiry);
+  const db = { prepare(query) { return { bind(...args) { return { async run() {
+    const result = sql.prepare(query).run(...args);
+    return { meta: { changes: Number(result.changes) } };
+  } }; } }; } };
+  const req = token => new Request("https://api.example.test/auth/logout-all", {method:"POST", headers:token?{authorization:"Bearer "+token}:{}});
+  for (const token of ["", "unknown", "expired", "revoked"]) {
+    assert.equal((await authLogout(req(token),db,true)).status,401);
+  }
+  const single = await authLogout(req("device-a"),db);
+  assert.equal((await single.json()).logged_out,true);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM auth_sessions WHERE player_id='p1' AND revoked_at IS NULL").get().n,1);
+  assert.equal((await authLogout(req("device-a"),db,true)).status,401);
+  // Recreate the first device, then revoke both sessions.
+  insert.run(await sha256Hex("device-a-new"),"p1",null,"2099-01-01");
+  const all = await authLogout(req("device-a-new"),db,true);
+  assert.deepEqual(await all.json(),{logged_out:true,all_devices:true});
+  assert.match(all.headers.get("set-cookie"),/Max-Age=0/);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM auth_sessions WHERE player_id='p1' AND revoked_at IS NULL").get().n,0);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM auth_sessions WHERE player_id='p2' AND revoked_at IS NULL").get().n,2);
+  assert.equal((await authLogout(req("device-a-new"),db,true)).status,401);
+  sql.close();
+
+  // Execute the actual inline logout handler with a synthetic transport/UI.
+  const accountSource=fs.readFileSync(path.join(__dirname,"../account.html"),"utf8");
+  const handler=accountSource.slice(accountSource.indexOf("  var logoutPending=false;"),accountSource.indexOf('  document.querySelectorAll("[data-tab]")'));
+  assert.ok(handler.includes("async function logout"));
+  const vm=require("node:vm");
+  const status={textContent:"",isConnected:true};
+  const buttons={logout:{}, "logout-all":{}, refresh:{}, "logout-status":status};
+  let signedOut=0, shown="", mode="fail", requestPath="";
+  const context={legacyToken:"",profile:{id:"test"},authorIdentity:{},authorProfiles:{},
+    document:{getElementById:id=>buttons[id]},window:{alert:()=>{}},
+    call:async p=>{requestPath=p;if(mode==="fail")throw Error("offline");return mode==="bad"?{}:{logged_out:true,all_devices:mode==="all"};},
+    markSignedOut:()=>signedOut++,show:v=>shown=v};
+  vm.createContext(context);
+  vm.runInContext(handler,context);
+  await context.logout(false);
+  assert.equal(signedOut,0);assert.equal(shown,"");assert.ok(context.profile);assert.match(status.textContent,/尚未確認/);
+  mode="bad";await context.logout(false);assert.equal(signedOut,0);
+  mode="single";await context.logout(true);assert.equal(signedOut,0);assert.equal(requestPath,"/auth/logout-all");
+  mode="all";await context.logout(true);assert.equal(signedOut,1);assert.equal(shown,"login");assert.equal(context.profile,null);
   console.log("worker account auth standalone ES module test passed");
 })().catch(error => {
   console.error(error);
