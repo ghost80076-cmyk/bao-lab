@@ -489,3 +489,31 @@ test('virtual text history keeps voice interaction accessible and does not remou
   await expect(control).toBeFocused();
   await expect(page.locator('.bp-composer input')).toHaveValue('保留輸入');
 });
+
+for (const width of [320,390,430,1280]) {
+  test('phone launcher preserves story title space at '+width+'px', async ({page})=>{
+    await page.setViewportSize({width,height:844});
+    await story(page,true);
+    await page.waitForFunction(()=>Boolean(window.BAOQuickSetup && document.querySelector('.chat-topline h2')));
+    const launcher=page.locator('#bao-phone-launch');
+    await expect(launcher).toBeVisible();
+    await expect(launcher).toHaveAccessibleName(/開啟作品手機介面/);
+    const box=await launcher.boundingBox();
+    if(width<=820){
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeLessThanOrEqual(45);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      await expect(launcher.locator('.bp-launch-label')).toBeHidden();
+      expect((await page.locator('.chat-title-copy h2').boundingBox()).width).toBeGreaterThanOrEqual(56);
+    }else{
+      await expect(launcher.locator('.bp-launch-label')).toBeVisible();
+    }
+    await page.locator('#user-input').fill('保留我的故事草稿');
+    await page.screenshot({path:'test-results/phone-launcher-'+width+'.png'});
+    await launcher.click();
+    await expect(page.locator('.bp-lock-clock')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.bao-phone-overlay')).toHaveCount(0);
+    await expect(page.locator('#user-input')).toHaveValue('保留我的故事草稿');
+  });
+}
