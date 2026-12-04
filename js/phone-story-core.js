@@ -647,7 +647,7 @@
     const other=(patch?.tweets||[]).filter(t=>t.id!==intent.id&&t.from!=='me');
     return normalizePatch({...patch,tweets:accepted?[intent,...other.slice(0,2)]:other.slice(0,3)});
   }
-  const xFingerprint=t=>JSON.stringify([t.id,t.replyTo || '',t.from,t.authorId || '',t.authorHandle || '',t.text]);
+  const xFingerprint=t=>JSON.stringify([t.id,t.replyTo || '',t.from,t.authorId || '',t.text]);
   function xPhotoRows(messages,tweets,allowed=()=>true) {
     const rows=[];let user=null;
     for(const message of messages || []){
