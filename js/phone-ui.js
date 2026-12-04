@@ -143,6 +143,28 @@
       { detail:{ open:Boolean(open) } }
     ));
   };
+  function updateLauncher(launch, unread) {
+    const count = String(unread);
+    const label = '開啟作品手機介面' + (unread ? '，' + count + ' 則新動態' : '');
+    launch.dataset.unread = count;
+    launch.setAttribute('aria-label', label);
+    launch.title = label;
+    if (launch.querySelector('.bp-launch-icon') && launch.dataset.renderedUnread === count) return;
+    launch.dataset.renderedUnread = count;
+    const icon = document.createElement('span');
+    icon.className = 'bp-launch-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = '📱';
+    const text = document.createElement('span');
+    text.className = 'bp-launch-label';
+    text.textContent = '手機介面' + (unread ? ' · ' + count + ' 則新動態' : '');
+    const badge = document.createElement('span');
+    badge.className = 'bp-launch-unread';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = unread > 99 ? '99+' : count;
+    badge.hidden = !unread;
+    launch.replaceChildren(icon, text, badge);
+  }
   function makeLauncher() {
     if(root && (ownerState!==window.GameState?.current || ownerCharacter!==App.activeCharacter))close();
     const existing = document.getElementById('bao-phone-launch');
@@ -150,12 +172,12 @@
     if (!enabled) { existing?.remove(); if (root) close(); return; }
     const source=phoneSource();
     const unread=noticesFor(source,window.GameState?.current).filter(item=>!item.read).length;
-    if (existing) { existing.textContent='📱 手機介面'+(unread?' · '+unread+' 則新動態':'');existing.dataset.unread=String(unread);return; }
+    if (existing) { updateLauncher(existing, unread); return; }
     const main = document.querySelector('#chat-view .chat-main');
     if (!main) return;
-    const launch = button('📱 手機介面'+(unread?' · '+unread+' 則新動態':''), 'launch', 'bao-phone-launch secondary');
-    launch.dataset.unread=String(unread);
-    launch.id = 'bao-phone-launch'; launch.setAttribute('aria-label', '開啟作品手機介面');
+    const launch = button('', 'launch', 'bao-phone-launch secondary');
+    launch.id = 'bao-phone-launch';
+    updateLauncher(launch, unread);
     launch.addEventListener('click', open);
     const host = main.querySelector('.chat-topline') || main;
     host.prepend(launch);
