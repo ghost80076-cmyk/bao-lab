@@ -120,7 +120,7 @@
         return;
       }
       status.textContent = '本機版本已驗證，正在開啟角色試演…';
-      window.location.assign(core.destination(saved.id));
+      window.location.assign(core.destination(saved.id, studio.getState().draftId));
     } catch (error) {
       status.textContent = '無法開始試演：' + (error?.message || '操作失敗');
     } finally {

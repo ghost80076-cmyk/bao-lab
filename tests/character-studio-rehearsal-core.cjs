@@ -4,6 +4,8 @@ const core = require('../js/character-studio-rehearsal-core.js');
 assert.equal(core.destination('rain-port_01'), 'index.html?work=rain-port_01&rehearsal=1');
 assert.throws(() => core.destination('中文 id'), /合法/);
 assert.throws(() => core.destination(''), /合法/);
+assert.equal(core.destination('rain-port_01','custom-draft-01'), 'index.html?work=rain-port_01&rehearsal=1#studio-draft=custom-draft-01');
+assert.throws(() => core.destination('rain-port_01','../other'), /草稿/);
 
 const ready = core.derive({
   dirty:false, installed:true, synced:true,
