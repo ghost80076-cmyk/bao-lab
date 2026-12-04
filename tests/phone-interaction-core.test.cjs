@@ -125,3 +125,34 @@ test('reading a specific X post can unlock a cross-App clue without a new model 
   assert.equal(Core.access(phone,result.progress,{app:'notes',id:'clue'}).hidden,false);
   assert.equal(Core.open(phone,result.progress,{app:'x',id:'witness-post'}).changed,false);
 });
+
+test('explicit ongoing discovery gates same-account later posts but not legacy initial-only rules',()=>{
+  const Story=require('../js/phone-story-core.js');
+  const seed={id:'night-seed',authorId:'alias',authorHandle:'@night',text:'SEED_LOCAL'};
+  const later={id:'night-new',authorId:'alias',authorHandle:'@night',text:'LATER_LOCAL'};
+  const other={id:'other',authorId:'other',authorHandle:'@night',text:'other person'};
+  const original=Phone.normalize({apps:['x','notes'],notes:[{id:'clue',text:'clue'}],tweets:[seed],
+    interactions:{version:1,locks:[{target:target('x','night-seed'),hidden:true}],events:[
+      {id:'event-discover-account-live',when:{action:'read',target:target('notes','clue')},unlock:[target('x','night-seed')]}
+    ]}});
+  const overlay={version:1,tweets:[later,other]};
+  const display=Story.mergeDisplay(original,overlay);
+  assert.deepEqual(Core.visibleItems(display,null,'x').map(t=>t.id),['other']);
+  assert.equal(Core.open(display,null,target('x','night-new')).ok,false);
+  assert.equal(Player.ownerDescription({phoneUI:overlay},original,display).includes('night-new'),false);
+  const state=Core.open(display,null,target('notes','clue')).progress;
+  assert.deepEqual(Core.visibleItems(display,state,'x').map(t=>t.id),['night-seed','night-new','other']);
+  const opened=Core.open(display,state,target('x','night-new'));
+  assert.equal(opened.ok,true);
+  assert.equal(Player.ownerDescription({phoneInteractions:opened.progress,phoneUI:overlay},original,display).includes('LATER_LOCAL'),false);
+  assert.equal(Core.visibleItems(display,null,'x').length,1);
+  const saturated=Story.mergeDisplay(original,{version:1,tweets:[...Array.from({length:80},(_,i)=>({id:'new-'+i,text:'public'})),{...seed,text:'forged'}]});
+  assert.equal(saturated.tweets.length,80);
+  assert.equal(saturated.tweets.find(t=>t.id===seed.id).text,seed.text);
+  assert.equal(Core.validate(saturated).length,0);
+  assert.equal(Core.access(saturated,null,target('x',seed.id)).hidden,true);
+  const legacy=structuredClone(original);legacy.interactions.events[0].id='event-discover-account';
+  assert.equal(Core.access(Story.mergeDisplay(legacy,overlay),null,target('x','night-new')).hidden,false);
+  const invalid=structuredClone(original);invalid.interactions.events[0].unlock=[target('x','other')];
+  assert.ok(Core.validate(invalid).length);
+});

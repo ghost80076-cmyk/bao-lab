@@ -946,3 +946,46 @@ for(const viewport of [{width:320,height:568},{width:390,height:844}]){
     expect(result.count).toBe(8);expect(result.revealed).toEqual([]);expect(result.prompt).not.toContain('DEVICE_');expect(result.sends).toBe(0);
   });
 }
+
+test('ongoing account discovery gates generated social updates and survives save restoration',async({page})=>{
+  await ready(page);
+  await page.evaluate(({OPEN,CLOSE})=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,apps:['x','notes'],tweets:[
+      {id:'night-seed',authorId:'alias',authorHandle:'@night',text:'HIDDEN_SEED'},
+      {id:'day',authorId:'npc',authorHandle:'@day',text:'public'}
+    ],notes:[{id:'clue',title:'線索',text:'發現帳號'}],interactions:{version:1,
+      locks:[{target:{app:'x',id:'night-seed'},hidden:true}],
+      events:[{id:'event-discover-account-live',when:{action:'read',target:{app:'notes',id:'clue'}},unlock:[{app:'x',id:'night-seed'}]}]}});
+    App.saveStory(false);window.__gateBefore=structuredClone(Storage.loadStory());
+    Chat.add('user','故事繼續。');Chat.add('assistant','有人發佈動態。'+OPEN+JSON.stringify({tweets:[
+      {id:'night-new',authorId:'alias',authorHandle:'@night',text:'HIDDEN_LATER'},
+      {id:'public-new',authorId:'other',authorHandle:'@night',text:'不同帳號公開動態'}
+    ]})+CLOSE);App.saveStory(false);window.__gatePending=structuredClone(Storage.loadStory());
+  },{OPEN,CLOSE});
+  const overlay=page.locator('.bao-phone-overlay');
+  await page.locator('#bao-phone-launch').click();
+  await expect(overlay.locator('.bp-notification')).toHaveCount(1);
+  await overlay.locator('.bp-home-handle').click();
+  await overlay.locator('.bp-apps .bp-icon-x').click();
+  await expect(overlay).not.toContainText('HIDDEN_');
+  await expect(overlay).toContainText('不同帳號公開動態');
+  expect(await page.evaluate(()=>App.buildSystemPrompt())).not.toContain('night-new');
+  await overlay.locator('.bp-home-handle').click();
+  await overlay.locator('.bp-apps .bp-icon-notes').click();
+  await overlay.locator('[data-phone-action="note:clue"]').click();
+  await overlay.locator('.bp-home-handle').click();
+  await overlay.locator('.bp-apps .bp-icon-x').click();
+  await expect(overlay).toContainText('HIDDEN_LATER');
+  await overlay.locator('[data-phone-action="x-account:night-seed"]').click();
+  await expect(overlay.locator('.bp-tweet')).toHaveCount(2);
+  await overlay.locator('[data-phone-action="x-post:night-new"]').click();
+  await expect(overlay.locator('.bp-tweet').first()).toContainText('HIDDEN_LATER');
+  expect(await page.evaluate(()=>App.buildSystemPrompt())).not.toContain('HIDDEN_LATER');
+  await page.screenshot({path:'test-results/ongoing-account-discovery.png'});
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>{Storage.restoreStory(window.__gatePending);App.renderChatShell(false);App.showView('chat');});
+  await page.locator('#bao-phone-launch').click();
+  await overlay.locator('.bp-home-handle').click();
+  await overlay.locator('.bp-apps .bp-icon-x').click();
+  await expect(overlay).not.toContainText('HIDDEN_');
+});

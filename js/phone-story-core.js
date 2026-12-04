@@ -1,10 +1,11 @@
 /* Pure phone event extraction and story-owned append-only update. */
 (function(root, factory) {
   const api = factory(typeof module === 'object' && module.exports
-    ? require('./phone-ui-core.js') : root?.BAOPhoneUICore);
+    ? require('./phone-ui-core.js') : root?.BAOPhoneUICore,
+    typeof module === 'object' && module.exports ? require('./phone-interaction-core.js') : root?.BAOPhoneInteractionCore);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.BAOPhoneStoryCore = api;
-})(typeof window !== 'undefined' ? window : null, function(PhoneCore) {
+})(typeof window !== 'undefined' ? window : null, function(PhoneCore,Interactions) {
   'use strict';
   const OPEN = '[[YORUBAY_PHONE_V1]]';
   const CLOSE = '[[/YORUBAY_PHONE_V1]]';
@@ -484,10 +485,15 @@
   function mergeDisplay(card, overlay) {
     const base = PhoneCore?.normalize(card);
     if (!base || !object(overlay) || overlay.version!==1) return base;
+    const pinned=Interactions?.pinnedSocialIds(base)||new Set();
+    const seeds=base.tweets.filter(post=>pinned.has(post.id));
+    const stream=[...base.tweets,...(Array.isArray(overlay.tweets)?overlay.tweets:[])];
+    const tweets=pinned.size?[...seeds,...bound(stream.filter(post=>!pinned.has(post.id)),80-seeds.length)].slice(0,80):bound(stream,80);
+    // If all 80 initial slots are pinned, no dynamic post can replace them.
     const input = {
       ...base,
       chat:bound([...base.chat,...(Array.isArray(overlay.chat)?overlay.chat:[])],150),
-      tweets:bound([...base.tweets,...(Array.isArray(overlay.tweets)?overlay.tweets:[])],80),
+      tweets:seeds.length===80?seeds:tweets,
       calls:bound([...base.calls,...(Array.isArray(overlay.calls)?overlay.calls:[])],25),
       events:bound([...base.events,...(Array.isArray(overlay.events)?overlay.events:[])],8),
       instagram:{...base.instagram,messages:bound([

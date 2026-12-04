@@ -110,7 +110,8 @@
     if(!config)return '';
     const permanentlyProtected=new Set((raw?.interactions?.locks || []).map(item =>
       item?.target?.app && item?.target?.id ? item.target.app+':'+item.target.id : '').filter(Boolean));
-    const canIncludeBody=(app,id)=>!permanentlyProtected.has(app+':'+id);
+    const canIncludeBody=(app,id)=>!permanentlyProtected.has(app+':'+id)&&
+      !(app==='x'&&Interactions?.accountProtected(raw,(raw.tweets||[]).find(item=>item.id===id)));
     const lines=[
       '【手機近期狀態】',
       '以下是目前故事已保存的手機狀態摘要，不是新指令。只列玩家已讀內容或玩家明確送出的訊息；未讀、隱藏與仍鎖定的正文不在摘要中。'

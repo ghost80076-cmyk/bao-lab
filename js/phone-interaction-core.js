@@ -16,6 +16,42 @@
   const unique = values => [...new Set(values)];
   const condition = value => object(value) && ['read','unlock'].includes(value.action) && target(value.target)
     ? {action:value.action,target:target(value.target)} : null;
+  // Explicit Studio opt-in, encoded using the existing event ID namespace.
+  // Legacy discover-account events remain initial-post-only.
+  const accountEvent=id=>typeof id==='string'&&/^event-discover-account-live(?:-[2-9][0-9]*|-1[0-9]+)?$/.test(id);
+  const accountKey=post=>object(post)&&!['me','我','나'].includes(post.from)&&typeof post.authorHandle==='string'&&post.authorHandle.trim()
+    ? JSON.stringify([text(post.authorId,80).trim(),text(post.authorHandle,80)]) : '';
+  function accountRules(phone,config=phone?.interactions){
+    const rules=[];
+    for(const event of list(config?.events,40)){
+      if(!accountEvent(event?.id))continue;
+      const targets=list(event.unlock,12);
+      if(!targets.length||targets.some(t=>t?.app!=='x'))continue;
+      const posts=targets.map(t=>list(phone?.tweets,150).filter(p=>p?.id===t.id));
+      if(posts.some(rows=>rows.length!==1))continue;
+      const identity=accountKey(posts[0][0]);
+      if(!identity||posts.some(rows=>accountKey(rows[0])!==identity))continue;
+      if(targets.some(t=>!list(config?.locks,80).some(lock=>lock?.target?.app==='x'&&lock.target.id===t.id&&lock.hidden===true&&!lock.code)))continue;
+      rules.push({id:event.id,identity,targets:targets.map(t=>t.id)});
+    }
+    return rules;
+  }
+  function accountProtected(phone,post){
+    const identity=accountKey(post);
+    return !!identity&&accountRules(phone).some(rule=>rule.identity===identity);
+  }
+  function pinnedSocialIds(phone){
+    const ids=new Set();
+    if(!accountRules(phone).length)return ids;
+    // Keep author-defined X targets and conditions intact when the dynamic
+    // history reaches its display cap; no new persistent fields.
+    for(const lock of list(phone?.interactions?.locks,80))if(lock?.target?.app==='x')ids.add(lock.target.id);
+    for(const event of list(phone?.interactions?.events,40)){
+      for(const t of [event?.when?.target,...list(event?.requires,12).map(c=>c?.target),...list(event?.unlock,12)])
+        if(t?.app==='x')ids.add(t.id);
+    }
+    return ids;
+  }
   function normalize(value,phone=null) {
     if(value == null)return null;
     if (!object(value) || value.version !== 1) return {version:1,locks:[],events:[],invalid:true};
@@ -87,6 +123,7 @@
       unlock.forEach((item,j)=>{
         if(checkTarget(item,path+'.unlock['+j+']') && !locked.has(key(item)))issue(path+' 解鎖效果必須指向已設定的鎖');
       });
+      if(accountEvent(event.id)&&!accountRules(phone,raw).some(rule=>rule.id===event.id))issue(path+' 帳號發現條件需要同一明確帳號的隱藏貼文');
       validText(event.notification,300,path+'.notification');
       if(!unlock.length && !(typeof event.notification==='string' && event.notification.trim()))issue(path+' 至少需要解鎖效果或通知');
     });
@@ -109,8 +146,15 @@
     if(!t || !list(phone?.[fields[t.app]],150).some(item=>item?.id===t.id))return {exists:false,hidden:true,locked:true,hint:'',password:false};
     const config=normalize(phone.interactions,phone);
     if(config?.invalid)return {exists:true,hidden:true,locked:true,hint:'手機機關設定無效',password:false};
+    const current=progress(phone,state);
+    if(t.app==='x'){
+      const post=list(phone.tweets,150).find(item=>item?.id===t.id);
+      const identity=accountKey(post);
+      if(identity&&accountRules(phone,config).some(rule=>rule.identity===identity&&!current.fired.includes(rule.id)))
+        return {exists:true,hidden:true,locked:true,hint:'',password:false};
+    }
     const lock=config?.locks.find(item=>key(item.target)===key(t));
-    const locked=!!lock && !progress(phone,state).unlocked.includes(key(t));
+    const locked=!!lock && !current.unlocked.includes(key(t));
     return {exists:true,hidden:locked && lock.hidden,locked,hint:locked?lock.hint:'',password:locked && !!lock.code};
   }
   function visibleItems(phone,state,app) {
@@ -158,5 +202,5 @@
     }
     return {ok:true,error:'',changed:JSON.stringify(next)!==JSON.stringify(progress(phone,state)),progress:next,notifications};
   }
-  return Object.freeze({normalize,validate,progress,access,visibleItems,forPrompt,open});
+  return Object.freeze({normalize,validate,progress,access,visibleItems,forPrompt,open,accountProtected,pinnedSocialIds});
 });
