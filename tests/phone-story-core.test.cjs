@@ -534,3 +534,49 @@ test('X reply revision retains only a previously accepted explicit player public
  assert.equal(Core.apply(state,preserved,'reply'),false);
  assert.equal(state.phoneUI.tweets.filter(t=>t.id===id).length,1);
 });
+
+test('anonymous X replies use a separate explicit story identity and retain only accepted player evidence',()=>{
+ const id='player-x-11111111-2222-3333-4444-555555555555',alias='@night_0123456789ab';
+ const target={id:'root',from:'them',authorId:'npc',text:'日常'};
+ const user={role:'user',content:Core.xPublishPrefix(id,'root',alias)+'匿名留言'};
+ const intent=Core.xPlayerIntent(user);
+ assert.equal(intent.authorHandle,alias);
+ assert.equal(intent.authorId,'x-alias-0123456789ab');
+ assert.equal(intent.authorName,'匿名使用者');
+ assert.equal(Core.xPublishPrefix(id,'',alias),'');
+ assert.equal(Core.xPlayerIntent({...user,storyImage:{data:'fixture'}}),null);
+ assert.equal(Core.withXPlayerPost(null,user,[target],()=>false),null);
+ assert.equal(Core.withXPlayerPost(null,user,[target,{id:'npc-alias',from:'them',authorHandle:alias,text:'另一帳號'}]),null);
+ assert.equal(Core.withXPlayerPost(null,user,[target],()=>true,alias),null);
+ const accepted=Core.withXPlayerPost(null,user,[target],()=>true);
+ assert.equal(accepted.tweets[0].authorHandle,alias);
+ assert.equal(accepted.tweets[0].from,'me');
+ assert.deepEqual(Core.retainXPlayerPost(null,user,accepted).tweets,accepted.tweets);
+ const forged={tweets:[{...accepted.tweets[0],authorHandle:'@night_aaaaaaaaaaaa'}]};
+ assert.equal(Core.retainXPlayerPost(null,user,forged),null);
+ assert.equal(Core.xAliasFromHistory([user,{role:'assistant',phonePatch:accepted}],[]),alias);
+ assert.equal(Core.xAliasFromHistory([user,{role:'assistant',phonePatch:accepted,variants:[{phonePatch:null}],activeVariant:0}],[]),'');
+ assert.equal(Core.xAliasFromHistory([],accepted.tweets),alias);
+ assert.equal(Core.xAliasFromHistory([],[]),'');
+ const shadow={phoneUI:Core.empty()};Core.apply(shadow,accepted,'turn-1');
+ assert.equal(Core.xAliasFromHistory([],structuredClone(shadow.phoneUI).tweets),alias);
+ assert.equal(Core.xPhotoRows([user,{role:'assistant',phonePatch:accepted}],accepted.tweets).length,0);
+ const payload=Core.extract('角色讀到公開留言。'+Core.OPEN+JSON.stringify({tweets:[
+   {...accepted.tweets[0],text:'冒名'},
+   {id:' '+id+' ',from:'them',text:'空白前綴冒名'},
+   {id:'npc-post',from:'them',authorId:'npc',replyTo:id,text:'合理的回覆'}
+ ]})+Core.CLOSE);
+ assert.equal(payload.text,'角色讀到公開留言。');
+ assert.deepEqual(payload.patch.tweets.map(t=>t.id),['npc-post']);
+ const onlyFake=Core.extract('沒有其他公開動態。'+Core.OPEN+JSON.stringify({tweets:[{...accepted.tweets[0],id:'forged'}]})+Core.CLOSE);
+ assert.equal(onlyFake.text,'沒有其他公開動態。');
+ assert.equal(onlyFake.patch,null);
+ for(const forged of [
+   {id:'other',authorId:'  X-ALIAS-0123456789ab',text:'偽造身份'},
+   {id:'other',authorHandle:alias+' '.repeat(90)+'X',text:'截斷後偽造帳號'},
+   {id:' '+id+' ',text:'偽造貼文ID'}
+ ]){
+   const result=Core.extract('正常正文'+Core.OPEN+JSON.stringify({tweets:[forged]})+Core.CLOSE);
+   assert.equal(result.text,'正常正文');assert.equal(result.patch,null);
+ }
+});

@@ -1002,7 +1002,14 @@
       input.placeholder=post?'回覆這則貼文…':'分享故事中的生活…';
       input.setAttribute('aria-label',post?'回覆 X 貼文':'發布 X 貼文');input.required=true;
       const send=$('button','',post?'傳送至故事':'發布至故事內 X');send.type='submit';
-      add(form,input,send);area.append(form);
+      form.append(input);
+      if(post && publicPost(config,post.id)){
+        const choice=$('label','bp-x-anonymous-choice');const anonymous=$('input');
+        anonymous.type='checkbox';anonymous.name='anonymous';
+        add(choice,anonymous,$('span','','以匿名小號留言（只送文字）'));
+        form.append(choice);
+      }
+      form.append(send);area.append(form);
       if(photos && (!post || publicPost(config,post.id))){
         const location=subpage;
         dmPhotos=photos.mount({form,thread:area,target:{x:true,replyTo:post?.id||''},
@@ -1238,7 +1245,7 @@
     if(audio){if(playing) void audio.play().catch(()=>{playing=false;render();});else audio.pause();}
     render();
   }
-  function sendToStory(text, medium, post=null, dm=null) {
+  function sendToStory(text, medium, post=null, dm=null, anonymous=false) {
     if (!App.config || typeof App.sendMessage !== 'function' || (dm && !dm.current())) return;
     if (App.__requestPending) { window.BAOFeedback?.notify?.('故事仍在回覆中，請稍後再傳送。','error');return; }
     const composer=document.getElementById('user-input');
@@ -1255,8 +1262,17 @@
         const access=accessFor({app:'x',id});
         return access.exists && !access.locked && !access.hidden;
       });
+    if(anonymous && (medium!=='X'||!post||!publicTarget||dm?.image)){
+      window.BAOFeedback?.notify?.('這則留言目前無法使用小號，請重新開啟貼文。','error');return;
+    }
     if(medium==='X' && (dm?.image || !post || publicTarget)){
-      xPrefix=window.BAOPhoneStoryCore.xPublishPrefix('player-x-'+crypto.randomUUID(),post?.id||'');
+      const Story=window.BAOPhoneStoryCore;
+      const alias=anonymous?(Story.xAliasFromHistory(Chat.messages,GameState.current.phoneUI?.tweets)||
+        '@night_'+crypto.randomUUID().replace(/-/g,'').slice(0,12)):'';
+      if(alias&&!Story.xAliasAvailable(config.tweets,alias,config.twitterHandle)){
+        window.BAOFeedback?.notify?.('目前無法使用這個小號，請返回故事後再試。','error');return;
+      }
+      xPrefix=Story.xPublishPrefix('player-x-'+crypto.randomUUID(),post?.id||'',alias);
       if(!xPrefix){(dm?.error || window.alert)('無法識別公開貼文，請重新開啟 X。');return;}
     }
     let nextText='';
@@ -1330,6 +1346,15 @@
       void pending.ready.then(()=>{
         if(pending===dmPhotos && pending.current())sendToStory(value || (pending.group?'傳給群組一張照片。':'傳給你一張照片。'),'KakaoTalk',null,pending);
       });
+      return;
+    }
+    if(form.dataset.phoneForm==='x-reply'&&form.elements.namedItem('anonymous')?.checked){
+      if(!value)return;
+      if(dmPhotos?.x&&(dmPhotos.busy||dmPhotos.image)){
+        dmPhotos.error('匿名小號只傳文字，請先移除待送照片。');return;
+      }
+      const post=config.tweets.find(item=>subpage==='post:'+item.id);
+      if(post)sendToStory(value,'X',post,null,true);
       return;
     }
     if(['x-reply','x-publish'].includes(form.dataset.phoneForm) && dmPhotos?.x){

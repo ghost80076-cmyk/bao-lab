@@ -65,7 +65,7 @@
     const candidate=Core.isCall(user) ? callPatch(parsed.patch,user) : voiceScope ? Core.restrictVoiceReply(parsed.patch,voiceScope) : source?.apps.includes('x') ? Core.withXPlayerPost(parsed.patch,user,source.tweets,id=>{
       const access=window.BAOPhoneInteractionCore?.access(source,GameState.current.phoneInteractions,{app:'x',id});
       return !access || (access.exists && !access.locked && !access.hidden);
-    }) : parsed.patch;
+    },source.twitterHandle) : parsed.patch;
     const patch=scopedActivity(candidate,user,parsed.text,voiceScope);
     const message = originalAdd(role, parsed.text);
     if (patch) {
