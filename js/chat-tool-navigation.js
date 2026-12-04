@@ -314,6 +314,36 @@
         if (slots) destination.append(slots);
         return;
       }
+      if (source.dataset.baoOpen === 'story-tools' && window.BAOStoryTools?.open) {
+        const backdrop = document.getElementById('bao-chat-tool-drawer');
+        const dialog = backdrop?.querySelector('[role="dialog"]');
+        const body = backdrop?.querySelector('.bao-chat-tool-dialog-body');
+        const search = backdrop?.querySelector('#bao-tool-search');
+        const snapshot = {
+          overview: dialog?.dataset.controlView === 'overview',
+          query: search?.value || '',
+          scroll: body?.scrollTop || 0,
+          groups: [...(body?.querySelectorAll('details[data-chat-tool-group]') || [])].map(group => [group.dataset.chatToolGroup, group.open])
+        };
+        const story = window.GameState?.current;
+        closeDrawer();
+        return window.BAOStoryTools.open({ returnTo: () => {
+          if (!document.getElementById('chat-view')?.classList.contains('active') || window.GameState?.current !== story) return;
+          openDrawer({ overview: snapshot.overview });
+          const restored = document.getElementById('bao-chat-tool-drawer');
+          const restoredBody = restored?.querySelector('.bao-chat-tool-dialog-body');
+          const restoredSearch = restored?.querySelector('#bao-tool-search');
+          for (const [id, isOpen] of snapshot.groups) {
+            const group = [...(restoredBody?.querySelectorAll('details[data-chat-tool-group]') || [])].find(node => node.dataset.chatToolGroup === id);
+            if (group) group.open = isOpen;
+          }
+          if (restoredSearch) {
+            restoredSearch.value = snapshot.query;
+            restoredSearch.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          if (restoredBody) restoredBody.scrollTop = snapshot.scroll;
+        }});
+      }
       closeDrawer();
       if (source.isConnected) source.click();
       else window.alert('此功能正在載入，請稍後再試。');
