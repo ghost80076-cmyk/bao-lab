@@ -320,8 +320,14 @@
     const time = storyClock?.time || config.storyTime || now.toLocaleTimeString(config.locale, {hour:'2-digit',minute:'2-digit',hour12:false});
     const date = storyClock?.date || config.storyDate || new Intl.DateTimeFormat(config.locale, {month:'long',day:'numeric',weekday:'long'}).format(now);
     root.querySelectorAll('[data-phone-clock]').forEach(node => { if (node.textContent !== time) node.textContent = time; });
-    root.querySelectorAll('[data-phone-date]').forEach(node => { if (node.textContent !== date) node.textContent = date; });
     const sourceLabel = storyClock || config.storyTime || config.storyDate ? '故事時間' : '裝置時間';
+    root.querySelectorAll('[data-phone-date]').forEach(node => {
+      // A source placeholder is not a calendar date. Keep the source label
+      // but never show the same placeholder twice or invent a story date.
+      const displayed = date === sourceLabel ? '' : date;
+      if (node.textContent !== displayed) node.textContent = displayed;
+      node.hidden = !displayed;
+    });
     root.querySelectorAll('[data-phone-clock-source]').forEach(node => { if (node.textContent !== sourceLabel) node.textContent = sourceLabel; });
   }
   const wallpaper = node => {
@@ -440,7 +446,7 @@
       $('div','bp-muted','最高 '+(config.weather.high||'—')+'  最低 '+(config.weather.low||'—')));
     const agenda=$('section','bp-widget');
     add(agenda,$('div','bp-widget-label','行程'));
-    (config.events.length?config.events.slice(0,2):[{time:'—',title:'沒有行程'}]).forEach(ev=>
+    (config.events.length?config.events:[{time:'—',title:'沒有行程'}]).forEach(ev=>
       add(agenda,$('div','bp-agenda',(ev.time||'')+'  '+(ev.title||''))));
     add(widgets,weather,agenda);
     const details=$('details','bp-home-details');
