@@ -317,3 +317,69 @@ for (const width of [320,390,1280]) {
     await page.screenshot({path:'test-results/studio-eight-categories-'+width+'.png'});
   });
 }
+
+for (const width of [320,390,1280]) {
+  test('live display preview is read-only and separates player-facing presentation at '+width+'px', async ({page}) => {
+    await page.setViewportSize({width,height:844});
+    let coverRequests=0;
+    await page.route('https://preview-test.example/cover.png',route=>{
+      coverRequests++;
+      return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="purple"/></svg>'});
+    });
+    await page.goto('./character-studio.html');
+    const preview=page.locator('#studio-display-preview');
+    await expect(preview).toHaveAttribute('data-ready','true');
+    await expect(preview.locator('[data-display-name]')).toHaveText((await page.locator('[name="name"]').inputValue()).trim() || '未命名作品');
+    await page.locator('[name="name"]').fill('');
+    await page.locator('[name="name"]').blur();
+    await expect(preview.locator('[data-display-name]')).toHaveText('未命名作品');
+    await expect(preview.locator('[data-display-cover]')).toHaveAttribute('src','assets/bao-bun.svg');
+    const fill=async (name,value)=>{
+      const input=page.locator('[name="'+name+'"]');
+      await input.fill(value);
+      await input.blur();
+    };
+    await fill('name','雨港的故事');
+    await fill('description','<img src=x onerror="window.__displayPreviewExecuted=1">\n第二段簡介');
+    await fill('quote','今晚，雨會停嗎？');
+    await fill('tags','都市，日常,港口,四,五,六,七,八,九');
+    await page.locator('[name="rating"]').selectOption('adult');
+    await page.locator('[name="category"]').selectOption('female');
+    await expect(preview.locator('[data-display-name]')).toHaveText('雨港的故事');
+    await expect(preview.locator('[data-display-description]')).toContainText('<img src=x');
+    await expect(preview.locator('[data-display-quote]')).toHaveText('今晚，雨會停嗎？');
+    await expect(preview.locator('[data-display-tags] span')).toHaveCount(8);
+    await expect(preview.locator('[data-display-rating]')).toHaveText('成熟內容');
+    await expect(preview.locator('[data-display-category]')).toHaveText('女性向');
+    expect(await page.evaluate(()=>window.__displayPreviewExecuted)).toBeUndefined();
+    await fill('avatar','https://preview-test.example/cover.png');
+    await expect(preview.locator('[data-display-load-cover]')).toBeVisible();
+    expect(coverRequests).toBe(0);
+    const before=await page.evaluate(()=>BAOCharacterStudio.readCard());
+    await preview.locator('[data-display-load-cover]').click();
+    await expect(preview.locator('[data-display-cover]')).toHaveAttribute('src','https://preview-test.example/cover.png');
+    expect(coverRequests).toBeGreaterThanOrEqual(1);
+    expect(await page.evaluate(()=>BAOCharacterStudio.readCard())).toEqual(before);
+    await fill('avatar','javascript:alert(1)');
+    await expect(preview.locator('[data-display-cover]')).toHaveAttribute('src','assets/bao-bun.svg');
+    await expect(preview.locator('[data-display-load-cover]')).toBeHidden();
+    await fill('avatar','');
+    await page.evaluate(()=>BAOCharacterStudioFlow.go('core'));
+    await fill('system_prompt','絕不能出現在展示中的核心文字');
+    await page.evaluate(()=>BAOCharacterStudioFlow.go('advanced'));
+    await fill('creator_notes','作者私人備註內容');
+    await page.evaluate(()=>BAOCharacterStudioFlow.go('basic'));
+    await expect(preview).not.toContainText('絕不能出現在展示中的核心文字');
+    await expect(preview).not.toContainText('作者私人備註內容');
+    await expect(page.locator('#studio-preview')).toBeHidden();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+    await preview.scrollIntoViewIfNeeded();
+    await page.screenshot({path:'test-results/studio-display-preview-'+width+'.png'});
+    await page.locator('[data-studio-quick-save]').click();
+    await expect(page.locator('#studio-status')).toContainText('草稿已儲存');
+    await page.reload();
+    await page.locator('.studio-draft-row .studio-draft').first().click();
+    await expect(preview.locator('[data-display-name]')).toHaveText('雨港的故事');
+    await expect(preview.locator('[data-display-quote]')).toHaveText('今晚，雨會停嗎？');
+  });
+}
