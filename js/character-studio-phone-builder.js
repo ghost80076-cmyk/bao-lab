@@ -131,7 +131,7 @@
     for(const post of safeArray(data.tweets)){
       const key=socialAccountKey(post);
       if(!key)continue;
-      if(!accounts.has(key))accounts.set(key,{label:(post.authorName||post.authorHandle)+' · '+post.authorHandle,posts:[]});
+      if(!accounts.has(key))accounts.set(key,{label:post.authorName && post.authorName!==post.authorHandle ? post.authorName+' · '+post.authorHandle : post.authorHandle,posts:[]});
       accounts.get(key).posts.push(post);
     }
     return accounts;

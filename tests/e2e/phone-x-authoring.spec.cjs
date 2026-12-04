@@ -123,6 +123,7 @@ test('studio account discovery batches existing hidden posts into one original s
   }));
   await page.getByText('讓裏帳隨故事被發現（選填）',{exact:true}).click();
   await page.locator('[data-phone-discovery-account]').selectOption(JSON.stringify(['alias','@night']));
+  await expect(page.locator('[data-phone-discovery-account] option:checked')).toHaveText('@night（2 則）');
   await page.locator('[data-phone-discovery-source]').selectOption('notes|clue');
   await page.locator('[data-phone-add-discovery]').click();
   const raw=await page.locator('[name=phone_ui_json]').inputValue();
