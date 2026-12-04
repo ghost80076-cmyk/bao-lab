@@ -737,3 +737,26 @@
     color:var(--yoru-story-text,var(--story-text));background:var(--yoru-control,var(--yoru-tool-raised));border:1px solid var(--story-border);
   }
 }
+
+/* Narrow reading composer: reclaim writing width without removing either
+   shortcut or shrinking touch targets. Keep the cancellation action separate. */
+@media(max-width:430px){
+  #chat-view.active.bao-player-reading-v2[data-bao-surface="play"] .composer{
+    gap:4px!important;
+    padding-inline:6px!important;
+  }
+  #chat-view.active.bao-player-reading-v2[data-bao-surface="play"] .composer #user-input{
+    padding-inline:10px!important;
+    flex:1 1 0!important;
+  }
+  #chat-view.active.bao-player-reading-v2[data-bao-surface="play"] .composer button[data-send-message]:not(.story-cancel-generation){
+    box-sizing:border-box;
+    flex:0 0 44px!important;
+    width:44px!important;
+    min-width:44px!important;
+    max-width:44px!important;
+    padding-inline:3px!important;
+    font-size:14px!important;
+    white-space:nowrap;
+  }
+}
