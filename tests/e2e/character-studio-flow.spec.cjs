@@ -324,11 +324,14 @@ for (const width of [320,390,1280]) {
     let coverRequests=0;
     await page.route('https://preview-test.example/cover.png',route=>{
       coverRequests++;
-      return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jSvoAAAAASUVORK5CYII=','base64')});
+      return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="purple"/></svg>'});
     });
     await page.goto('./character-studio.html');
     const preview=page.locator('#studio-display-preview');
     await expect(preview).toHaveAttribute('data-ready','true');
+    await expect(preview.locator('[data-display-name]')).toHaveText((await page.locator('[name="name"]').inputValue()).trim() || '未命名作品');
+    await page.locator('[name="name"]').fill('');
+    await page.locator('[name="name"]').blur();
     await expect(preview.locator('[data-display-name]')).toHaveText('未命名作品');
     await expect(preview.locator('[data-display-cover]')).toHaveAttribute('src','assets/bao-bun.svg');
     const fill=async (name,value)=>{
