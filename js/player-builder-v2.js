@@ -7,7 +7,7 @@
   if (!document.querySelector('link[href^="css/player-builder-v2.css"]')) {
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/player-builder-v2.css?v=8";
+    link.href = "css/player-builder-v2.css?v=9";
     document.head.appendChild(link);
   }
   const view = document.getElementById("builder-view");
@@ -133,6 +133,7 @@
         personalNote.textContent = selected ? "已沿用我的模型連線，可直接開始；修改模型或連線後可重新選用。" : "可選用「我的」既有連線，或自行設定這個故事。";
       }
     }
+    syncGoogleFreeStart();
     const quickIntro = $("bao-quick-intro");
     const progressNote = $("bao-first-run-ai-note");
     if (quickIntro && view.dataset.baoSetup === "quick") {
@@ -207,6 +208,159 @@
     select.dispatchEvent(new Event("change", { bubbles: true }));
     return true;
   };
+  // Optional new-player shortcut. The existing builder owns provider, model,
+  // credential and story creation; this card never stores another key.
+  const FREE_GOOGLE_MODEL = "gemini-3.8-flash";
+  const FREE_GOOGLE_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+  let googleFreeChosen = false;
+  let googleFreeBusy = false;
+  let googleFreeRevision = 0;
+  let googleFreeWasActive = false;
+  let googleKeyAnchor = null;
+  const googleFreePreset = item => item.provider === "gemini" && item.protocol === "gemini"
+    && item.model === FREE_GOOGLE_MODEL && item.base_url === FREE_GOOGLE_BASE;
+  const googleFreeRoute = () => provider()?.value === "gemini"
+    && $("model-id")?.value === FREE_GOOGLE_MODEL && $("base-url")?.value === FREE_GOOGLE_BASE
+    && googleFreePreset(App.getSelectedPreset?.() || {});
+  const googleFreeQuick = () => view.classList.contains("active") && view.dataset.baoSetup === "quick"
+    && !$("bao-demo-mode")?.checked;
+  const googleFreeStatus = message => {
+    const status = $("bao-google-free-status");
+    if (status) status.textContent = window.BAOSiteI18n?.t?.(message) || message;
+  };
+  function syncGoogleFreeStart() {
+    const card = $("bao-google-free-start");
+    if (!card) return;
+    const active = googleFreeQuick();
+    if (googleFreeWasActive && !active) {
+      googleFreeRevision++;
+      googleFreeChosen = false;
+      googleFreeStatus("");
+    }
+    googleFreeWasActive = active;
+    if (googleFreeChosen && !googleFreeRoute()) {
+      googleFreeRevision++;
+      googleFreeChosen = false;
+      googleFreeStatus("");
+    }
+    const field = $("api-key");
+    const label = field?.closest("label");
+    const slot = $("bao-google-free-key-slot");
+    const chosen = active && googleFreeChosen;
+    // Move the original password input (not a copy), and restore its exact
+    // original position when leaving this optional shortcut.
+    if (chosen && label && slot && !slot.contains(label)) slot.append(label);
+    if (!chosen && label && googleKeyAnchor && slot?.contains(label)) googleKeyAnchor.after(label);
+    card.hidden = !active || !(App.modelPresets || []).some(googleFreePreset)
+      || (!chosen && (Boolean(field?.value?.trim()) || window.BAOChatAPISettings?.hasBuilderPersonal?.()));
+    if (slot) slot.hidden = !chosen;
+    const choose = $("bao-google-free-choose");
+    if (choose) choose.hidden = chosen;
+    const verify = $("bao-google-free-verify");
+    if (verify) {
+      verify.hidden = !chosen;
+      verify.disabled = googleFreeBusy;
+    }
+  }
+  function chooseGoogleFreeStart() {
+    if (!googleFreeQuick() || $("api-key")?.value?.trim() && !googleFreeChosen
+        || window.BAOChatAPISettings?.hasBuilderPersonal?.()) return false;
+    if (!choosePreset(googleFreePreset) || !googleFreeRoute()) return false;
+    guideSession.connectionChoice = "byok";
+    guideSession.providerChoice = "gemini";
+    googleFreeChosen = true;
+    googleFreeStatus("");
+    sync();
+    window.BAOStoryStartReadiness?.sync?.();
+    renderGuide();
+    return true;
+  }
+  async function verifyGoogleFreeStart() {
+    if (googleFreeBusy || !googleFreeChosen || !googleFreeQuick() || !googleFreeRoute()) return;
+    const key = String($("api-key")?.value || "").trim();
+    if (!key) {
+      googleFreeStatus("請先貼上 Google 金鑰。");
+      $("api-key")?.focus();
+      return;
+    }
+    const diagnostic = window.BAOProviderDiagnostics;
+    if (!diagnostic?.runQuickConfig) {
+      googleFreeStatus("連線檢查尚未就緒，請再試一次。");
+      return;
+    }
+    const before = App.activeCharacter;
+    const revision = googleFreeRevision;
+    // Pin the official endpoint and model; do not probe a custom URL or
+    // send a different provider's configuration, story data or helper keys.
+    const config = { type: "gemini", protocol: "gemini", route: "official",
+      model: FREE_GOOGLE_MODEL, baseUrl: FREE_GOOGLE_BASE, key };
+    googleFreeBusy = true;
+    syncGoogleFreeStart();
+    googleFreeStatus("正在向 Google 驗證連線…");
+    try {
+      const result = await diagnostic.runQuickConfig(config);
+      if (revision !== googleFreeRevision || before !== App.activeCharacter || !googleFreeChosen
+          || !googleFreeQuick() || !googleFreeRoute() || key !== String($("api-key")?.value || "").trim()) return;
+      if (!result?.ok) {
+        googleFreeStatus(result?.standard?.category === "rate_limit"
+          ? "Google 額度或使用頻率受限，請確認額度後再試。"
+          : "Google 連線未成功，請確認金鑰、額度與模型權限後再試。");
+        return;
+      }
+      const current = App.collectConfig?.().api;
+      if (!current || current.type !== "gemini" || current.protocol !== "gemini"
+          || current.model !== FREE_GOOGLE_MODEL || current.baseUrl !== FREE_GOOGLE_BASE || current.key !== key) {
+        googleFreeStatus("連線設定已變更，請重新確認。");
+        return;
+      }
+      googleFreeStatus("Google 連線成功。");
+      $("start-story")?.click();
+    } catch (_) {
+      if (revision === googleFreeRevision) googleFreeStatus("Google 連線未成功，請確認金鑰、額度與模型權限後再試。");
+    } finally {
+      googleFreeBusy = false;
+      syncGoogleFreeStart();
+    }
+  }
+  function ensureGoogleFreeStart() {
+    if ($("bao-google-free-start")) return;
+    const grid = step.querySelector(".api-primary-grid");
+    const label = $("api-key")?.closest("label");
+    if (!grid || !label || label.parentElement !== grid) return;
+    googleKeyAnchor = document.createComment("original builder key position");
+    label.before(googleKeyAnchor);
+    const card = document.createElement("section");
+    card.id = "bao-google-free-start";
+    card.className = "bao-google-free-start wide";
+    card.hidden = true;
+    card.innerHTML = `
+      <h4>使用自己的免費 AI 額度</h4>
+      <p>透過 Google 帳號申請 API 金鑰。符合 Google 免費方案資格時，不需要儲值夜灣燈火。</p>
+      <a class="bao-google-free-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">申請免費金鑰</a>
+      <button type="button" class="secondary" id="bao-google-free-choose">已有金鑰，開始設定</button>
+      <div id="bao-google-free-key-slot" hidden></div>
+      <button type="button" class="primary" id="bao-google-free-verify" hidden>驗證並開始遊玩</button>
+      <p id="bao-google-free-status" role="status" aria-live="polite"></p>
+      <p class="bao-google-free-note">推薦 Gemini 3.8 Flash。驗證會使用一次 Google 請求；實際額度、資格與費用由 Google 帳戶決定。免費方案的內容可能用於改善 Google 產品，勿傳送私密或機密資訊。</p>
+      <p class="bao-google-free-note">僅限符合 Google 使用資格的成年使用者。<a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">服務條款</a> · <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">查看額度</a></p>`;
+    grid.prepend(card);
+    card.querySelector(".bao-google-free-link").addEventListener("click", () => chooseGoogleFreeStart());
+    $("bao-google-free-choose").addEventListener("click", () => {
+      if (chooseGoogleFreeStart()) $("api-key")?.focus();
+    });
+    $("bao-google-free-verify").addEventListener("click", verifyGoogleFreeStart);
+    for (const id of ["api-type", "model-select", "model-id", "base-url", "api-key", "bao-demo-mode"]) {
+      for (const event of ["input", "change"]) $(id)?.addEventListener(event, () => {
+        googleFreeRevision++;
+        googleFreeStatus("");
+        syncGoogleFreeStart();
+      });
+    }
+    new MutationObserver(syncGoogleFreeStart).observe(view, {
+      attributes: true, attributeFilter: ["class", "data-bao-setup"]
+    });
+  }
+
   const chooseFriendlyProvider = value => {
     guideSession.connectionChoice = "byok";
     guideSession.providerChoice = value;
@@ -563,6 +717,7 @@
     const heading = step.querySelector("h3");
     if (heading) heading.textContent = "模型連線";
     markFields();
+    ensureGoogleFreeStart();
     sync();
   };
 
