@@ -323,14 +323,14 @@
       return setStatus('故事機關已達容量上限，未變更任何內容。','warn');
     data.interactions={...(prior||{}),version:1,
       locks:[...locks,...unlock.map(target=>({target,hidden:true,code:'',hint:''}))],
-      events:[...events,{id:nextId('event','discover-account',events),when:{action:'read',target:source},requires:[],unlock,notification:''}]};
+      events:[...events,{id:nextId('event',q('[data-phone-discovery-live]')?.checked?'discover-account-live':'discover-account',events),when:{action:'read',target:source},requires:[],unlock,notification:''}]};
     const normalized=core.normalize(data);
     const puzzles=window.BAOPhoneInteractionCore;
     if(!normalized||!puzzles||normalized.interactions?.invalid||
       puzzles.validate({...normalized,interactions:data.interactions}).length)
       return setStatus('故事機關或引用有誤，未儲存本次設定。','warn');
     ensureApp(data,'x');ensureApp(data,source.app);
-    write(data,'已設定 '+unlock.length+' 則初始貼文：讀取指定線索後一起出現。');
+    write(data,q('[data-phone-discovery-live]')?.checked?'已設定帳號發現條件：初始與後續同帳號動態均須先發現。':'已設定 '+unlock.length+' 則初始貼文：讀取指定線索後一起出現。');
   });
 
   q('[data-phone-add-lock]')?.addEventListener('click',()=>{

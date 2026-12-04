@@ -155,3 +155,24 @@ test('studio account discovery batches existing hidden posts into one original s
   await expect(page.locator('[name=id]')).toHaveValue('social-discovery-e2e');
   expect(await page.evaluate(()=>BAOCharacterStudio.toExport().presentation.phone_ui.interactions)).toEqual(result.phone.interactions);
 });
+
+test('Studio ongoing account discovery is an explicit optional choice using the existing event format',async({page})=>{
+  await page.goto('/character-studio.html');
+  await page.waitForFunction(()=>window.BAOCharacterStudioPhoneBuilder && window.BAOStudioSimpleCreate);
+  await page.getByRole('button',{name:'全部欄位'}).click();
+  await page.locator('[name=phone_ui_enabled]').check();
+  await page.locator('.studio-phone-raw > summary').click();
+  await page.locator('[name=phone_ui_json]').fill(JSON.stringify({apps:['x','notes'],tweets:[
+    {id:'night',authorId:'alias',authorHandle:'@night',text:'隱藏'}
+  ],notes:[{id:'clue',title:'線索',text:'發現'}]}));
+  await page.getByText('讓裏帳隨故事被發現（選填）',{exact:true}).click();
+  await page.locator('[data-phone-discovery-account]').selectOption(JSON.stringify(['alias','@night']));
+  await page.locator('[data-phone-discovery-source]').selectOption('notes|clue');
+  await expect(page.locator('[data-phone-discovery-live]')).not.toBeChecked();
+  await page.locator('[data-phone-discovery-live]').check();
+  await page.locator('[data-phone-add-discovery]').click();
+  const raw=JSON.parse(await page.locator('[name=phone_ui_json]').inputValue());
+  expect(raw.interactions.events[0].id).toBe('event-discover-account-live');
+  expect(raw.interactions.locks[0].hidden).toBe(true);
+  expect(await page.evaluate(raw=>BAOPhoneInteractionCore.validate(raw),raw)).toEqual([]);
+});
