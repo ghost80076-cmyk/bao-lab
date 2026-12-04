@@ -130,7 +130,7 @@ test('X social events keep independent authors, replies and shared story event r
   assert.equal(all[1].sourceKind,'witness');
   assert.equal(all[2].replyTo,'campus-1');
   assert.equal(all[2].authorName,'同學 B');
-  assert.equal(Core.notifications(state.phoneUI).length,1);
+  assert.deepEqual(Core.notifications(state.phoneUI).map(n=>[n.app,n.targetId]),[['x','campus-1'],['x','reply-1']]);
 });
 
 test('X auto-IDs stay stable on replay and outgoing replies do not create incoming notifications', () => {
@@ -139,6 +139,7 @@ test('X auto-IDs stay stable on replay and outgoing replies do not create incomi
   assert.equal(Core.apply(state,patch,'message-7'),true);
   const first=state.phoneUI.tweets[0].id;
   assert.match(first,/^turn-message-7-0$/);
+  assert.equal(Core.notifications(state.phoneUI)[0].targetId,first);
   assert.equal(Core.apply(state,patch,'message-7'),false);
   const rebuilt={};
   assert.equal(Core.apply(rebuilt,patch,'message-7'),true);

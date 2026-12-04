@@ -209,7 +209,9 @@
     if(!access.locked && !commitOpen(target))return;
     if(!access.locked && !markNotices(item=>item.app===app && item.targetId===id))return;
     page=app;
-    if(app==='kakao'){activeThread=id;subpage='chat';}else subpage=id;
+    if(app==='kakao'){activeThread=id;subpage='chat';}
+    else if(app==='x'){xAccountReturn='';subpage='post:'+id;}
+    else subpage=id;
     render();
   }
   function renderGate(area,target) {
@@ -1418,6 +1420,7 @@
       if(!post)return;
       const access=accessFor({app:'x',id});
       if(!access.locked && !commitOpen({app:'x',id}))return;
+      if(!access.locked && !markNotices(item=>item.app==='x'&&item.targetId===id))return;
       xAccountReturn=accountOrigin;
       page='x';subpage='post:'+id;render();return;
     }

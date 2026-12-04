@@ -783,3 +783,53 @@ test('story social accounts browse only visible posts of the selected explicit i
   expect(await overlay.locator('.bp-x-account-profile').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await page.screenshot({path:'test-results/story-social-account-390.png'});
 });
+
+test('X notices open the exact visible post and clear only its own unread marker',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await ready(page);
+  await page.evaluate(({OPEN,CLOSE})=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,apps:['x'],tweets:[
+      {id:'hidden-x',authorHandle:'@secret',text:'隱藏帳號正文'},
+      {id:'locked-x',authorHandle:'@locked',text:'密碼解鎖正文'}
+    ],interactions:{version:1,locks:[
+      {target:{app:'x',id:'hidden-x'},hidden:true},
+      {target:{app:'x',id:'locked-x'},code:'0427'}]}});
+    Chat.add('user','故事時間向前。');
+    Chat.add('assistant','手機有新動態。'+OPEN+JSON.stringify({tweets:[
+      {id:'public-x',authorId:'npc',authorHandle:'@night',text:'可閱讀的公開貼文'},
+      {id:'hidden-x',authorHandle:'@secret',text:'隱藏帳號正文'},
+      {id:'locked-x',authorHandle:'@locked',text:'密碼解鎖正文'}
+    ]})+CLOSE);
+    App.saveStory(false);
+    window.__socialNoticeSends=0;App.sendMessage=()=>{window.__socialNoticeSends++;};
+  },{OPEN,CLOSE});
+  const overlay=page.locator('.bao-phone-overlay');
+  await expect(page.locator('#bao-phone-launch')).toHaveAttribute('data-unread','2');
+  await page.locator('#bao-phone-launch').click();
+  await expect(overlay.locator('.bp-notification')).toHaveCount(2);
+  await expect(overlay).not.toContainText('@secret');
+  const notices=await page.evaluate(()=>BAOPhoneStoryCore.notifications(GameState.current.phoneUI));
+  const notice=target=>overlay.locator('[data-phone-action="notice:'+notices.find(n=>n.targetId===target).id+'"]');
+  await notice('public-x').click();
+  await expect(overlay.locator('.bp-app-header strong')).toHaveText('貼文與回覆');
+  await expect(overlay.locator('.bp-tweet').first()).toContainText('可閱讀的公開貼文');
+  await expect(overlay).not.toContainText('隱藏帳號正文');
+  expect(await page.evaluate(()=>GameState.current.phoneInteractions.read)).toContain('x:public-x');
+  await page.screenshot({path:'test-results/social-notice-exact-post-390.png'});
+  await overlay.locator('.bp-home-handle').click();
+  await overlay.locator('[data-phone-action="notifications"]').click();
+  await notice('locked-x').click();
+  await expect(overlay.locator('.bp-unlock-form')).toBeVisible();
+  await expect(overlay).not.toContainText('密碼解鎖正文');
+  expect(await page.evaluate(()=>GameState.current.phoneUI.notifications.find(n=>n.targetId==='locked-x').read)).toBe(false);
+  await overlay.getByLabel('故事密碼',{exact:true}).fill('0427');
+  await overlay.getByRole('button',{name:'解鎖',exact:true}).click();
+  await expect(overlay.locator('.bp-tweet').first()).toContainText('密碼解鎖正文');
+  const result=await page.evaluate(()=>({notices:Storage.loadStory().state.phoneUI.notifications,prompt:App.buildSystemPrompt(),sends:window.__socialNoticeSends}));
+  expect(result.notices.find(n=>n.targetId==='public-x').read).toBe(true);
+  expect(result.notices.find(n=>n.targetId==='locked-x').read).toBe(true);
+  expect(result.notices.find(n=>n.targetId==='hidden-x').read).toBe(false);
+  expect(result.prompt).not.toContain('密碼解鎖正文');
+  expect(result.prompt).not.toContain('隱藏帳號正文');
+  expect(result.sends).toBe(0);
+});
