@@ -156,3 +156,63 @@ test('explicit ongoing discovery gates same-account later posts but not legacy i
   const invalid=structuredClone(original);invalid.interactions.events[0].unlock=[target('x','other')];
   assert.ok(Core.validate(invalid).length);
 });
+
+test('an incomplete social identity cannot bypass any matching opted-in discovery boundary',()=>{
+  const Story=require('../js/phone-story-core.js');
+  const authored=Phone.normalize({apps:['x','notes'],
+    notes:[{id:'clue-a',text:'線索 A'},{id:'clue-b',text:'線索 B'}],
+    tweets:[
+      {id:'seed-a',authorId:'npc',authorHandle:'@night_a',text:'SECRET_A'},
+      {id:'seed-b',authorId:'npc',authorHandle:'@night_b',text:'SECRET_B'}
+    ],
+    interactions:{version:1,locks:[
+      {target:target('x','seed-a'),hidden:true},{target:target('x','seed-b'),hidden:true}
+    ],events:[
+      {id:'event-discover-account-live',when:{action:'read',target:target('notes','clue-a')},unlock:[target('x','seed-a')]},
+      {id:'event-discover-account-live-2',when:{action:'read',target:target('notes','clue-b')},unlock:[target('x','seed-b')]}
+    ]}});
+  const overlay={version:1,tweets:[
+    {id:'id-only',authorId:'npc',text:'SECRET_ID_ONLY'},
+    {id:'handle-only',authorHandle:'@night_a',text:'SECRET_HANDLE_ONLY'},
+    {id:'whitespace',authorId:'npc',authorHandle:' @night_a ',text:'SECRET_WHITESPACE'},
+    {id:'public-handle',authorId:'npc',authorHandle:'@day',text:'public day'},
+    {id:'public-id',authorId:'other',authorHandle:'@night_a',text:'different explicit account'},
+    {id:'legacy',text:'legacy post'},
+    {id:'player',from:'me',authorId:'npc',text:'explicit player post'}
+  ]};
+  const phone=Story.mergeDisplay(authored,overlay),before=JSON.stringify(phone);
+  assert.deepEqual(Core.validate(phone),[]);
+  const ids=state=>Core.visibleItems(phone,state,'x').map(t=>t.id);
+  assert.deepEqual(ids(null),['public-handle','public-id','legacy','player']);
+  for(const id of ['id-only','handle-only','whitespace']){
+    assert.equal(Core.open(phone,null,target('x',id)).ok,false);
+    assert.equal(Core.accountProtected(phone,phone.tweets.find(t=>t.id===id)),true);
+    assert.equal(Core.forPrompt(phone,null).tweets.some(t=>t.id===id),false);
+  }
+  const a=Core.open(phone,null,target('notes','clue-a')).progress;
+  assert.ok(ids(a).includes('handle-only'));assert.ok(ids(a).includes('whitespace'));
+  assert.ok(!ids(a).includes('id-only'));
+  const b=Core.open(phone,a,target('notes','clue-b')).progress;
+  assert.ok(ids(b).includes('id-only'));
+  const read=Core.open(phone,b,target('x','id-only')).progress;
+  assert.ok(!Player.ownerDescription({phoneInteractions:read,phoneUI:overlay},authored,phone).includes('SECRET_ID_ONLY'));
+  assert.deepEqual(ids(null),['public-handle','public-id','legacy','player']);
+  assert.equal(JSON.stringify(phone),before);
+  const legacy=structuredClone(authored);
+  legacy.interactions.events[0].id='event-discover-account';
+  legacy.interactions.events[1].id='event-discover-account-2';
+  const previous=Story.mergeDisplay(legacy,overlay);
+  assert.equal(Core.access(previous,null,target('x','id-only')).hidden,false);
+  assert.equal(Core.access(previous,null,target('x','handle-only')).hidden,false);
+});
+
+test('handle-only protected seeds do not silently lose their boundary when a later post adds an ID',()=>{
+  const phone=Phone.normalize({apps:['x','notes'],notes:[{id:'clue',text:'線索'}],
+    tweets:[{id:'seed',authorHandle:'@night',text:'secret'},{id:'later',authorId:'npc',authorHandle:'@night',text:'secret later'}],
+    interactions:{version:1,locks:[{target:target('x','seed'),hidden:true}],events:[
+      {id:'event-discover-account-live',when:{action:'read',target:target('notes','clue')},unlock:[target('x','seed')]}
+    ]}});
+  assert.deepEqual(Core.validate(phone),[]);
+  assert.equal(Core.access(phone,null,target('x','later')).hidden,true);
+  assert.equal(Core.access(phone,Core.open(phone,null,target('notes','clue')).progress,target('x','later')).hidden,false);
+});
