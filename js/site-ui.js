@@ -300,9 +300,9 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => new Promise(resolve => setTimeout(resolve, 100)))
     .then(() => loadBAOScript("js/bao-guide.js?v=4"))
     .then(() => loadBAOScript("js/bao-mascot.js?v=6"))
-    .then(() => loadBAOScript("js/quick-start-mode.js?v=6"))
+    .then(() => loadBAOScript("js/quick-start-mode.js?v=7"))
     .then(() => loadBAOScript("js/story-start-readiness-core.js"))
-    .then(() => loadBAOScript("js/story-start-readiness.js?v=4"))
+    .then(() => loadBAOScript("js/story-start-readiness.js?v=5"))
     .catch(err => console.warn("BAO/LAB brand, mascot, Player 2.0 UI or story-start readiness failed to load:", err));
   setTimeout(async () => {
     await Storage.ready();

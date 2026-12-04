@@ -17,9 +17,6 @@
   display:flex;align-items:center;justify-content:space-between;gap:12px
 }
 #builder-view .bao-start-readiness-head>div{display:grid;gap:2px}
-#builder-view .bao-start-readiness-head span{
-  color:var(--yoru-muted,#aeb5c2);font-size:11px;line-height:1.4;font-weight:800;letter-spacing:.12em
-}
 #builder-view .bao-start-readiness-head b{color:var(--yoru-text,#d9d5e0);font-size:13px;line-height:1.45}
 #builder-view .bao-start-readiness-head strong{
   color:var(--yoru-lantern,#e7dcae);font-size:13px;line-height:1.45;text-align:right

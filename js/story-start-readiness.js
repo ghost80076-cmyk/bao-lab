@@ -6,7 +6,7 @@
   if (!document.querySelector('link[href^="css/story-start-readiness.css"]')) {
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/story-start-readiness.css?v=1";
+    link.href = "css/story-start-readiness.css?v=2";
     document.head.appendChild(link);
   }
   const view = document.getElementById("builder-view");
@@ -68,7 +68,7 @@
     panel.setAttribute("aria-live", "polite");
     panel.innerHTML = `
       <div class="bao-start-readiness-head">
-        <div><span>READY CHECK</span><b>開始前確認</b></div>
+        <div><b>開始前確認</b></div>
         <strong data-start-ready-summary>檢查中…</strong>
       </div>
       <div class="bao-start-readiness-missing" data-start-ready-missing hidden>

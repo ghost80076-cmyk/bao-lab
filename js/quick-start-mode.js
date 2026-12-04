@@ -88,7 +88,7 @@
         <li><span>3</span><div><b>開始故事</b><small>完成連線後直接進入故事</small></div></li>
       </ol>
       <div class="bao-setup-mode-head">
-        <div class="bao-setup-mode-copy"><h3>快速開始</h3><p id="bao-setup-note">只處理模型連線，其餘先用適合一般故事的預設值。</p><small>想自己調整敘事、Persona 或記憶，再切到完整設定。</small></div>
+        <div class="bao-setup-mode-copy"><h3>快速開始</h3><p id="bao-setup-note">只處理模型連線，其餘先用適合一般故事的預設值。</p><small>想調整敘事方式、玩家身分或記憶，再切到完整設定。</small></div>
         <div class="bao-setup-buttons">
           <button type="button" class="secondary" data-bao-setup="quick" aria-pressed="false">快速開始（推薦）</button>
           <button type="button" class="secondary" data-bao-setup="advanced" aria-pressed="false">完整設定</button>
@@ -162,7 +162,7 @@
     const note = $('bao-setup-note');
     if (note) note.textContent = restricted
       ? '這個世界需要先選開局方式與世界觀，因此使用完整設定。'
-      : '只處理模型連線；敘事、玩家身份（Persona）與記憶先沿用預設值。';
+      : '先完成模型連線；其他故事設定可稍後調整。';
     // If an existing flow selected another step, never silently override it.
     setMode(restricted || App.currentStep !== 1 ? 'advanced' : 'quick', restricted || App.currentStep !== 1);
     // PlayerBuilder may have initialized before this progress UI existed.
