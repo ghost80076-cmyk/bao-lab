@@ -201,3 +201,30 @@ test('visible X identity stays distinct in the prompt and snapshot without expos
   assert.doesNotMatch(prompt,/@secret|HIDDEN_BODY|秘密帳號/);
   assert.equal(JSON.stringify(story),before);
 });
+
+test('visible social replies do not expose hidden, locked, or missing parent IDs in the prompt',()=>{
+  const phone=Phone.normalize({enabled:true,apps:['x','notes'],notes:[{id:'clue',text:'線索'}],
+    tweets:[
+      {id:'PRIVATE_PARENT_REF',authorId:'hidden-npc',authorHandle:'@hidden',text:'PRIVATE_PARENT_BODY'},
+      {id:'LOCKED_PARENT_REF',text:'LOCKED_PARENT_BODY'},
+      {id:'public-child',replyTo:'PRIVATE_PARENT_REF',text:'public reply'},
+      {id:'locked-child',replyTo:'LOCKED_PARENT_REF',text:'second reply'},
+      {id:'orphan',replyTo:'MISSING_PARENT_REF',text:'old reply'},
+      {id:'normal-child',replyTo:'public-child',text:'visible reply'}
+    ],interactions:{version:1,locks:[
+      {target:{app:'x',id:'PRIVATE_PARENT_REF'},hidden:true},
+      {target:{app:'x',id:'LOCKED_PARENT_REF'},code:'0427'}
+    ],events:[{id:'discover',when:{action:'read',target:{app:'notes',id:'clue'}},unlock:[{app:'x',id:'PRIVATE_PARENT_REF'}]}]}});
+  const story={phoneInteractions:{version:1,read:['x:public-child'],unlocked:[],fired:[]}};
+  const original=JSON.stringify(phone);
+  const prompt=Core.ownerDescription(story,phone);
+  assert.doesNotMatch(prompt,/PRIVATE_PARENT_REF|LOCKED_PARENT_REF|MISSING_PARENT_REF|PRIVATE_PARENT_BODY|LOCKED_PARENT_BODY|@hidden/);
+  assert.match(prompt,/"id":"public-child"/);
+  assert.match(prompt,/"replyTo":"public-child"/);
+  assert.match(prompt,/public reply/);
+  story.phoneInteractions={version:1,read:['notes:clue','x:PRIVATE_PARENT_REF'],unlocked:['x:PRIVATE_PARENT_REF'],fired:['discover']};
+  const discovered=Core.ownerDescription(story,phone);
+  assert.match(discovered,/"replyTo":"PRIVATE_PARENT_REF"/);
+  assert.doesNotMatch(discovered,/PRIVATE_PARENT_BODY|LOCKED_PARENT_REF|MISSING_PARENT_REF/);
+  assert.equal(JSON.stringify(phone),original);
+});
