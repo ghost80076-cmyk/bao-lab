@@ -17,7 +17,7 @@
   const readingPositions=new Map();
   let readingThread=null;
   const HISTORY_PAGE_SIZE=50;
-  let previousView='', revealedKind='', xAccountReturn='';
+  let previousView='', revealedKind='', xAccountReturn='', inspectionReturn='';
   function rememberReading(){
     const view=readingThread;readingThread=null;
     view?.cleanup?.();
@@ -240,7 +240,7 @@
     playing = false; position = 0; trackIndex = -1; expanded = false;
   }
   function close() {
-    readingThread?.cleanup?.();readingThread=null;readingPositions.clear();previousView='';revealedKind='';xAccountReturn='';
+    readingThread?.cleanup?.();readingThread=null;readingPositions.clear();previousView='';revealedKind='';xAccountReturn='';inspectionReturn='';
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
     voicePanel?.cleanup();voicePanel=null;
     imageCollectionCleanup(); imageCollectionCleanup=()=>{};
@@ -252,7 +252,7 @@
     if (prevFocus?.isConnected) prevFocus.focus(); prevFocus = null;
   }
   function enterHome() {
-    clearTimers(); stopMedia(); page = 'home'; subpage = ''; revealedKind='';xAccountReturn=''; render();
+    clearTimers(); stopMedia(); page = 'home'; subpage = ''; revealedKind='';xAccountReturn='';inspectionReturn=''; render();
   }
   function open() {
     config = phoneSource();
@@ -560,7 +560,7 @@
           $('p','bp-revealed-hint','行動會先放入故事輸入框，由你編輯並送出。這不會立即解鎖手機或發送模型請求。'));
         return;
       }
-      revealedKind='';subpage='';
+      revealedKind='';subpage='';inspectionReturn='';
     }
     const rows=revealedRows();
     const owners=[...new Map(rows.map(row=>[row.ownerId,row.ownerName])).entries()];
@@ -1356,6 +1356,12 @@
   }
   function goBack(){
     if(page==='spotify' && expanded){expanded=false;return render();}
+    if(page==='revealed'&&revealedKind==='inspect'){
+      // An inspection opened from the role list returns to that list even
+      // when the role already has an acquired desktop. A retry opened from
+      // the desktop returns to that same desktop; neither action acquires data.
+      subpage=inspectionReturn;inspectionReturn='';revealedKind='';return render();
+    }
     if(page==='revealed'&&revealedKind){revealedKind='';return render();}
     if(page==='x' && subpage.startsWith('post:') && xAccountReturn){
       const anchor=xAccountAnchor(xAccountReturn);xAccountReturn='';
@@ -1375,14 +1381,17 @@
     if (action==='unlock')return enterHome();
     if (action==='home')return enterHome();
     if (action==='notifications'){page='notifications';subpage='';render();return;}
-    if(action==='revealed'){page='revealed';subpage='';revealedKind='';render();return;}
+    if(action==='revealed'){page='revealed';subpage='';revealedKind='';inspectionReturn='';render();return;}
     if(action.startsWith('revealed:')&&page==='revealed'){
       const id=action.slice(9);
       if(revealedRows().some(row=>row.ownerId===id)){subpage=id;revealedKind='';render();}return;
     }
     if(action.startsWith('inspect-owner:')&&page==='revealed'){
       const id=action.slice('inspect-owner:'.length);
-      if(inspectionOwners().some(row=>row.ownerId===id)){subpage=id;revealedKind='inspect';render();}return;
+      if(inspectionOwners().some(row=>row.ownerId===id)){
+        inspectionReturn=revealedKind===''&&subpage===id&&revealedRows().some(row=>row.ownerId===id)?id:'';
+        subpage=id;revealedKind='inspect';render();
+      }return;
     }
     if(action.startsWith('inspect-mode:')&&page==='revealed'){
       return stageInspection(action.slice('inspect-mode:'.length));
