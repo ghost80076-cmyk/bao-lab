@@ -387,3 +387,9 @@ html:is([data-yoru-theme="mist"],[data-yoru-theme="dawn"],[data-yoru-theme="dusk
 }
 /* The maturity badge sits over the unmodified image and needs independent ink. */
 .explore-work-preview-media>[data-explore-preview-rating]{color:#f5f2fa}
+
+/* Secondary collection action stays in the existing work metadata, away from start. */
+.explore-work-favorite{display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;margin-top:10px;padding:6px 14px;font-size:13px;line-height:1.4;white-space:normal}
+.explore-work-favorite[hidden]{display:none!important}
+.explore-work-favorite[aria-pressed="true"]{border-color:var(--yoru-accent,#9c8cff);color:var(--yoru-text,#f1eee8)}
+.explore-work-favorite:focus-visible{outline:2px solid var(--yoru-lantern,#d6aa73);outline-offset:2px}

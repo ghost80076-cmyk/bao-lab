@@ -106,6 +106,34 @@
     return "";
   };
 
+  // All three entry points use the same local collection and explicit work ID.
+  // Never favorite a different work because an asynchronous detail load finished.
+  const paintWorkFavorite = button => {
+    const id = button.dataset.exploreWorkFavorite;
+    const favorite = core.libraryMeta(library, id).favorite;
+    button.setAttribute("aria-pressed", String(favorite));
+    button.textContent = favorite ? "★ 已收藏" : "☆ 收藏作品";
+    button.setAttribute("aria-label", (favorite ? "取消收藏 " : "收藏 ") + (button.dataset.workTitle || "作品"));
+  };
+
+  const updateWorkFavorites = () => {
+    document.querySelectorAll("[data-explore-work-favorite]").forEach(paintWorkFavorite);
+  };
+
+  const bindWorkFavorite = button => {
+    button.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const id = button.dataset.exploreWorkFavorite;
+      const character = (App.characters || []).find(item => String(item.id) === id);
+      if (!character || rehearsalTarget(id) ||
+          window.BAOContentPreferences?.canExpose?.(character) === false) return;
+      writeLibrary(core.toggleFavorite(library, id));
+      updateWorkFavorites();
+      scheduleApply();
+    });
+  };
+
   let previewDialog = null;
 
   const rehearsalTarget = id => {
@@ -148,6 +176,7 @@
       + '<div class="explore-work-preview-head"><div><h3 id="explore-work-preview-title" data-explore-preview-title></h3></div>'
       + '<button type="button" class="text-button" data-explore-preview-close aria-label="關閉作品預覽">關閉</button></div>'
       + '<div class="explore-work-preview-meta" data-explore-preview-meta></div>'
+      + '<button type="button" class="secondary explore-work-favorite" data-explore-work-favorite="" hidden></button>'
       + '<p class="explore-work-preview-description" data-explore-preview-description></p>'
       + '<div class="explore-work-preview-capabilities" data-explore-preview-capabilities></div>'
       + '<div class="tags explore-work-preview-tags" data-explore-preview-tags></div>'
@@ -160,6 +189,7 @@
     dialog.querySelectorAll("[data-explore-preview-close]").forEach(button => {
       button.addEventListener("click", closePreview);
     });
+    bindWorkFavorite(dialog.querySelector("[data-explore-work-favorite]"));
     dialog.querySelector('[data-explore-rehearsal-back]')?.addEventListener('click', returnToStudio);
     dialog.addEventListener("click", event => {
       if (event.target === dialog) closePreview();
@@ -244,6 +274,11 @@
         metaNode.append(part);
       });
     }
+    const favorite = dialog.querySelector("[data-explore-work-favorite]");
+    favorite.dataset.exploreWorkFavorite = key;
+    favorite.dataset.workTitle = title;
+    favorite.hidden = rehearsal;
+    paintWorkFavorite(favorite);
     const description = dialog.querySelector("[data-explore-preview-description]");
     if (description) description.textContent = character.description || "這個作品尚未提供簡介。";
 
@@ -704,7 +739,7 @@
   const decorateDetailVersion = item => {
     const detail = document.getElementById("character-detail");
     if (!detail) return;
-    detail.querySelectorAll(".explore-detail-version,.explore-detail-author").forEach(node => node.remove());
+    detail.querySelectorAll(".explore-detail-version,.explore-detail-author,.explore-detail-favorite").forEach(node => node.remove());
 
     const title = detail.querySelector("h1");
     const author = String(item?.author || "").trim();
@@ -733,6 +768,23 @@
       const anchor = detail.querySelector(".explore-detail-author") || title;
       if (anchor) anchor.insertAdjacentElement("afterend", note);
       else detail.prepend(note);
+    }
+
+    const character = App.activeCharacter;
+    const id = String(character?.id || "");
+    if (id && !rehearsalTarget(id) &&
+        (App.characters || []).some(entry => String(entry.id) === id) &&
+        window.BAOContentPreferences?.canExpose?.(character) !== false) {
+      const favorite = document.createElement("button");
+      favorite.type = "button";
+      favorite.className = "secondary explore-work-favorite explore-detail-favorite";
+      favorite.dataset.exploreWorkFavorite = id;
+      favorite.dataset.workTitle = character.title || character.name || "作品";
+      bindWorkFavorite(favorite);
+      paintWorkFavorite(favorite);
+      const anchor = detail.querySelector(".explore-detail-license") || detail.querySelector(".explore-detail-author") || title;
+      if (anchor) anchor.insertAdjacentElement("afterend", favorite);
+      else detail.prepend(favorite);
     }
 
     const publication = core.publicationMeta(item || {});
@@ -805,6 +857,7 @@
     }
 
     decorateCards();
+    updateWorkFavorites();
 
     const portalCategory = state.category;
     document.querySelectorAll("#category-portals .category-portal").forEach(button => {
