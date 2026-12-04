@@ -381,7 +381,12 @@
     const add=(app,targetId,label)=>items.push({id:sourceId+':'+app+':'+targetId,app,targetId,label:String(label).slice(0,100),read:false});
     if (patch.chat?.some(item=>item.from !== 'me')) add('kakao','','收到新的手機訊息');
     for (const thread of patch.threads || []) if (thread.messages.some(item=>item.from !== 'me')) add('kakao',thread.id,'聊天室有新訊息');
-    if (patch.tweets?.some(tweet => tweet.from !== 'me')) add('x','','有新的貼文或回覆');
+    const notifiedPosts=new Set();
+    for(const tweet of patch.tweets || []){
+      if(tweet.from==='me' || !tweet.id || notifiedPosts.has(tweet.id))continue;
+      notifiedPosts.add(tweet.id);
+      add('x',tweet.id,tweet.replyTo?'有新的留言':'有新的貼文');
+    }
     if (patch.calls?.length) add('phone','','通話紀錄已更新');
     // Instagram currently presents scripted video overlays, not an inbox.
     // Overlay captions must not imply a new incoming call or message.
@@ -420,7 +425,11 @@
     const delivered=deliveredSchedules({deliveredSchedules:[...sent,...scheduled.map(row=>row.scheduleId)]});
     if(delivered.length)result.deliveredSchedules=delivered;
     result.seenIds = bound([...seenIds,id],60);
-    result.notifications = bound([...notifications(prior),...newNotifications(patch,id)],40);
+    const sourceKey = id.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,48) || 'message';
+    const newTweets=(patch.tweets || []).map((tweet,index)=>({
+      ...tweet,id:tweet.id || 'turn-' + sourceKey + '-' + index
+    }));
+    result.notifications = bound([...notifications(prior),...newNotifications({...patch,tweets:newTweets},id)],40);
     const privateRows=privatePhoneRecords(prior);
     // Take a snapshot of already-existing entries in the apps which the
     // story actually allowed the player to access. No new unlock state or
@@ -460,11 +469,7 @@
     for (const [key,max] of [['chat',150],['calls',25],['events',8]]) {
       result[key] = bound([...(Array.isArray(prior[key]) ? prior[key] : []), ...(Array.isArray(patch[key]) ? patch[key] : [])],max);
     }
-    const sourceKey = id.replace(/[^a-zA-Z0-9_-]/g,'').slice(0,48) || 'message';
-    result.tweets = bound([...(Array.isArray(prior.tweets) ? prior.tweets : []),
-      ...(patch.tweets || []).map((tweet,index) => ({
-        ...tweet, id:tweet.id || 'turn-' + sourceKey + '-' + index
-      }))],80);
+    result.tweets = bound([...(Array.isArray(prior.tweets) ? prior.tweets : []),...newTweets],80);
     result.instagram.messages = bound([
       ...(Array.isArray(prior.instagram?.messages) ? prior.instagram.messages : []),
       ...(Array.isArray(patch.instagram?.messages) ? patch.instagram.messages : [])

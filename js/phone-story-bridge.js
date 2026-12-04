@@ -114,8 +114,20 @@
     if ((owner.phoneUI?.seenIds || []).some(id => !covered.has(id))) return { applied: false, unconfirmed: true };
     const shadow = { phoneUI: base.phoneUI ? structuredClone(base.phoneUI) : Core.empty() };
     for (const { message, patch } of entries) Core.apply(shadow, patch, message.id);
-    const read = new Map(Core.notifications(owner.phoneUI).map(item => [item.id, item.read]));
-    for (const item of shadow.phoneUI.notifications || []) if (read.has(item.id)) item.read = read.get(item.id);
+    const previousNotices=Core.notifications(owner.phoneUI);
+    const read = new Map(previousNotices.map(item => [item.id, item.read]));
+    const legacyX=new Map(previousNotices.filter(item=>item.app==='x'&&!item.targetId).map(item=>[item.id,item]));
+    const retainedLegacy=new Set();
+    shadow.phoneUI.notifications=(shadow.phoneUI.notifications||[]).flatMap(item=>{
+      // Opening an older generic feed notice never proved that an individual
+      // post was read. Keep that notice generic on history reconstruction.
+      const legacyId=item.app==='x'&&item.targetId?item.id.slice(0,-item.targetId.length):'';
+      if(legacyX.has(legacyId)){
+        if(retainedLegacy.has(legacyId))return [];
+        retainedLegacy.add(legacyId);return [legacyX.get(legacyId)];
+      }
+      return [{...item,read:read.has(item.id)?read.get(item.id):item.read}];
+    });
     owner.phoneUI = shadow.phoneUI;
     return { applied: true, unconfirmed: false };
   };
