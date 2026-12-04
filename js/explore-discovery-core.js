@@ -124,7 +124,10 @@
     if (scope === "recent" && !Number(extra.recentAt || 0)) return false;
     if (scope === "updates" && !extra.recentUpdate) return false;
     if (!query) return true;
-    return haystack(character, extra).includes(query);
+    const searchable = haystack(character, extra);
+    // Preserve exact phrases; otherwise require every whitespace-separated
+    // term across the public title, description, author, and tags.
+    return searchable.includes(query) || query.split(/\s+/u).every(term => searchable.includes(term));
   }
 
   function filter(list = [], state = {}, extraFor = () => ({})) {
@@ -241,7 +244,7 @@
   function capabilityLabels(character = {}) {
     const labels = [];
     if (character.supported_modes?.world === true) labels.push("世界模擬");
-    if (character.supported_display?.ui === true) labels.push("互動 UI");
+    if (character.supported_display?.ui === true) labels.push("互動畫面");
     return labels;
   }
 
