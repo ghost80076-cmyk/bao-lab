@@ -1,0 +1,62 @@
+const { test, expect } = require('@playwright/test');
+
+async function startMockStory(page, width) {
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean(
+    window.BAOChatToolNavigation && window.BAONarrativeSettings &&
+    window.BAOStoryActors && window.BAOStoryControlCenter &&
+    window.BAOMobileReadingLayout && App.characters?.length
+  ));
+  await page.evaluate(() => {
+    App.activeCharacter = {
+      ...App.characters[0],
+      greeting: '夜灣的燈還亮著。'
+    };
+    App.config = {
+      persona: { name: '玩家', identity: '旅人' },
+      narrativeMode: 'immersive', displayMode: 'ui',
+      api: { model: 'test-story-model', baseUrl: 'https://example.invalid', key: 'LOCAL_TEST_ONLY' },
+      memory: { maxRounds: 20, maxContext: 32000 }
+    };
+    GameState.create(App.activeCharacter, App.config);
+    Chat.reset();
+    Chat.add('assistant', App.activeCharacter.greeting);
+    App.renderChatShell(false);
+    App.showView('chat');
+    window.BAOChatToolNavigation.sync();
+  });
+  await expect.poll(() => page.evaluate(() => Boolean(
+    document.querySelector('#bao-chat-tool-groups [data-chat-tool-body="world"] #bao-actor-entry') &&
+    document.querySelector('#bao-chat-tool-groups [data-chat-tool-body="settings"] #bao-long-instructions-entry')
+  ))).toBe(true);
+}
+
+for (const width of [390, 1280]) {
+  test(`story management returns to its originating tool drawer at ${width}px`, async ({ page }) => {
+    await startMockStory(page, width);
+    await page.waitForFunction(() => window.BAOStoryTools && document.querySelector('[data-bao-open="story-tools"]'));
+    await page.evaluate(() => {
+      window.__backStory = GameState.current;
+      window.__backMessages = JSON.stringify(Chat.messages);
+      document.getElementById('user-input').value = '保留草稿';
+      BAOChatToolNavigation.openDrawer();
+    });
+    const drawer = page.locator('#bao-chat-tool-drawer');
+    await drawer.locator('#bao-tool-search').fill('故事管理');
+    await drawer.locator('.bao-chat-tool-proxy').filter({hasText:'故事管理'}).click();
+    const desk = page.locator('.story-tools-backdrop');
+    await expect(desk).toBeVisible();
+    await expect(drawer).toHaveCount(0);
+    await desk.locator('.story-tools-close').click();
+    await expect(desk).toHaveCount(0);
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator('#bao-tool-search')).toHaveValue('故事管理');
+    await expect(drawer.locator('details[data-chat-tool-group="story"]')).toHaveAttribute('open','');
+    await drawer.getByRole('button',{name:'關閉 ×',exact:true}).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(page.locator('#chat-view')).toHaveClass(/active/);
+    await expect(page.locator('#user-input')).toHaveValue('保留草稿');
+    expect(await page.evaluate(() => GameState.current === window.__backStory && JSON.stringify(Chat.messages) === window.__backMessages)).toBe(true);
+  });
+}
