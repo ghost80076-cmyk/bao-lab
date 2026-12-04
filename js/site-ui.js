@@ -295,7 +295,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOScript("js/reader-context.js?v=7"))
     .then(() => loadBAOScript("js/bao-visual-ui.js?v=23"))
     .then(() => loadBAOScript("js/player-shell-v2.js?v=33"))
-    .then(() => loadBAOScript("js/player-builder-v2.js?v=12"));
+    .then(() => loadBAOScript("js/player-builder-v2.js?v=13"));
   playerPresentationReady
     .then(() => new Promise(resolve => setTimeout(resolve, 100)))
     .then(() => loadBAOScript("js/bao-guide.js?v=4"))

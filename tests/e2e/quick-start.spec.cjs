@@ -427,3 +427,62 @@ test('per-work draft never carries into a different ordinary work without a chos
   expect(await page.evaluate(()=>({id:App.activeCharacter.id,name:App.config.persona.name,background:App.config.persona.background}))).toEqual({id:'unhealed-bonds',name:'未命名玩家',background:''});
   expect(posts).toEqual([]);
 });
+
+for (const width of [390, 1440]) {
+  test(`Google free-start uses the original key and verifies before entering at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openBuilder(page);
+    await page.waitForFunction(() => window.BAOProviderDiagnostics?.runQuickConfig);
+    await page.evaluate(() => {
+      window.__freeChecks = [];
+      API.test = async config => {
+        window.__freeChecks.push({ type: config.type, model: config.model, baseUrl: config.baseUrl,
+          correctKey: config.key === 'google-free-e2e-test-key' });
+        if (window.__freeChecks.length === 1) throw new Error('429 quota exceeded');
+        return { usage: { total_tokens: 1 } };
+      };
+    });
+    const card = page.locator('#bao-google-free-start');
+    await expect(card).toBeVisible();
+    await expect(card.locator('.bao-google-free-link')).toHaveAttribute('href', 'https://aistudio.google.com/apikey');
+    await card.locator('#bao-google-free-choose').click();
+    await expect(page.locator('#api-type')).toHaveValue('gemini');
+    await expect(page.locator('#model-id')).toHaveValue('gemini-3.8-flash');
+    await expect(card.locator('#api-key')).toBeVisible();
+    await expect(page.locator('#api-key')).toHaveCount(1);
+    await expect(page.locator('#start-story')).toBeHidden();
+    await card.locator('#bao-google-free-verify').click();
+    await expect(card.locator('#bao-google-free-status')).toContainText('請先貼上');
+    expect(await page.evaluate(() => window.__freeChecks.length)).toBe(0);
+    await card.locator('#api-key').fill('google-free-e2e-test-key');
+    await card.locator('#bao-google-free-verify').click();
+    await expect(card.locator('#bao-google-free-status')).toContainText('額度');
+    await expect(page.locator('#builder-view')).toHaveClass(/active/);
+    await expect(card.locator('#api-key')).toHaveValue('google-free-e2e-test-key');
+    expect(await page.evaluate(() => window.__freeChecks)).toEqual([{type:'gemini',model:'gemini-3.8-flash',baseUrl:'https://generativelanguage.googleapis.com/v1beta/models',correctKey:true}]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await card.locator('#bao-google-free-verify').click();
+    await expect(page.locator('#chat-view')).toHaveClass(/active/);
+    expect(await page.evaluate(() => window.__freeChecks.length)).toBe(2);
+    expect(await page.evaluate(() => JSON.stringify(Storage.buildStoryPayload('test')))).not.toContain('google-free-e2e-test-key');
+  });
+}
+
+test('Google free-start cancellation restores the original key and does not start a stale request', async ({page}) => {
+  await openBuilder(page);
+  await page.waitForFunction(() => window.BAOProviderDiagnostics?.runQuickConfig);
+  await page.evaluate(() => {
+    API.test = () => new Promise(resolve => { window.__finishGoogleFree = resolve; });
+  });
+  const card = page.locator('#bao-google-free-start');
+  await card.locator('#bao-google-free-choose').click();
+  await card.locator('#api-key').fill('google-free-cancel-test-key');
+  await card.locator('#bao-google-free-verify').click();
+  await page.waitForFunction(() => typeof window.__finishGoogleFree === 'function');
+  await card.locator('#bao-google-free-cancel').click();
+  await expect(page.locator('.api-primary-grid > label #api-key')).toHaveValue('google-free-cancel-test-key');
+  await expect(page.locator('#start-story')).toBeVisible();
+  await page.evaluate(() => window.__finishGoogleFree({usage:{total_tokens:1}}));
+  await expect(page.locator('#builder-view')).toHaveClass(/active/);
+  await expect(page.locator('#chat-view')).not.toHaveClass(/active/);
+});
