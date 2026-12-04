@@ -110,3 +110,27 @@
 .studio-worldbook-activation{display:flex;align-items:flex-start;gap:8px;line-height:1.6}
 .studio-worldbook-activation input{flex:0 0 auto;width:20px;height:20px;margin:2px 0 0}
 .studio-worldbook-original{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:12px;line-height:1.7}
+
+/* Read-only work presentation; the original form owns all author data. */
+.studio-display-preview{display:grid;gap:14px;min-width:0;margin-top:4px;padding-top:18px;border-top:1px solid var(--yoru-card-border,var(--border))}
+.studio-display-preview h3{font-size:19px;margin:0 0 5px}
+.studio-display-preview p.note{margin:0;line-height:1.65}
+.studio-display-card{display:grid;grid-template-columns:minmax(0,160px) minmax(0,1fr);gap:18px;padding:16px;border:1px solid var(--yoru-card-border,var(--border));border-radius:14px;background:var(--yoru-card-raised,var(--surface2));min-width:0;align-items:start}
+.studio-display-cover{min-width:0;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:var(--yoru-input,#0f0f12)}
+.studio-display-cover img{display:block;width:100%;height:100%;object-fit:cover}
+.studio-display-content{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+.studio-display-content h4{font-size:clamp(19px,2.4vw,25px);line-height:1.3;margin:0;color:var(--text)}
+.studio-display-meta,.studio-display-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.studio-display-meta>span,.studio-display-tags>span{max-width:100%;border-radius:7px;border:1px solid var(--yoru-control-border,var(--border));padding:4px 8px;font-size:12px;line-height:1.4;color:var(--text);overflow-wrap:anywhere}
+.studio-display-meta>span[data-kind="adult"]{border-color:#a67f8d}
+.studio-display-quote,.studio-display-description{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-size:14px;color:var(--text)}
+.studio-display-quote{font-style:italic;color:var(--muted)}
+.studio-display-description{max-height:18rem;overflow-y:auto}
+.studio-display-cover-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.studio-display-cover-actions button{min-height:44px;max-width:100%;white-space:normal}
+.studio-display-cover-actions button:focus-visible{outline:2px solid var(--secondary);outline-offset:2px}
+#studio-display-preview [hidden]{display:none!important}
+@media(max-width:530px){
+  .studio-display-card{grid-template-columns:minmax(0,1fr);gap:12px;padding:12px}
+  .studio-display-cover{width:min(100%,176px);justify-self:center}
+}

@@ -8,7 +8,7 @@
 <title>夜灣創作工作室｜YoruBay Studio</title>
 <link rel="icon" type="image/svg+xml" href="assets/bao-mark.svg">
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/character-studio.css?v=7">
+<link rel="stylesheet" href="css/character-studio.css?v=8">
 <link rel="stylesheet" href="css/character-studio-simple.css?v=2">
 <link rel="stylesheet" href="css/character-studio-lifecycle.css?v=2">
 <link rel="stylesheet" href="css/bao-brand-v2.css">
@@ -210,6 +210,25 @@
 </details><label>本作品特殊 NPC 規則（選填）<textarea name="npc_rules" rows="3" placeholder="例：學院老師依課表行動；校長不會立即得知宿舍內的事件。"></textarea><small>只寫這張作品的 NPC 特殊行為或限制。網站已有基本 NPC 自主規則；沒有額外要求就留白。</small></label></section>
 <section class="studio-category-fields" data-studio-category="advanced"><p class="note">只補充作品特有的敘事偏好與作者備註。核心已寫過的內容不用重複。</p><label>作者專屬敘事偏好（選填）<textarea name="author_instructions" rows="3" placeholder="例：使用近距離第三人稱，不提前揭露謎底。"></textarea><small>只寫這張作品特有的敘事視角、文風或節奏。網站已有基礎敘事模式；核心設定寫過就不要重複。</small></label><label>創作者備註（預設不送 AI）<textarea name="creator_notes" rows="3"></textarea></label></section>
 <label>角色短句／引言<input name="quote" maxlength="400"></label>
+<section id="studio-display-preview" class="studio-display-preview" data-studio-category="basic" aria-labelledby="studio-display-preview-title">
+  <header><h3 id="studio-display-preview-title">即時作品展示預覽</h3><p class="note">查看作品名稱、封面、簡介、短句、分級和標籤的展示效果。這是本機示意，不是公開發布，也不是故事試玩。</p></header>
+  <article class="studio-display-card" aria-label="作品展示示意">
+    <div class="studio-display-cover"><img data-display-cover src="assets/bao-bun.svg" alt="預設作品封面" referrerpolicy="no-referrer"></div>
+    <div class="studio-display-content">
+      <div class="studio-display-meta"><span data-display-category></span><span data-display-rating></span></div>
+      <h4 data-display-name></h4>
+      <p class="studio-display-quote" data-display-quote hidden></p>
+      <p class="studio-display-description" data-display-description></p>
+      <div class="studio-display-tags" data-display-tags hidden></div>
+    </div>
+  </article>
+  <div class="studio-display-cover-actions">
+    <button type="button" class="secondary" data-display-load-cover hidden>載入封面圖片</button>
+    <p class="note" data-display-cover-status role="status"></p>
+  </div>
+  <p class="note">角色核心、世界書、作者備註等不會顯示於此。實際公開資訊及讀取權限依作品原有規則；本預覽不更改權限。</p>
+</section>
+
 <details class="studio-advanced" id="studio-feature-guide"><summary>新功能放哪裡？作者設定與玩家選擇</summary>
 <p class="note">作品欄位會隨草稿、角色庫及匯出保存；玩家故事偏好由玩家另外設定，不會因匯入角色卡而授權 AI 代演。</p>
 <ul>
@@ -302,4 +321,5 @@
 <script src="js/character-studio-rehearsal-core.js?v=1"></script>
 <script src="js/character-studio-rehearsal.js?v=1"></script>
 <script src="js/character-studio-simple-create.js?v=4"></script>
+<script src="js/character-studio-display-preview.js?v=1"></script>
 </body></html>
