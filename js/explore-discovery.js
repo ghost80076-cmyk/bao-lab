@@ -113,7 +113,17 @@
     return query.get('rehearsal') === '1' && query.get('work') === String(id || '');
   };
 
+  const studioReturnHref = () => {
+    const query = new URLSearchParams(location.search);
+    const draft = new URLSearchParams(location.hash.slice(1)).get('studio-draft');
+    return query.get('rehearsal') === '1' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(draft || '')
+      ? 'character-studio.html#studio-draft=' + encodeURIComponent(draft)
+      : 'character-studio.html';
+  };
+
   const returnToStudio = event => {
+    // Explicit local draft restoration works even after a full page reload.
+    if (studioReturnHref() !== 'character-studio.html') return;
     if (/\/character-studio\.html(?:$|[?#])/i.test(document.referrer || '') && history.length > 1) {
       event.preventDefault();
       history.back();
@@ -260,7 +270,10 @@
       startButton.style.display = rehearsal ? 'none' : '';
     }
     const rehearsalBack = dialog.querySelector('[data-explore-rehearsal-back]');
-    if (rehearsalBack) rehearsalBack.hidden = !rehearsal;
+    if (rehearsalBack) {
+      rehearsalBack.hidden = !rehearsal;
+      rehearsalBack.href = studioReturnHref();
+    }
 
     if (!dialog.open) {
       if (typeof dialog.showModal === "function") dialog.showModal();
@@ -968,7 +981,7 @@
           back = document.createElement('a');
           back.id = 'detail-rehearsal-back';
           back.className = 'secondary detail-rehearsal-back';
-          back.href = 'character-studio.html';
+          back.href = studioReturnHref();
           back.textContent = '返回創作室';
           back.addEventListener('click', returnToStudio);
           actions.append(back);

@@ -8,12 +8,17 @@
 
   const clean = value => String(value ?? '').trim();
 
-  function destination(characterId) {
+  function destination(characterId, draftId = '') {
     const id = clean(characterId);
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)) {
       throw new Error('請先填寫合法的角色 ID，再開始本機試演。');
     }
-    return 'index.html?work=' + encodeURIComponent(id) + '&rehearsal=1';
+    const draft = clean(draftId);
+    if (draft && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(draft)) {
+      throw new Error('無法辨識本機草稿，請先重新儲存。');
+    }
+    return 'index.html?work=' + encodeURIComponent(id) + '&rehearsal=1' +
+      (draft ? '#studio-draft=' + encodeURIComponent(draft) : '');
   }
 
   function derive(input = {}) {

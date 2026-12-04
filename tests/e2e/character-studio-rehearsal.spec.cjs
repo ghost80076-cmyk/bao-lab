@@ -41,5 +41,19 @@ for (const width of [390, 1280]) {
     await expect(page.locator('#character-detail h1')).toHaveText('雨港試演作品');
     await expect(page.locator('#detail-rehearsal-back')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+    const draft = new URLSearchParams(new URL(page.url()).hash.slice(1)).get('studio-draft');
+    expect(draft).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
+    await expect(page.locator('#detail-rehearsal-back')).toHaveAttribute('href','character-studio.html#studio-draft='+draft);
+    // Force a fresh page instead of relying on browser back/forward cache.
+    await page.reload();
+    await expect(page.locator('#explore-work-preview')).toBeVisible({timeout:15000});
+    await page.locator('[data-explore-rehearsal-back]').click();
+    await expect(page.locator('#studio-status')).toContainText('已返回原本的試玩草稿');
+    await expect(page.locator('[name="name"]')).toHaveValue('雨港試演作品');
+    await expect(page.locator('[name="id"]')).toHaveValue('creator-rehearsal-'+width);
+    expect(await page.evaluate(()=>BAOCharacterStudio.getState().draftId)).toBe(draft);
+    expect(await page.evaluate(()=>BAOCharacterStudio.getState().dirty)).toBe(false);
+    await page.evaluate(()=>BAOCharacterStudioFlow.go('opening'));
+    await expect(page.locator('[name="greeting"]')).toHaveValue(/深夜的雨/);
   });
 }

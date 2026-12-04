@@ -622,7 +622,25 @@
   $('studio-preview-image').addEventListener('error', () => { $('studio-preview-image').src = DEFAULT_IMAGE; });
   (async () => {
     showCard({ id: id(), name: '', avatar: DEFAULT_IMAGE });
-    try { await refreshList(); status('可以開始建立角色卡，記得儲存草稿與匯出備份。'); }
+    try {
+      await refreshList();
+      // The fragment carries only the opaque local draft ID, never card contents.
+      const returned = new URLSearchParams(window.location.hash.slice(1)).get('studio-draft');
+      if (returned && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(returned)) {
+        const record = await database('get', returned);
+        if (!dirty && !draftId) {
+          if (record?.card && !record.archivedAt) {
+            showCard(record.card, record.draftId);
+            await refreshList();
+            status('已返回原本的試玩草稿，可以繼續編輯。');
+          } else {
+            status('找不到原本的試玩草稿，請從本機草稿清單選擇作品。');
+          }
+        }
+        return;
+      }
+      if (!dirty && !draftId) status('可以開始建立角色卡，記得儲存草稿與匯出備份。');
+    }
     catch (error) { status('✕ ' + error.message + ' 仍可編輯並匯出 JSON。'); }
   })();
 })();
