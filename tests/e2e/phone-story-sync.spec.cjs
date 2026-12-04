@@ -369,6 +369,8 @@ test('X replies to a hidden parent remain visible without exposing that parent',
   }));
   expect(info.read).toContain('x:public-reply');
   expect(info.prompt).not.toContain('ONLY_SECRET_PARENT_TEXT');
+  expect(info.prompt).not.toContain('secret-parent');
+  expect(info.prompt).toContain('公開回覆仍能獨立閱讀');
 });
 
 
