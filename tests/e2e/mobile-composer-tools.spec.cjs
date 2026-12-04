@@ -143,3 +143,46 @@ test('mobile AI assist explains why it is unavailable in local preview', async (
   await expect(inspire).toBeDisabled();
   await expect(inspire).toHaveAttribute('title', /完成模型連線後即可使用/);
 });
+for (const width of [320,360,390,430]) {
+  test('narrow mobile reading keeps more writing width and existing controls at '+width+'px', async ({page})=>{
+    await page.setViewportSize({width,height:480});
+    await page.goto('/');
+    await page.waitForFunction(()=>Boolean(window.BAOMobileReadingLayout && window.BAOStoryReader && App.characters?.length && window.BAOExtensionLoadHealth?.snapshot().story==='ready'));
+    await page.evaluate(()=>{
+      App.activeCharacter={...App.characters[0],greeting:'夜灣仍亮著一盞燈。'};
+      App.config={persona:{name:'玩家'},narrativeMode:'immersive',displayMode:'text',demoMode:true,api:{model:'local-preview',baseUrl:'',key:''},memory:{maxRounds:20,maxContext:64000,mode:'smart',cache:true}};
+      GameState.create(App.activeCharacter,App.config);
+      Chat.reset();
+      Chat.add('assistant',App.activeCharacter.greeting);
+      App.renderChatShell(false);
+      App.showView('chat');
+      BAOMobileReadingLayout.sync();
+    });
+    await expect(page.locator('#chat-view')).toHaveAttribute('data-bao-surface','play');
+    const input=page.locator('#user-input');
+    const send=page.getByRole('button',{name:'送出訊息'});
+    const plus=page.locator('#bao-mobile-composer-tools');
+    const inspire=page.locator('#bao-mobile-composer-inspire');
+    await expect(input).toBeVisible();
+    await expect(send).toBeVisible();
+    for(const control of [send,plus,inspire]){
+      const rect=await control.boundingBox();
+      expect(rect.width).toBeGreaterThanOrEqual(44);
+      expect(rect.height).toBeGreaterThanOrEqual(44);
+    }
+    expect((await send.boundingBox()).width).toBeLessThanOrEqual(45);
+    expect((await input.boundingBox()).width).toBeGreaterThanOrEqual(width-182);
+    await input.fill('第一段故事尚未送出。\n第二段也要保留。');
+    await expect(input).toHaveCSS('font-size','16px');
+    await plus.click();
+    const drawer=page.getByRole('dialog',{name:'故事功能選單'});
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('button',{name:'關閉 ×',exact:true}).click();
+    await expect(input).toHaveValue('第一段故事尚未送出。\n第二段也要保留。');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+    const rect=await input.boundingBox();
+    expect(rect.y).toBeGreaterThanOrEqual(0);
+    expect(rect.y+rect.height).toBeLessThanOrEqual(482);
+    await page.screenshot({path:'test-results/mobile-composer-width-'+width+'.png',animations:'disabled'});
+  });
+}

@@ -625,7 +625,7 @@
   if (!style) {
     style = document.createElement('link');
     style.rel = 'stylesheet';
-    style.href = 'css/mobile-reading-layout.css?v=28';
+    style.href = 'css/mobile-reading-layout.css?v=29';
   }
   if (document.head.lastElementChild !== style) document.head.append(style);
   sync();
