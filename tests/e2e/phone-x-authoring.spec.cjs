@@ -99,3 +99,58 @@ test('studio X composer may reply to an existing reply without rewriting earlier
   expect(phone.tweets[1].replyTo).toBe('parent');
   expect(phone.tweets[2]).toMatchObject({authorName:'同學乙',replyTo:'comment',text:'回覆第一層的意見'});
 });
+
+
+test('studio account discovery batches existing hidden posts into one original story clue',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/character-studio.html');
+  await page.waitForFunction(()=>window.BAOCharacterStudioPhoneBuilder && window.BAOStudioSimpleCreate);
+  await page.getByRole('button',{name:'全部欄位'}).click();
+  await page.locator('[name=name]').fill('帳號探索');
+  await page.locator('[name=id]').fill('social-discovery-e2e');
+  await page.locator('[name=system_prompt]').fill('故事角色擁有自己的生活。');
+  await page.locator('[name=greeting]').fill('故事開始。');
+  await page.locator('[name=phone_ui_enabled]').check();
+  await page.locator('.studio-phone-raw > summary').click();
+  await page.locator('[name=phone_ui_json]').fill(JSON.stringify({
+    apps:['x','notes'],tweets:[
+      {id:'day',authorId:'npc',authorHandle:'@day',text:'公開生活'},
+      {id:'night-1',authorId:'alias',authorHandle:'@night',text:'第一則私密貼文'},
+      {id:'night-2',authorId:'alias',authorHandle:'@night',text:'第二則私密貼文'},
+      {id:'other',authorId:'other',authorHandle:'@night',text:'不同人物同名帳號'}
+    ],notes:[{id:'clue',title:'線索',text:'發現帳號的線索'}],
+    weather:{place:'基隆'}
+  }));
+  await page.getByText('讓裏帳隨故事被發現（選填）',{exact:true}).click();
+  await page.locator('[data-phone-discovery-account]').selectOption(JSON.stringify(['alias','@night']));
+  await page.locator('[data-phone-discovery-source]').selectOption('notes|clue');
+  await page.locator('[data-phone-add-discovery]').click();
+  const raw=await page.locator('[name=phone_ui_json]').inputValue();
+  const result=await page.evaluate(()=>{
+    const phone=BAOCharacterStudio.toExport().presentation.phone_ui;
+    const P=BAOPhoneInteractionCore;
+    const before=P.visibleItems(phone,null,'x').map(p=>p.id);
+    const opened=P.open(phone,null,{app:'notes',id:'clue'});
+    return {before,after:P.visibleItems(phone,opened.progress,'x').map(p=>p.id),
+      ok:opened.ok,read:opened.progress.read,phone,errors:P.validate(phone)};
+  });
+  expect(result.errors).toEqual([]);
+  expect(result.before).toEqual(['day','other']);
+  expect(result.ok).toBe(true);
+  expect(result.after).toEqual(['day','night-1','night-2','other']);
+  expect(result.read).not.toContain('x:night-1');
+  expect(result.phone.interactions.events).toHaveLength(1);
+  expect(result.phone.interactions.locks).toHaveLength(2);
+  expect(result.phone.weather.place).toBe('基隆');
+  await page.locator('[data-phone-add-discovery]').click();
+  expect(await page.locator('[name=phone_ui_json]').inputValue()).toBe(raw);
+  await page.screenshot({path:'test-results/studio-account-discovery-390.png'});
+  await page.locator('#studio-save-draft').click();
+  await expect(page.locator('#studio-status')).toContainText('草稿已儲存');
+  await page.reload();
+  await page.waitForFunction(()=>window.BAOCharacterStudioPhoneBuilder && window.BAOStudioSimpleCreate);
+  await page.getByRole('button',{name:'全部欄位'}).click();
+  await page.locator('.studio-draft').filter({hasText:'帳號探索'}).click();
+  await expect(page.locator('[name=id]')).toHaveValue('social-discovery-e2e');
+  expect(await page.evaluate(()=>BAOCharacterStudio.toExport().presentation.phone_ui.interactions)).toEqual(result.phone.interactions);
+});

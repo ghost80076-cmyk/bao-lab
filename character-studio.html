@@ -116,6 +116,13 @@
 </details>
 <button type="button" class="secondary" data-phone-add-x-post>＋ 加入 X 貼文／回覆</button>
 <ul class="studio-phone-list" data-phone-x-list aria-label="已加入的 X 貼文與回覆"></ul>
+<details class="studio-phone-x-advanced">
+<summary>讓裏帳隨故事被發現（選填）</summary>
+<p class="note">選擇一個已建立的帳號及一項故事線索，玩家讀到線索後，這個帳號目前的初始貼文才會一起出現。最多 12 則，不會覆寫已設定的個別機關。後續新增貼文仍需另行設定可見性。</p>
+<label>待發現的帳號<select data-phone-discovery-account><option value="">選擇已建立的帳號</option></select></label>
+<label>玩家讀取的線索<select data-phone-discovery-source><option value="">選擇故事線索</option></select></label>
+<button type="button" class="secondary" data-phone-add-discovery>設定發現條件</button>
+</details>
 </section>
 </div>
 
@@ -304,7 +311,7 @@
 <script src="js/gameplay-ui-preview-protocol-core.js?v=3"></script>
 <script src="js/gameplay-ui-preview-client.js?v=3"></script>
 <script src="js/character-studio-gameplay-composer.js?v=3"></script>
-<script src="js/character-studio-phone-builder.js?v=4"></script>
+<script src="js/character-studio-phone-builder.js?v=5"></script>
 <script src="js/character-studio-flow.js?v=14"></script>
 <script src="js/character-studio-worldbook-import.js?v=1"></script>
 <script src="js/npc-personality-helper-core.js?v=1"></script>

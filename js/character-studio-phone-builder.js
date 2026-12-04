@@ -122,6 +122,30 @@
     })));
   }
 
+  // Same explicit identity used by the story phone; no inferred NPC links.
+  const socialAccountKey=post=>post&&typeof post==='object'&&post.authorHandle&&
+    !['me','我','나'].includes(post.from)
+    ? JSON.stringify([String(post.authorId||''),String(post.authorHandle)]) : '';
+  const socialAccounts=data=>{
+    const accounts=new Map();
+    for(const post of safeArray(data.tweets)){
+      const key=socialAccountKey(post);
+      if(!key)continue;
+      if(!accounts.has(key))accounts.set(key,{label:(post.authorName||post.authorHandle)+' · '+post.authorHandle,posts:[]});
+      accounts.get(key).posts.push(post);
+    }
+    return accounts;
+  };
+  function renderSocialDiscovery(data){
+    const account=q('[data-phone-discovery-account]'),source=q('[data-phone-discovery-source]');
+    if(!account||!source)return;
+    const previous=[account.value,source.value];
+    account.replaceChildren(option('','選擇已建立的帳號'));
+    socialAccounts(data).forEach((row,key)=>account.append(option(key,row.label+'（'+row.posts.length+' 則）')));
+    source.replaceChildren(option('','選擇故事線索'));
+    targets(data).forEach(row=>source.append(option(targetKey(row),row.label)));
+    [account,source].forEach((select,i)=>{if([...select.options].some(o=>o.value===previous[i]))select.value=previous[i];});
+  }
   function renderX(data){
     const list=q('[data-phone-x-list]'),reply=q('[data-phone-x-reply]');
     if(!list||!reply)return;
@@ -157,6 +181,7 @@
       }));
     });
     if(previous && [...reply.options].some(item=>item.value===previous))reply.value=previous;
+    renderSocialDiscovery(data);
   }
 
   function renderMechanisms(data){
@@ -272,6 +297,40 @@
     q('[data-phone-x-reply]').value='';
     q('[data-phone-x-source]').value='';
     write(data,'已加入「'+authorName+'」的 X '+(replyTo?'回覆':'貼文')+'。');
+  });
+
+  q('[data-phone-add-discovery]')?.addEventListener('click',()=>{
+    const data=parse();if(!data)return;
+    const account=socialAccounts(data).get(q('[data-phone-discovery-account]').value);
+    const source=parseTarget(q('[data-phone-discovery-source]').value);
+    if(!account||!source||!targets(data).some(t=>sameTarget(t,source)))
+      return setStatus('請選擇帳號和故事線索。','warn');
+    if(account.posts.some(post=>!post.id)||new Set(account.posts.map(post=>post.id)).size!==account.posts.length)
+      return setStatus('這個帳號含舊版或重複貼文，請先整理貼文。','warn');
+    const unlock=account.posts.map(post=>({app:'x',id:post.id}));
+    if(unlock.length>12)return setStatus('一次最多設定 12 則初始貼文，更多內容請使用原有故事機關。','warn');
+    if(unlock.some(t=>sameTarget(t,source)))return setStatus('線索不能是這個待發現帳號自己的貼文。','warn');
+    // Never reset or replace existing rules, including malformed legacy data.
+    const prior=data.interactions;
+    if(prior!=null&&(prior.version!==1||prior.invalid||
+      (prior.locks!==undefined&&!Array.isArray(prior.locks))||
+      (prior.events!==undefined&&!Array.isArray(prior.events))))
+      return setStatus('原有故事機關需要先修正，未變更任何內容。','warn');
+    const locks=safeArray(prior?.locks),events=safeArray(prior?.events);
+    if(locks.some(lock=>unlock.some(t=>sameTarget(lock.target,t))))
+      return setStatus('這個帳號已有個別貼文機關，請沿用原設定；未覆寫任何條件。','warn');
+    if(locks.length+unlock.length>80||events.length>=40)
+      return setStatus('故事機關已達容量上限，未變更任何內容。','warn');
+    data.interactions={...(prior||{}),version:1,
+      locks:[...locks,...unlock.map(target=>({target,hidden:true,code:'',hint:''}))],
+      events:[...events,{id:nextId('event','discover-account',events),when:{action:'read',target:source},requires:[],unlock,notification:''}]};
+    const normalized=core.normalize(data);
+    const puzzles=window.BAOPhoneInteractionCore;
+    if(!normalized||!puzzles||normalized.interactions?.invalid||
+      puzzles.validate({...normalized,interactions:data.interactions}).length)
+      return setStatus('故事機關或引用有誤，未儲存本次設定。','warn');
+    ensureApp(data,'x');ensureApp(data,source.app);
+    write(data,'已設定 '+unlock.length+' 則初始貼文：讀取指定線索後一起出現。');
   });
 
   q('[data-phone-add-lock]')?.addEventListener('click',()=>{
