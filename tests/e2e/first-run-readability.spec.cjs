@@ -50,7 +50,6 @@ for (const width of [320, 390, 820, 1280]) {
         return { size: parseFloat(computed.fontSize), height: element.getBoundingClientRect().height };
       };
       return {
-        kicker: read('.bao-start-readiness-head span'),
         title: read('.bao-start-readiness-head b'),
         summary: read('[data-start-ready-summary]'),
         message: read('[data-start-ready-message]'),
@@ -58,7 +57,10 @@ for (const width of [320, 390, 820, 1280]) {
         width: document.documentElement.scrollWidth, viewport: innerWidth
       };
     });
-    expect(sizes.kicker.size).toBeGreaterThanOrEqual(11);
+    await expect(page.locator('#builder-view .builder-head .eyebrow')).toHaveCount(0);
+    await expect(panel.locator('.bao-start-readiness-head b')).toHaveText('開始前確認');
+    await expect(panel.locator('.bao-start-readiness-head')).not.toContainText('READY CHECK');
+    await expect(page.locator('#bao-setup-choice')).not.toContainText('Persona');
     for (const key of ['title', 'summary', 'message', 'action']) {
       expect(sizes[key].size, key + ' text at ' + width).toBeGreaterThanOrEqual(13);
     }
@@ -78,5 +80,11 @@ for (const width of [320, 390, 820, 1280]) {
     await page.locator('#api-key').fill('ui-readability-test-only');
     await expect(panel).toHaveAttribute('data-ready', 'true');
     await expect(page.locator('#builder-view')).toHaveClass(/active/);
+    // Advanced player setup still exposes the same fields under plain language.
+    await page.locator('[data-bao-setup="advanced"]').click();
+    await page.locator('#builder-view [data-step="3"]').click();
+    await expect(page.locator('[data-step-panel="3"] h3').first()).toHaveText('玩家資料');
+    await expect(page.locator('#persona-name')).toBeVisible();
+    await expect(page.locator('#api-key')).toHaveValue('ui-readability-test-only');
   });
 }
