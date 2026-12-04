@@ -990,3 +990,58 @@ test('ongoing account discovery gates generated social updates and survives save
   await overlay.locator('.bp-apps .bp-icon-x').click();
   await expect(overlay).not.toContainText('HIDDEN_');
 });
+
+test('player can explicitly reply with a story-only anonymous account and reuse it after restoration',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await ready(page);
+  await page.evaluate(()=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,apps:['x','notes'],userName:'玩家真名',twitterHandle:'@main',
+      tweets:[{id:'public-root',authorId:'xia',authorName:'小夏',authorHandle:'@xia',text:'今天的日常'},
+        {id:'hidden-root',authorId:'xia-secret',authorHandle:'@secret',text:'PRIVATE_ONLY'}],
+      notes:[{id:'clue',title:'線索',text:'秘密'}],
+      interactions:{version:1,locks:[{target:{app:'x',id:'hidden-root'},hidden:true}],events:[]}});
+    App.saveStory(false);window.__aliasBefore=structuredClone(Storage.loadStory());
+    window.BAOPhoneDMPhotos=undefined;
+    window.__aliasSends=[];
+    App.sendMessage=()=>{
+      const input=document.getElementById('user-input'),text=input.value;
+      window.__aliasSends.push(text);input.value='';
+      Chat.add('user',text);Chat.add('assistant','小夏稍後才查看公開留言。');App.saveStory(false);
+    };
+  });
+  const overlay=page.locator('.bao-phone-overlay');
+  const openX=async()=>{
+    await page.locator('#bao-phone-launch').click();
+    await overlay.locator('.bp-home-handle').click();
+    await overlay.locator('.bp-apps .bp-icon-x').click();
+  };
+  const reply=async(text)=>{
+    await openX();
+    await expect(overlay).not.toContainText('PRIVATE_ONLY');
+    await overlay.locator('[data-phone-action="x-post:public-root"]').click();
+    const form=overlay.locator('[data-phone-form="x-reply"]');
+    const choice=form.getByRole('checkbox',{name:'以匿名小號留言（只送文字）'});
+    await expect(choice).not.toBeChecked();
+    await choice.check();await form.locator('textarea').fill(text);
+    await form.locator('button[type=submit]').click();
+    await expect(overlay).toHaveCount(0);
+  };
+  await reply('晚安');
+  await page.evaluate(()=>{window.__aliasAfter=structuredClone(Storage.loadStory());Storage.restoreStory(window.__aliasAfter);App.renderChatShell(false);App.showView('chat');});
+  await reply('今天也辛苦了');
+  const state=await page.evaluate(()=>({intents:window.__aliasSends.map(content=>BAOPhoneStoryCore.xPlayerIntent({role:'user',content})),
+    posts:GameState.current.phoneUI.tweets.filter(t=>t.from==='me')}));
+  expect(state.intents).toHaveLength(2);
+  expect(state.intents[0].authorHandle).toMatch(/^@night_[a-f0-9]{12}$/);
+  expect(state.intents[1].authorHandle).toBe(state.intents[0].authorHandle);
+  expect(state.posts.map(t=>t.authorHandle)).toEqual(state.intents.map(t=>t.authorHandle));
+  await openX();await overlay.locator('[data-phone-action="x-post:public-root"]').click();
+  await expect(overlay.locator('.bp-x-comment')).toHaveCount(2);
+  await expect(overlay.locator('.bp-x-comment').first()).toContainText('匿名使用者');
+  await expect(overlay.locator('.bp-x-comment').first()).not.toContainText('玩家真名');
+  await page.screenshot({path:'test-results/player-anonymous-reply-390.png'});
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>{Storage.restoreStory(window.__aliasBefore);App.renderChatShell(false);App.showView('chat');});
+  await openX();await overlay.locator('[data-phone-action="x-post:public-root"]').click();
+  await expect(overlay.locator('.bp-x-comment')).toHaveCount(0);
+});
