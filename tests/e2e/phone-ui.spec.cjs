@@ -517,3 +517,42 @@ for (const width of [320,390,430,1280]) {
     await expect(page.locator('#user-input')).toHaveValue('保留我的故事草稿');
   });
 }
+
+for(const viewport of [{width:320,height:568},{width:390,height:900},{width:1280,height:900}]){
+  test('story phone shows clock source once and all authored agenda entries at '+viewport.width+'px',async({page})=>{
+    await page.setViewportSize(viewport);
+    await story(page,true);
+    await page.evaluate(()=>{
+      App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({
+        enabled:true,userName:'小夏',apps:['notes'],storyTime:'03:17',
+        events:Array.from({length:8},(_,i)=>({time:String(i+8).padStart(2,'0')+':00',title:'行程 '+(i+1)+'：雨港的完整生活安排'}))
+      });
+      GameState.current.time='03:17';
+      delete GameState.current.worldClock;
+    });
+    await page.locator('#bao-phone-launch').click();
+    const overlay=page.locator('.bao-phone-overlay');
+    await expect(overlay.locator('.bp-lock-clock')).toHaveText('03:17');
+    await expect(overlay.locator('.bp-lock-date')).toBeHidden();
+    await expect(overlay.locator('.bp-home-clock-source')).toHaveText('故事時間');
+    await overlay.locator('.bp-home-handle').click();
+    await expect(overlay.locator('.bp-home-clock')).toHaveText('03:17');
+    await expect(overlay.locator('.bp-home-date')).toBeHidden();
+    await expect(overlay.locator('.bp-home-clock-source')).toHaveText('故事時間');
+    const details=overlay.locator('.bp-home-details');
+    await expect(details).not.toHaveAttribute('open','');
+    await expect(details.locator('.bp-agenda').first()).toBeHidden();
+    await details.locator('summary').click();
+    await expect(details.locator('.bp-agenda')).toHaveCount(8);
+    const last=details.locator('.bp-agenda').last();
+    await expect(last).toHaveText('15:00  行程 8：雨港的完整生活安排');
+    await last.scrollIntoViewIfNeeded();
+    expect(await last.evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBe(true);
+    expect(await overlay.locator('.bp-home-content').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await page.screenshot({path:'test-results/phone-agenda-'+viewport.width+'.png'});
+    await details.locator('summary').click();
+    await expect(details.locator('.bp-agenda').first()).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(overlay).toHaveCount(0);
+  });
+}

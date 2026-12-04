@@ -325,3 +325,8 @@
   #bao-phone-launch .bp-launch-label{display:none}
   #bao-phone-launch .bp-launch-unread:not([hidden]){display:block;position:absolute;right:0;top:0;min-width:16px;padding:1px 3px;font-size:10px;line-height:14px;border-radius:8px;background:#e1b66e;color:#21190f;font-weight:700;text-align:center;pointer-events:none}
 }
+
+/* The clock source is not a date; the optional agenda retains all normalized
+   author events without truncating the text or expanding the default desktop. */
+.bp-screen [data-phone-date][hidden]{display:none!important}
+.bp-home-details .bp-agenda{display:block;white-space:normal;overflow-wrap:anywhere;-webkit-line-clamp:unset;overflow:visible}
