@@ -183,3 +183,21 @@ test('phone clock projects story time without inventing a calendar or private sc
   assert.doesNotMatch(prompt,/PRIVATE_SCHEDULE/);
   assert.equal(JSON.stringify(story),before);
 });
+
+test('visible X identity stays distinct in the prompt and snapshot without exposing hidden accounts',()=>{
+  const alias='@night_0123456789ab',id='player-x-11111111-2222-3333-4444-555555555555';
+  const phone={enabled:true,userName:'玩家真名',twitterHandle:'@main',apps:['x'],tweets:[
+    {id:'hidden',authorId:'secret',authorName:'秘密帳號',authorHandle:'@secret',text:'HIDDEN_BODY'},
+    {id:'root',authorId:'npc',authorName:'小夏',authorHandle:'@xia',text:'公開貼文'},
+    {id,from:'me',authorId:'x-alias-0123456789ab',authorName:'匿名使用者',authorHandle:alias,replyTo:'root',text:'公開匿名留言'}
+  ],interactions:{version:1,locks:[{target:{app:'x',id:'hidden'},hidden:true}],events:[]}};
+  const story={phoneInteractions:{version:1,read:['x:'+id],unlocked:[],fired:[]}};
+  const before=JSON.stringify(story);
+  const prompt=Core.ownerDescription(story,phone),snapshot=Core.contextSnapshot(story,phone);
+  assert.match(prompt,/"authorHandle":"@night_0123456789ab"/);
+  assert.match(prompt,/不是角色真身、角色在場或已知情的證據/);
+  assert.match(snapshot,/匿名使用者（@night_0123456789ab）：公開匿名留言/);
+  assert.doesNotMatch(snapshot,/玩家真名：公開匿名留言/);
+  assert.doesNotMatch(prompt,/@secret|HIDDEN_BODY|秘密帳號/);
+  assert.equal(JSON.stringify(story),before);
+});
