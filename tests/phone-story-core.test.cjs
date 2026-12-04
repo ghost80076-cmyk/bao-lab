@@ -514,3 +514,22 @@ test('private voice is an append-only owner recording, not an ordinary text mess
   assert.deepEqual(Core.revealedPhones(snapshot),[]);
   assert.equal(Core.privatePhoneRecords(snapshot).length,2);
 });
+
+test('X reply revision retains only a previously accepted explicit player publication',()=>{
+ const id='player-x-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+ const root={id:'root',from:'them',authorId:'a',text:'公開貼文',replyTo:''};
+ const user={role:'user',content:Core.xPublishPrefix(id,'root')+'我的原始留言'};
+ const accepted=Core.withXPlayerPost(null,user,[root],()=>true);
+ const revised=Core.normalizePatch({tweets:[{id,from:'me',text:'假冒內容'},{id:'fake',from:'me',text:'假冒另一則'},{id:'npc',from:'them',authorId:'b',replyTo:id,text:'新的角色回應'}]});
+ const preserved=Core.retainXPlayerPost(revised,user,accepted);
+ assert.deepEqual(preserved.tweets.map(t=>[t.id,t.text]),[[id,'我的原始留言'],['npc','新的角色回應']]);
+ assert.deepEqual(Core.retainXPlayerPost(null,user,accepted).tweets,accepted.tweets);
+ assert.equal(Core.retainXPlayerPost(null,user,null),null);
+ assert.deepEqual(Core.retainXPlayerPost(revised,user,null).tweets.map(t=>t.id),['npc']);
+ assert.deepEqual(Core.retainXPlayerPost(revised,user,{tweets:[{...accepted.tweets[0],replyTo:'other'}]}).tweets.map(t=>t.id),['npc']);
+ assert.equal(Core.retainXPlayerPost(revised,{role:'user',content:'一般故事'},accepted),revised);
+ const state={phoneUI:Core.empty()};
+ assert.equal(Core.apply(state,preserved,'reply'),true);
+ assert.equal(Core.apply(state,preserved,'reply'),false);
+ assert.equal(state.phoneUI.tweets.filter(t=>t.id===id).length,1);
+});

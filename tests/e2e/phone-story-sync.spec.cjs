@@ -654,3 +654,31 @@ test('NPC private records accumulate before inspection and only acquired apps en
   expect(await page.evaluate(()=>BAOPhoneStoryCore.privatePhoneRecords(GameState.current.phoneUI).length)).toBe(3);
   expect(await page.evaluate(()=>BAOPhoneStoryCore.revealedPhones(GameState.current.phoneUI))).toEqual([]);
 });
+
+test('X publication remains the player action across assistant reply revisions',async({page})=>{
+  await ready(page);
+  await page.waitForFunction(()=>Boolean(window.BAOStoryReader?.addVariant));
+  const result=await page.evaluate(({OPEN,CLOSE})=>{
+    const Core=BAOPhoneStoryCore;
+    const id='player-x-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    Chat.add('user',Core.xPublishPrefix(id)+'玩家原始貼文');
+    const message=Chat.add('assistant','角色看見了這則貼文。');
+    const original=structuredClone(message.phonePatch);
+    BAOStoryReader.addVariant(message,'角色稍後才看見貼文。','regenerate');
+    const plain=structuredClone(message.variants[message.activeVariant].phonePatch);
+    BAOStoryReader.addVariant(message,'角色在 X 留言。'+OPEN+JSON.stringify({tweets:[
+      {id,from:'me',text:'假冒玩家文字'},
+      {id:'fake',from:'me',text:'假冒新貼文'},
+      {id:'npc-reply',from:'them',authorId:'npc',replyTo:id,text:'角色新的留言'}
+    ]})+CLOSE,'regenerate');
+    const revised=message.variants[message.activeVariant].phonePatch;
+    const shadow={phoneUI:Core.empty()};
+    Core.apply(shadow,revised,message.id);
+    Core.apply(shadow,revised,message.id);
+    return {original,plain,revised,shadow:shadow.phoneUI};
+  },{OPEN,CLOSE});
+  expect(result.original.tweets[0].text).toBe('玩家原始貼文');
+  expect(result.plain.tweets).toEqual(result.original.tweets);
+  expect(result.revised.tweets.map(t=>t.text)).toEqual(['玩家原始貼文','角色新的留言']);
+  expect(result.shadow.tweets.filter(t=>t.from==='me')).toHaveLength(1);
+});
