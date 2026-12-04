@@ -961,6 +961,10 @@ test('ongoing account discovery gates generated social updates and survives save
     Chat.add('user','故事繼續。');Chat.add('assistant','有人發佈動態。'+OPEN+JSON.stringify({tweets:[
       {id:'night-new',authorId:'alias',authorHandle:'@night',text:'HIDDEN_LATER'},
       {id:'public-new',authorId:'other',authorHandle:'@night',text:'不同帳號公開動態'}
+    ]})+CLOSE);
+    Chat.add('user','故事時間再前進。');Chat.add('assistant','新的動態出現。'+OPEN+JSON.stringify({tweets:[
+      {id:'night-id-only',authorId:'alias',text:'HIDDEN_ID_ONLY'},
+      {id:'night-handle-only',authorHandle:'@night',text:'HIDDEN_HANDLE_ONLY'}
     ]})+CLOSE);App.saveStory(false);window.__gatePending=structuredClone(Storage.loadStory());
   },{OPEN,CLOSE});
   const overlay=page.locator('.bao-phone-overlay');
@@ -970,7 +974,8 @@ test('ongoing account discovery gates generated social updates and survives save
   await overlay.locator('.bp-apps .bp-icon-x').click();
   await expect(overlay).not.toContainText('HIDDEN_');
   await expect(overlay).toContainText('不同帳號公開動態');
-  expect(await page.evaluate(()=>App.buildSystemPrompt())).not.toContain('night-new');
+  const pendingPrompt=await page.evaluate(()=>App.buildSystemPrompt());
+  for(const id of ['night-new','night-id-only','night-handle-only'])expect(pendingPrompt).not.toContain(id);
   await overlay.locator('.bp-home-handle').click();
   await overlay.locator('.bp-apps .bp-icon-notes').click();
   await overlay.locator('.bp-notes-list .bp-note-item').filter({has:page.getByText('線索',{exact:true})}).click();
@@ -978,6 +983,10 @@ test('ongoing account discovery gates generated social updates and survives save
   await overlay.locator('.bp-home-handle').click();
   await overlay.locator('.bp-apps .bp-icon-x').click();
   await expect(overlay).toContainText('HIDDEN_LATER');
+  await expect(overlay).toContainText('HIDDEN_ID_ONLY');
+  await expect(overlay).toContainText('HIDDEN_HANDLE_ONLY');
+  // Visibility protection is not proof of shared account ownership: incomplete
+  // posts remain separate instead of joining the exact-identity account page.
   await overlay.locator('[data-phone-action="x-account:night-seed"]').click();
   await expect(overlay.locator('.bp-tweet')).toHaveCount(2);
   await overlay.locator('[data-phone-action="x-post:night-new"]').click();
