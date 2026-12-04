@@ -17,7 +17,7 @@ test('studio X form creates multi-author posts, replies and retains old data on 
   await page.locator('[data-phone-x-author]').fill('目擊同學');
   await page.locator('[data-phone-x-handle]').fill('@witness');
   await page.locator('[data-phone-x-text]').fill('舞台上有爭執。');
-  await page.locator('.studio-phone-x-advanced > summary').click();
+  await page.getByText('資訊來源與世界事件（選填）',{exact:true}).click();
   await page.locator('[data-phone-x-source]').selectOption('witness');
   await page.locator('[data-phone-x-event]').fill('festival-1');
   await page.locator('[data-phone-add-x-post]').click();
