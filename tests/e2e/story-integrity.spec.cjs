@@ -85,7 +85,7 @@ test('Android long story scrolls within the fixed reader; Enter inserts newline 
     await page.locator('#bao-mobile-composer-tools').click();
     const drawer = page.locator('#bao-chat-tool-drawer');
     await expect(drawer).toBeVisible();
-    const top = drawer.locator('.bao-mobile-quick button').filter({ hasText: '↑ 置頂' });
+    const top = drawer.locator('.bao-mobile-quick button').filter({ hasText: '回到頂端' });
     await expect(top).toBeVisible();
     await top.click();
     await expect.poll(() => page.evaluate(() => document.getElementById('chat-stream').scrollTop), { timeout: 5000 }).toBeLessThan(30);
