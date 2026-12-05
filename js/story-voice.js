@@ -41,7 +41,7 @@
    if(trigger?.isConnected&&trigger.closest('#me-view.active'))trigger.focus({preventScroll:true});
    if (restore === true) returnTo?.();
  }
- function openPersonalSTT(trigger, options = {}){
+ function openPersonalSTT(trigger, navigationOptions = {}){
    if(active||!document.querySelector('#me-view.active'))return false;
    closePersonalSTT();
    const modal=el('dialog');modal.id='bao-personal-stt';modal.className='yoru-voice-dialog';
@@ -81,7 +81,7 @@
    form.append(section);
    modal.append(title,el('p','裝置語音辨識仍為預設，可能連網。自訂 STT 只在故事內明確選用並同意錄音傳送時使用。網址、模型、語言保存於本機；選填金鑰只留本頁。此處不錄音、不測試連線。'),form);
    modal.addEventListener('cancel',e=>{e.preventDefault();closePersonalSTT(true);});
-   personalSTTDialog={modal,trigger,key:key.input,returnTo:options.returnTo};document.body.append(modal);modal.showModal();window.BAOBackNavigation?.track(modal,()=>closePersonalSTT(true));endpoint.input.focus();return true;
+   personalSTTDialog={modal,trigger,key:key.input,returnTo:navigationOptions.returnTo};document.body.append(modal);modal.showModal();window.BAOBackNavigation?.track(modal,()=>closePersonalSTT(true));endpoint.input.focus();return true;
  }
 
  // Service preset is separate from the existing per-work voice mappings.
@@ -105,7 +105,7 @@
    if(trigger?.isConnected&&trigger.closest('#me-view.active'))trigger.focus({preventScroll:true});
    if (restore === true) returnTo?.();
  }
- function openPersonalTTS(trigger, options = {}){
+ function openPersonalTTS(trigger, navigationOptions = {}){
    if(active||!document.querySelector('#me-view.active'))return false;
    closePersonalTTS();
    const modal=el('dialog');modal.id='bao-personal-tts';modal.className='yoru-voice-dialog';
@@ -140,7 +140,7 @@
    form.append(section);
    modal.append(title,el('p','裝置聲線仍為預設。這裡只保存自訂 TTS 網址、模型及本頁選填金鑰，不設定角色聲線、不生成或測試。故事內須明確選用連線、指定聲線及確認傳送費用；參考音訊仍獨立設定。'),form);
    modal.addEventListener('cancel',e=>{e.preventDefault();closePersonalTTS(true);});
-   personalTTSDialog={modal,trigger,key:key.input,returnTo:options.returnTo};document.body.append(modal);modal.showModal();window.BAOBackNavigation?.track(modal,()=>closePersonalTTS(true));endpoint.input.focus();return true;
+   personalTTSDialog={modal,trigger,key:key.input,returnTo:navigationOptions.returnTo};document.body.append(modal);modal.showModal();window.BAOBackNavigation?.track(modal,()=>closePersonalTTS(true));endpoint.input.focus();return true;
  }
  const refs=()=>window.BAOStoryLibrary?.refs?.()||{};
  const scope=()=>({owner:GameState.current,card:App.activeCharacter,...refs()});

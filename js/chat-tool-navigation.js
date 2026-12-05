@@ -306,6 +306,9 @@
     const snapshot = {
       overview: dialog?.dataset.controlView === 'overview',
       query: search?.value || '',
+      mobile: backdrop.dataset.baoMobileEnhanced === 'true',
+      mobileMore: body?.querySelector('.bao-mobile-more')?.open,
+      overviewMore: body?.querySelector('.story-control-more')?.open,
       scroll: body?.scrollTop || 0,
       groups: [...(body?.querySelectorAll('details[data-chat-tool-group]') || [])].map(group => [group.dataset.chatToolGroup, group.open])
     };
@@ -320,6 +323,7 @@
       if (!document.getElementById('chat-view')?.classList.contains('active') ||
           window.GameState?.current !== story || App.activeCharacter !== character) return;
       openDrawer({ overview: snapshot.overview });
+      if (snapshot.mobile) window.BAOMobileReadingLayout?.enhanceDrawer?.();
       const restored = document.getElementById('bao-chat-tool-drawer');
       const restoredBody = restored?.querySelector('.bao-chat-tool-dialog-body');
       const restoredSearch = restored?.querySelector('#bao-tool-search');
@@ -331,6 +335,10 @@
         restoredSearch.value = snapshot.query;
         restoredSearch.dispatchEvent(new Event('input', { bubbles: true }));
       }
+      const mobileMore = restoredBody?.querySelector('.bao-mobile-more');
+      if (mobileMore && snapshot.mobileMore !== undefined) mobileMore.open = snapshot.mobileMore;
+      const overviewMore = restoredBody?.querySelector('.story-control-more');
+      if (overviewMore && snapshot.overviewMore !== undefined) overviewMore.open = snapshot.overviewMore;
       const target = [...(restored?.querySelectorAll('button') || [])].find(node => node.textContent.trim() === focusText && !node.hidden && node.getClientRects().length);
       target?.focus({preventScroll:true});
       if (restoredBody) restoredBody.scrollTop = snapshot.scroll;

@@ -97,9 +97,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
     await page.getByRole('button', { name: '模型連線／切換' }).click();
     await expect(page.getByRole('heading', { name: '目前故事的模型連線' })).toBeVisible();
     await page.locator('[data-api-close]').click();
-
-    await composerTools.click();
-    await page.locator('#bao-chat-tool-drawer .bao-mobile-more > summary').click();
+    await expect(toolDialog).toBeVisible();
+    await expect(toolDialog.locator('.bao-mobile-more')).toHaveAttribute('open','');
     await page.getByRole('button', { name: '◈ 世界狀態' }).click();
     await expect(page.locator('#bao-reading-status')).toHaveClass(/is-open/);
     await page.locator('.bao-status-close').click();
