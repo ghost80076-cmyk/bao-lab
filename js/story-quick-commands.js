@@ -133,7 +133,7 @@
         ${groupHTML("個人指令庫", "同一瀏覽器可跨故事使用；不會自動注入或同步。", commandGroups.library)}
 
         <details class="story-quick-editor" ${editorOpen ? "open" : ""}>
-          <summary>＋ 新增我的快捷指令</summary>
+          <summary>新增我的快捷指令</summary>
           <div class="story-quick-share-actions" aria-label="指令儲存範圍">
             <button type="button" class="secondary" data-quick-scope="story" aria-pressed="${!shared}">本故事</button>
             <button type="button" class="secondary" data-quick-scope="library" aria-pressed="${shared}">個人指令庫</button>
@@ -311,7 +311,7 @@
     const nativeGroups = groups();
     const nativeCount = ['event', 'generator', 'query', 'workshop'].reduce((n, category) => n + nativeGroups[category].length, 0);
     const customCount = info.groups.author.length + info.groups.player.length + info.groups.library.length;
-    button.textContent = `⌁ 快捷指令 · ${customCount ? customCount + " 個自訂" : "常用"}`;
+    button.textContent = `快捷指令 · ${customCount ? customCount + " 個自訂" : "常用"}`;
     if (nativeCount) button.textContent += ' · 三界故事';
     button.title = "把常用故事要求填入輸入框，不會自動送出";
   };
