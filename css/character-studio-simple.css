@@ -66,3 +66,14 @@
 /* The optional guide is a visible, accessible action in the normal toolbar. */
 #studio-return-simple{min-height:44px;max-width:100%;white-space:normal}
 #studio-return-simple:focus-visible{outline:2px solid var(--secondary);outline-offset:2px}
+
+/* The draft library is a modal on every viewport; only the editor consumes layout space. */
+main .studio-layout, main .studio-layout:has(.studio-editor[data-studio-simple="false"]){grid-template-columns:minmax(0,1fr)}
+#studio-draft-library:not([open]){display:none}
+#studio-draft-library{box-sizing:border-box;width:min(520px,calc(100% - 24px));max-width:100%;max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--yoru-card-border,var(--border));border-radius:18px;background:var(--yoru-card,var(--surface));color:var(--text);overflow:auto;overscroll-behavior:contain}
+#studio-draft-library::backdrop{background:rgba(0,0,0,.64)}
+#studio-draft-library .studio-sidebar{position:static;border:0;box-shadow:none;border-radius:0}
+#studio-draft-library .studio-drafts{display:grid;max-height:min(40dvh,420px);overflow:auto;overscroll-behavior:contain}
+#studio-draft-library .studio-actions button,.studio-draft-open,.studio-draft-close{min-height:44px;white-space:normal}
+#studio-draft-library .studio-delete,#studio-draft-library .studio-restore{min-height:44px;font-size:12px}
+#studio-draft-library #studio-library-status{display:block;overflow-wrap:anywhere}

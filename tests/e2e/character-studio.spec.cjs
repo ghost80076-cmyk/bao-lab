@@ -34,6 +34,7 @@ test('character studio creates a private draft, previews safely, exports and ins
   await page.reload();
   await page.waitForFunction(() => Boolean(window.BAOCharacterStudio && window.BAOCharacterStudioFlow));
   await page.getByRole('button', { name: '全部欄位' }).click();
+  await page.locator('#studio-jump-library').click();
   await page.getByRole('button', { name: new RegExp(name) }).first().click();
   await expect(page.locator('[name="greeting"]')).toHaveValue(/港口的燈亮了/);
 

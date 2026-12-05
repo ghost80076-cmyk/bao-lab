@@ -9,7 +9,8 @@
   if (!engine || !importer || !form) return;
   const $ = id => document.getElementById(id);
   const field = name => form.elements.namedItem(name);
-  const status = message => { $('studio-status').textContent = message; };
+  const status = message => { $('studio-status').textContent = message; const libraryStatus = $('studio-library-status'); if (libraryStatus) libraryStatus.textContent = message; };
+  const closeDraftLibrary = () => { const dialog = $('studio-draft-library'); if (dialog?.open) dialog.close(); };
   const DB_NAME = 'bao-lab-character-studio';
   const STORE = 'drafts';
   const DEFAULT_IMAGE = 'assets/bao-bun.svg';
@@ -49,7 +50,7 @@
 
   function finishActionEdit() {
     editingAction = null;
-    $('studio-add-inventory-action').textContent = '＋ 加入操作按鈕';
+    $('studio-add-inventory-action').textContent = '加入操作按鈕';
     $('studio-cancel-action-edit').hidden = true;
     $('studio-cancel-action-edit').style.display = 'none';
     for (const name of ['action_kind','action_panel_id','action_inventory_id','action_currency_id','action_currency_field','action_item_id','action_balance']) field(name).disabled = false;
@@ -321,8 +322,9 @@
       button.append(title, desc, date);
       button.disabled = archived;
       button.addEventListener('click', async () => {
-        if (item.draftId === draftId || !confirmDiscard()) return;
-        try { const record = await database('get', item.draftId); if (!record) throw new Error('這份草稿已不存在。'); showCard(record.card, record.draftId); await refreshList(); }
+        if (item.draftId === draftId) { closeDraftLibrary(); return; }
+        if (!confirmDiscard()) return;
+        try { const record = await database('get', item.draftId); if (!record) throw new Error('這份草稿已不存在。'); showCard(record.card, record.draftId); await refreshList(); closeDraftLibrary(); }
         catch (error) { status(error.message); }
       });
       const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'studio-delete'; remove.textContent = archived ? '永久刪除' : '封存草稿';
@@ -453,6 +455,7 @@
     dirty = true;
     const details = result.converted ? '酒館 V2 已轉換；來源進階功能未必能在本站使用，請檢查內容後再加入角色庫。' : '夜灣角色卡已載入，請確認後儲存草稿。';
     status(details);
+    closeDraftLibrary();
   }
   async function createDraft(mode = 'immersive') {
     if (!confirmDiscard()) return false;
@@ -462,6 +465,7 @@
       supported_modes: { immersive: true, world: mode === 'world' }
     }, null);
     await refreshList();
+    closeDraftLibrary();
     return true;
   }
   function run(buttonId, action) {
@@ -490,7 +494,7 @@
   $('studio-cancel-action-edit').addEventListener('click', () => { finishActionEdit(); $('studio-action-status').textContent = '已取消編輯，原按鈕保留。'; });
   field('action_kind').addEventListener('change', syncPurchaseFields);
   syncPurchaseFields();
-  run('studio-new', () => createDraft('immersive'));
+  run('studio-new', async () => { if (await createDraft('immersive')) window.BAOCharacterStudioFlow?.go('basic', true); });
   run('studio-save-draft', saveDraft);
   run('studio-preview-button', preview);
   run('studio-export', download);
