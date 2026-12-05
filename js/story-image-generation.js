@@ -102,13 +102,14 @@
     return {provider,model,customModel,endpoint,customConsent,key,discover,config,refresh,commit,dispose,refreshHosted};
   }
   let personalDialog=null;
-  function closePersonal(){
+  function closePersonal(restore = false){
     if(!personalDialog)return;
     const current=personalDialog;personalDialog=null;current.connection.dispose();
     if(current.dialog.open)current.dialog.close();current.dialog.remove();
     if(current.trigger?.isConnected&&current.trigger.closest('#me-view.active'))current.trigger.focus({preventScroll:true});
+    if (restore === true) current.returnTo?.();
   }
-  function openPersonal(trigger){
+  function openPersonal(trigger, options = {}){
     if(!document.querySelector('#me-view.active'))return false;
     closePersonal();
     const dialog=el('dialog');dialog.id='bao-personal-image-settings';dialog.className='image-generation';
@@ -121,7 +122,7 @@
     const form=el('form');form.autocomplete='off';form.className='image-personal-form';
     const save=el('button','保存本頁設定');save.type='submit';
     const clear=button('清除本頁設定',()=>{Object.assign(settings,defaults());settingsRevision++;closePersonal();});
-    form.append(provider.wrap,model.wrap,discover,customModel.wrap,endpoint.wrap,customConsent.wrap,key.wrap,status,save,clear,button('取消',closePersonal));
+    form.append(provider.wrap,model.wrap,discover,customModel.wrap,endpoint.wrap,customConsent.wrap,key.wrap,status,save,clear,button('取消',()=>closePersonal(true)));
     form.addEventListener('submit',event=>{
       event.preventDefault();
       try{
@@ -131,8 +132,8 @@
       }catch(error){statusError(status)(error);}
     });
     dialog.append(title,el('p','此設定供故事場景、角色照片與手機相簿共用。保存不會生成圖片；每次生成仍須確認提示詞與費用。金鑰只留在本頁，與文字模型分開。'),form);
-    dialog.addEventListener('cancel',event=>{event.preventDefault();closePersonal();});
-    personalDialog={dialog,connection,trigger};document.body.append(dialog);connection.refresh();dialog.showModal();provider.input.focus();
+    dialog.addEventListener('cancel',event=>{event.preventDefault();closePersonal(true);});
+    personalDialog={dialog,connection,trigger,returnTo:options.returnTo};document.body.append(dialog);connection.refresh();dialog.showModal();window.BAOBackNavigation?.track(dialog,()=>closePersonal(true));provider.input.focus();
     return true;
   }
   function download(blob,name) {

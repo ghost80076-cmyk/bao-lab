@@ -1028,7 +1028,7 @@
   const libraryScreen = async host => {
     setModalMode(host, "library", "我的故事");
     host.innerHTML = '<div class="story-tools-toolbar"><button class="secondary" type="button" data-back>← 返回</button><span class="story-tools-pill">INDEXEDDB STORY LIBRARY</span></div><section class="story-tools-card"><h3>我的故事</h3><p>正在讀取這台裝置上的獨立故事與篇章／分支……</p></section>';
-    host.querySelector("[data-back]").onclick = () => GameState.current ? home(host) : close();
+    host.querySelector("[data-back]").onclick = () => host.closest(".story-tools-backdrop")?.__baoLibraryRoot ? dismiss() : GameState.current ? home(host) : close();
     try {
       // The shelf can be opened before its dynamically loaded module finishes.
       // Read-only recovery must not wait on unrelated story extensions.
@@ -1049,7 +1049,7 @@
         host.innerHTML = '<div class="story-tools-toolbar"><button class="secondary" type="button" data-back>← 返回</button><span class="story-tools-pill">LOCAL STORAGE FALLBACK</span></div>' +
           '<section class="story-tools-card"><h3>這個瀏覽器目前無法使用「我的故事」</h3><p>瀏覽器故事資料庫（IndexedDB）無法使用，因此無法顯示多個獨立故事與篇章／分支。自動存檔、手動存檔與完整 JSON 備份仍會沿用可用的本機儲存方式。</p>' +
           '<div class="story-import-note">請保留原本使用的瀏覽器及網站資料。若「繼續故事」仍可使用，請先匯出故事備份。</div><button type="button" class="primary" data-story-library-retry>重新讀取</button></section>';
-        host.querySelector("[data-back]").onclick = () => GameState.current ? home(host) : close();
+        host.querySelector("[data-back]").onclick = () => host.closest(".story-tools-backdrop")?.__baoLibraryRoot ? dismiss() : GameState.current ? home(host) : close();
         host.querySelector("[data-story-library-retry]").onclick = () => libraryScreen(host);
         return;
       }
@@ -1096,7 +1096,7 @@
         (stories.length ? '<div class="story-library-empty" data-story-library-no-results hidden><b>找不到符合的故事</b><span>換個關鍵字，或取消「只看釘選」。</span></div>' : '') + '</section>';
       host.querySelector('[data-library-empty-explore]')?.addEventListener('click',()=>{close();App.showView('explore');});
       host.querySelector('[data-library-empty-guide]')?.addEventListener('click',()=>{close();window.BAOMascot?.openGuide?.();});
-      host.querySelector("[data-back]").onclick = () => GameState.current ? home(host) : close();
+      host.querySelector("[data-back]").onclick = () => host.closest(".story-tools-backdrop")?.__baoLibraryRoot ? dismiss() : GameState.current ? home(host) : close();
       // Bookshelf cosmetics reuse this already-read metadata snapshot rather
       // than opening another database read for every chapter.
       const shell = host.querySelector(".story-library-shell");
@@ -1256,7 +1256,7 @@
     } catch (error) {
       if (!host.isConnected) return;
       host.innerHTML = '<div class="story-tools-toolbar"><button class="secondary" type="button" data-back>← 返回</button></div><section class="story-tools-card"><h3>「我的故事」暫時無法讀取</h3><p>' + App.escapeHTML(error.message || String(error)) + '</p><p>目前無法確認本機故事資料狀態。請勿清除瀏覽器網站資料。請使用原本的瀏覽器再試。</p><button type="button" class="primary" data-story-library-retry>重新讀取</button></section>';
-      host.querySelector("[data-back]").onclick = () => GameState.current ? home(host) : close();
+      host.querySelector("[data-back]").onclick = () => host.closest(".story-tools-backdrop")?.__baoLibraryRoot ? dismiss() : GameState.current ? home(host) : close();
       host.querySelector("[data-story-library-retry]").onclick = () => libraryScreen(host);
     }
   };
@@ -1267,11 +1267,13 @@
     const wrap = document.createElement("div");
     wrap.className = "story-tools-backdrop";
     wrap.innerHTML = '<section class="story-tools-modal" role="dialog" aria-modal="true"><div class="story-tools-main"></div></section>';
+    wrap.__baoLibraryRoot = true;
+    wrap.__baoReturnTo = options?.returnTo;
     if (options?.returnFocus?.matches?.('#me-view :is([data-bao-player-action="stories"], [data-bao-player-action="services"])')) {
       wrap.__baoLibraryReturnFocus = options.returnFocus;
     }
     document.body.appendChild(wrap);
-    wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
+    wrap.addEventListener("click", event => { if (event.target === wrap) dismiss(); });
     libraryScreen(wrap.querySelector(".story-tools-main"));
     window.BAOBackNavigation?.track(wrap, dismiss);
     if (wrap.__baoLibraryReturnFocus) {

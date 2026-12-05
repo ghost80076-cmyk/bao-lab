@@ -209,7 +209,7 @@
     if (document.getElementById("bao-chat-api-backdrop")?.dataset.personal === "1") close(false);
   };
 
-  const openEditor = (personal = false, returnFocus = null) => {
+  const openEditor = (personal = false, returnFocus = null, options = {}) => {
     if (personal ? !document.querySelector("#me-view.active") : (!App.activeCharacter || !GameState.current)) return false;
     close(false);
     if (personal) personalReturnFocus = returnFocus;
@@ -259,7 +259,7 @@
         <footer>${personal ? '<button type="button" class="secondary" data-personal-api-clear>清除本頁設定</button>' : '<button type="button" class="secondary" data-api-test>測試連線（可能計費）</button>'}<button type="submit" class="primary">${personal ? "保存本頁設定" : "套用到目前故事"}</button></footer>
       </form>
     </section>`;
-    if (!personal) backdrop.__baoReturnTo = window.BAOChatToolNavigation?.claimParent?.();
+    backdrop.__baoReturnTo = personal ? options.returnTo : window.BAOChatToolNavigation?.claimParent?.();
     document.body.appendChild(backdrop);
     window.BAOBackNavigation?.track(backdrop, close);
     const form = backdrop.querySelector("form");
@@ -429,7 +429,7 @@
       backdrop.querySelector("[data-personal-api-clear]").addEventListener("click", () => {
         personalApi = null;
         clearBuilderPersonal();
-        close();
+        close(false);
       });
     }
     form.addEventListener("submit", event => {
@@ -441,7 +441,7 @@
           personalApi = { type: next.type, route: next.route, protocol: next.protocol, model: next.model,
             baseUrl: next.baseUrl, key: next.key, local: next.local, cacheMode: next.cacheMode,
             explicitCacheModel: next.explicitCacheModel };
-          close();
+          close(false);
           return;
         }
         const wasOffline = Boolean(App.config?.offlineWorldPreview);
@@ -480,7 +480,7 @@
     return true;
   };
   const open = () => openEditor();
-  const openPersonal = returnFocus => openEditor(true, returnFocus);
+  const openPersonal = (returnFocus, options) => openEditor(true, returnFocus, options);
 
   const restore = save => {
     if (!save) { alert("目前沒有存檔。"); return false; }

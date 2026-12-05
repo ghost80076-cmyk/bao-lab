@@ -7,6 +7,13 @@
   const KEY = '__yoruBack';
   const session = String(Date.now()) + ':' + Math.random().toString(36).slice(2);
   const views = new Map();
+  const identities = new WeakMap();
+  let identitySeq = 0;
+  const identity = value => {
+    if (!value || (typeof value !== 'object' && typeof value !== 'function')) return null;
+    if (!identities.has(value)) identities.set(value, ++identitySeq);
+    return identities.get(value);
+  };
   const layers = new Map();
   let seq = 0, current = null, replaying = false, releasing = false, scheduled = false, exiting = false;
   const activeView = () => document.querySelector('.app-shell > main > .view.active')?.id?.replace(/-view$/, '') || '';
@@ -18,13 +25,13 @@
       return true;
     } catch (_) { return false; }
   };
-  const capture = view => ({view, character: App.activeCharacter, config: App.config,
-    story: window.GameState?.current, scroll: window.scrollY || 0});
+  const capture = view => ({view, character: identity(App.activeCharacter), config: identity(App.config),
+    story: identity(window.GameState?.current), scroll: window.scrollY || 0});
   const valid = entry => {
     if (!entry || !document.getElementById(entry.view + '-view')) return false;
-    if (['detail','builder','chat'].includes(entry.view) && entry.character !== App.activeCharacter) return false;
-    if (['builder','chat'].includes(entry.view) && entry.config !== App.config) return false;
-    if (entry.view === 'chat' && (!entry.story || entry.story !== window.GameState?.current)) return false;
+    if (['detail','builder','chat'].includes(entry.view) && entry.character !== identity(App.activeCharacter)) return false;
+    if (['builder','chat'].includes(entry.view) && entry.config !== identity(App.config)) return false;
+    if (entry.view === 'chat' && (!entry.story || entry.story !== identity(window.GameState?.current))) return false;
     return true;
   };
   const init = () => {
@@ -35,7 +42,7 @@
   };
   const live = () => {
     for (const [node, item] of layers) {
-      if (!node.isConnected || item.view !== activeView() ||
+      if (!node.isConnected || (node.tagName === 'DIALOG' && !node.open) || item.view !== activeView() ||
           (item.view === 'chat' && item.story !== window.GameState?.current)) layers.delete(node);
     }
     return [...layers.values()].at(-1);
@@ -59,6 +66,7 @@
     init();
     layers.delete(node);
     layers.set(node, {view:activeView(), story:window.GameState?.current, back});
+    if (node.tagName === 'DIALOG') node.addEventListener('close', schedule, {once:true});
     schedule();
   };
   // Removal observation is limited to registered owners, not inferred dialogs.
