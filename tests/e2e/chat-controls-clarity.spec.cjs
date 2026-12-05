@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 test('labels distinguish auto-save, named backup and story library without losing actions', async ({ page }) => {
   await page.goto('./');
   await page.waitForFunction(() => Boolean(window.BAOChatControlsClarity && window.BAOChatToolNavigation && window.BAOStoryEntryVisibility));
-  await expect(page.locator('#chat-view [data-chat-tool-group="story"] > summary')).toHaveText('▤ 故事存檔與備份');
+  await expect(page.locator('#chat-view [data-chat-tool-group="story"] > summary')).toHaveText('故事存檔與備份');
   await expect(page.locator('#save-slot-button')).toHaveText('另存手動備份');
   await expect(page.locator('#list-slots-button')).toHaveText('手動備份清單');
   await expect(page.locator('#import-save-button')).toHaveText('匯入備份檔');
@@ -15,7 +15,7 @@ test('labels distinguish auto-save, named backup and story library without losin
   await page.evaluate(() => window.BAOChatToolNavigation.openDrawer());
   const drawer = page.locator('#bao-chat-tool-drawer');
   await expect(drawer).toBeVisible();
-  await expect(drawer.locator('[data-bao-clarity-group="story"]')).toHaveText('▤ 故事存檔與備份');
+  await expect(drawer.locator('[data-bao-clarity-group="story"]')).toHaveText('故事存檔與備份');
   await drawer.locator('[data-bao-clarity-group="story"]').click();
   await expect(drawer.getByRole('button', { name: '快速儲存', exact: true })).toHaveCount(1);
   await expect(drawer.getByRole('button', { name: '手動備份清單' })).toHaveCount(1);
