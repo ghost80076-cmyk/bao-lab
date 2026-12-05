@@ -14,7 +14,7 @@
     '<p class="note">沿用故事內的七組原生狀態模板；作者設定的是作品起始欄位，玩家自訂仍只屬於個別故事。套用只新增缺少的欄位，不會改動既有數值或增加 AI 請求。</p>',
     '<div data-status-presets class="studio-status-presets"></div>',
     '<div data-status-field-list class="studio-status-field-list"></div>',
-    '<button type="button" class="secondary" data-status-add>＋ 自訂欄位</button>',
+    '<button type="button" class="secondary" data-status-add>新增自訂欄位</button>',
     '<section data-status-field-editor hidden aria-label="編輯狀態欄位">',
     '<div class="studio-status-grid">',
     '<label>欄位 key *<input data-status-field="key" maxlength="40" placeholder="例：morale"></label>',
@@ -118,7 +118,7 @@
     button.type = 'button';
     button.className = 'secondary';
     button.dataset.preset = key;
-    button.textContent = '＋ ' + preset.label;
+    button.textContent = '加入' + preset.label;
     button.addEventListener('click', () => {
       if (!canChange()) return;
       try { update(core.addPreset(read(), key), '已套用 ' + preset.label + ' 模板'); }
