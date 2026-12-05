@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="assets/bao-mark.svg">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/character-studio.css?v=8">
-<link rel="stylesheet" href="css/character-studio-simple.css?v=3">
+<link rel="stylesheet" href="css/character-studio-simple.css?v=4">
 <link rel="stylesheet" href="css/character-studio-lifecycle.css?v=2">
 <link rel="stylesheet" href="css/bao-brand-v2.css">
 <link rel="stylesheet" href="css/avatar-chat.css?v=1">
@@ -24,9 +24,9 @@
 <div class="app-shell"><header class="topbar"><a class="brand" href="./" aria-label="回夜灣首頁"><img src="assets/bao-mark.svg" alt="" width="32" height="32"><span>夜灣 YoruBay</span></a><nav><a href="./">返回首頁</a></nav></header>
 <main class="studio-main">
 <header class="studio-heading"><div><h1>夜灣創作工作室</h1><p>從喜歡的角色開始，寫下個性與故事開場，就能建立自己的作品。世界、手機與互動工具可之後再加入。手動創作不需要 API 金鑰，草稿也不會自動公開。</p></div><img src="assets/bao-bun.svg" alt="BAO 肉包" width="82" height="82"></header>
-<div class="studio-notice">🔒 草稿只存在這台瀏覽器。請定期匯出 JSON 備份；清除網站資料可能會刪除草稿。「加入我的角色」也只加入本機角色庫，不會自動公開。</div>
-<div class="studio-layout"><aside class="studio-panel studio-sidebar" aria-labelledby="studio-library-heading"><div class="studio-library-head"><h2 id="studio-library-heading" tabindex="-1">我的草稿</h2><button type="button" class="secondary studio-mobile-jump" id="studio-jump-editor">返回編輯</button></div><div class="studio-actions"><button type="button" class="primary" id="studio-new">＋ 新建角色卡</button><button type="button" class="secondary" id="studio-import">匯入 JSON／PNG</button><button type="button" class="secondary" id="studio-toggle-archived" aria-pressed="false">查看封存</button><input type="file" id="studio-file" accept=".json,.png,application/json,image/png" hidden></div><div id="studio-drafts" class="studio-drafts" aria-label="本機草稿列表"></div><p class="note">這裡列的是創作草稿，與故事存檔互相獨立。</p></aside>
-<section class="studio-panel studio-editor"><div class="studio-toolbar"><h2 id="studio-editor-heading" tabindex="-1">編輯角色卡</h2><button type="button" class="secondary studio-mobile-jump" id="studio-jump-library">我的草稿</button><span id="studio-status" role="status" aria-live="polite">準備中…</span></div>
+<div class="studio-notice">草稿只存在這台瀏覽器。請定期匯出 JSON 備份；清除網站資料可能會刪除草稿。「加入我的角色」也只加入本機角色庫，不會自動公開。</div>
+<div class="studio-layout"><dialog id="studio-draft-library" aria-labelledby="studio-library-heading"><aside class="studio-panel studio-sidebar" aria-labelledby="studio-library-heading"><div class="studio-library-head"><h2 id="studio-library-heading" tabindex="-1">我的草稿</h2><button type="button" class="secondary studio-draft-close" id="studio-jump-editor">返回編輯</button></div><div class="studio-actions"><button type="button" class="primary" id="studio-new">新建角色卡</button><button type="button" class="secondary" id="studio-import">匯入 JSON／PNG</button><button type="button" class="secondary" id="studio-toggle-archived" aria-pressed="false">查看封存</button><input type="file" id="studio-file" accept=".json,.png,application/json,image/png" hidden></div><div id="studio-drafts" class="studio-drafts" aria-label="本機草稿列表"></div><p class="note">這裡列的是創作草稿，與故事存檔互相獨立。</p><p id="studio-library-status" class="note" role="status" aria-live="polite"></p></aside></dialog>
+<section class="studio-panel studio-editor"><div class="studio-toolbar"><h2 id="studio-editor-heading" tabindex="-1">編輯角色卡</h2><button type="button" class="secondary studio-draft-open" id="studio-jump-library" aria-haspopup="dialog" aria-controls="studio-draft-library">我的草稿</button><span id="studio-status" role="status" aria-live="polite">準備中…</span></div>
 <form id="studio-form" autocomplete="off">
 <div class="studio-grid"><label>角色／作品名稱 <span class="required">*</span><input name="name" maxlength="100" required placeholder="例：自主 NPC 世界"></label><label>角色 ID <span class="required">*</span><input name="id" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,63}" required placeholder="例：my-original-world"><small>英數、底線或連字號；加入角色庫後不建議更改。</small></label><label>作品取向<select name="category"><option value="general">一般向</option><option value="female">女性向</option><option value="male">男性向</option></select><small>這裡描述作品主要受眾，不是角色性別；沒有明確取向就選一般向。</small></label><label>內容分級<select name="rating"><option value="general">一般內容</option><option value="adult">成人內容（18+）</option></select><small>成人內容只會在玩家主動開啟成人模式後顯示。</small></label><label>敘事類型<select name="mode"><option value="immersive">單角色沉浸</option><option value="world">世界／多 NPC 模擬</option></select></label></div>
 <label>作品簡介<textarea name="description" rows="2" maxlength="3000" placeholder="顯示在探索角色與詳情頁的文字"></textarea></label>
@@ -62,7 +62,7 @@
 <div class="studio-phone-card-head"><div><span>01</span><h4 id="phone-contacts-title">聯絡人</h4></div><small>不用自己取 ID</small></div>
 <label>姓名<input data-phone-contact-name maxlength="80" placeholder="例：小夏"></label>
 <label>手機聯絡人頭像網址（選填）<input data-phone-contact-avatar type="url" placeholder="https://..."><small>只顯示在故事中的手機 App。若要讓角色在正文旁帶頭像說話，請使用「角色頭像對話」。</small></label>
-<button type="button" class="secondary" data-phone-add-contact>＋ 加入聯絡人</button>
+<button type="button" class="secondary" data-phone-add-contact>加入聯絡人</button>
 <ul class="studio-phone-list" data-phone-contact-list></ul>
 </section>
 
@@ -76,7 +76,7 @@
 <label>聊天室名稱<input data-phone-thread-name maxlength="80" placeholder="選填；留白會依成員自動命名"></label>
 <label>第一則訊息<textarea data-phone-thread-message rows="3" maxlength="1600" placeholder="例：晚點見。"></textarea></label>
 <label>第一則訊息由誰說？<select data-phone-thread-sender><option value="">請先選聊天成員</option></select></label>
-<button type="button" class="secondary" data-phone-add-thread>＋ 建立聊天室</button>
+<button type="button" class="secondary" data-phone-add-thread>建立聊天室</button>
 <ul class="studio-phone-list" data-phone-thread-list></ul>
 </section>
 
@@ -84,7 +84,7 @@
 <div class="studio-phone-card-head"><div><span>03</span><h4 id="phone-notes-title">備忘錄</h4></div><small>可拿來放線索</small></div>
 <label>標題<input data-phone-note-title maxlength="120" placeholder="例：待辦"></label>
 <label>內容<textarea data-phone-note-text rows="3" maxlength="6000" placeholder="例：下班買牛奶。"></textarea></label>
-<button type="button" class="secondary" data-phone-add-note>＋ 加入備忘錄</button>
+<button type="button" class="secondary" data-phone-add-note>加入備忘錄</button>
 <ul class="studio-phone-list" data-phone-note-list></ul>
 </section>
 
@@ -93,7 +93,7 @@
 <label>圖片網址<input data-phone-photo-src type="url" placeholder="https://..."></label>
 <label>標題<input data-phone-photo-title maxlength="120" placeholder="例：雨夜碼頭"></label>
 <label>說明（選填）<textarea data-phone-photo-caption rows="2" maxlength="1600"></textarea></label>
-<button type="button" class="secondary" data-phone-add-photo>＋ 加入照片</button>
+<button type="button" class="secondary" data-phone-add-photo>加入照片</button>
 <ul class="studio-phone-list" data-phone-photo-list></ul>
 </section>
 <section class="studio-phone-card studio-phone-x-card" aria-labelledby="phone-x-posts-title">
@@ -114,7 +114,7 @@
 </div>
 <p class="note">來源只標記 NPC 的資訊管道，不代表他的說法必然正確；事件 ID 只能參照已設定的世界事件。</p>
 </details>
-<button type="button" class="secondary" data-phone-add-x-post>＋ 加入 X 貼文／回覆</button>
+<button type="button" class="secondary" data-phone-add-x-post>加入 X 貼文／回覆</button>
 <ul class="studio-phone-list" data-phone-x-list aria-label="已加入的 X 貼文與回覆"></ul>
 <details class="studio-phone-x-advanced">
 <summary>讓裏帳隨故事被發現（選填）</summary>
@@ -137,7 +137,7 @@
 <label>故事密碼（選填）<input data-phone-lock-code maxlength="128" placeholder="例：0427"></label>
 <label>提示（選填）<input data-phone-lock-hint maxlength="300" placeholder="例：四位數故事密碼"></label>
 <label class="studio-phone-inline-check"><input type="checkbox" data-phone-lock-hidden> 解鎖前完全隱藏</label>
-<button type="button" class="secondary" data-phone-add-lock>＋ 加入鎖定</button>
+<button type="button" class="secondary" data-phone-add-lock>加入鎖定</button>
 <ul class="studio-phone-list" data-phone-lock-list></ul>
 </section>
 <section>
@@ -145,7 +145,7 @@
 <label>玩家讀取<select data-phone-event-source></select></label>
 <label>接著解鎖<select data-phone-event-unlock></select></label>
 <label>通知文字（選填）<input data-phone-event-notification maxlength="300" placeholder="例：聊天室已解鎖"></label>
-<button type="button" class="secondary" data-phone-add-event>＋ 加入解鎖事件</button>
+<button type="button" class="secondary" data-phone-add-event>加入解鎖事件</button>
 <ul class="studio-phone-list" data-phone-event-list></ul>
 </section>
 </div>
@@ -164,7 +164,7 @@
 </section>
 
 <label>建議文風（逗號或換行分隔，選填）<textarea name="recommended_styles" rows="2" placeholder="例：電影感, 自然口語"></textarea><small>只保存為可選建議；留白不影響準備度分數或投稿。不會自動開啟文風包，也不會替玩家選擇演繹授權。</small></label>
-<section id="studio-dialogue-settings" aria-label="角色頭像對話設定"><h3>角色頭像對話</h3><label>建議顯示模式<select name="dialogue_mode"><option value="standard">標準模式</option><option value="avatar_chat">角色頭像對話</option></select></label><p class="note">用於故事正文：以發話者的頭像呈現對話，不需要開啟手機玩法，也不會自動與手機聯絡人頭像同步。選「角色頭像對話」並填入發話者姓名及圖片。單角色卡填主角色姓名；世界卡可加入固定 NPC。每位人物一張頭像，最多 12 位。玩家可另外設圖，不需要替舊作品補圖。</p><div id="studio-dialogue-cast"></div><button type="button" id="studio-add-dialogue-person">＋ 加入角色頭像</button></section>
+<section id="studio-dialogue-settings" aria-label="角色頭像對話設定"><h3>角色頭像對話</h3><label>建議顯示模式<select name="dialogue_mode"><option value="standard">標準模式</option><option value="avatar_chat">角色頭像對話</option></select></label><p class="note">用於故事正文：以發話者的頭像呈現對話，不需要開啟手機玩法，也不會自動與手機聯絡人頭像同步。選「角色頭像對話」並填入發話者姓名及圖片。單角色卡填主角色姓名；世界卡可加入固定 NPC。每位人物一張頭像，最多 12 位。玩家可另外設圖，不需要替舊作品補圖。</p><div id="studio-dialogue-cast"></div><button type="button" id="studio-add-dialogue-person">加入角色頭像</button></section>
 <label>作品封面圖片網址<input name="avatar" type="url" placeholder="https://...（可留白使用預設圖片）"><small>用於作品列表與介紹封面；對話中的人物頭像請另填「角色頭像對話」。支援 HTTPS 圖片網址；不會把圖片上傳到夜灣。</small></label>
 <label>標籤（以逗號或換行分隔）<input name="tags" placeholder="都市, 日常, 自主 NPC"></label>
 <label>角色個性與故事核心 <span class="required">*</span><textarea name="system_prompt" rows="9" required placeholder="只寫這張作品專屬的角色個性、動機、關係、語氣、世界規則與特殊限制。如果角色有特殊的說話方式、口癖或表達習慣，請直接寫清楚，並附上幾句對話範例，AI 會更容易理解。"></textarea><small>寫下你希望 AI 扮演的人物、個性、關係與故事規則。玩家自己的台詞和行動由玩家決定。</small></label>
@@ -185,7 +185,7 @@
 </ul>
 <p class="note"><strong>試玩看看</strong>　讓角色先發起邀約，再分別試婉拒和沉默。觀察角色是否有自己的下一步、是否延續原有關係，以及玩家還能不能接話。</p>
 </details>
-<details class="studio-advanced" data-studio-category="world"><summary>世界規則與世界書（選填）</summary><label>世界設定（這個世界如何運作？）<textarea name="world" rows="4" placeholder="例：魔法與科技共存。魔法師需要執照，五大王國彼此對立。"></textarea><small>填寫時代、社會制度、力量體系及世界的基本規則；沒有特殊設定可以留白。這裡的內容預設每輪提供給 AI。</small></label><label>背景資料／按需世界書<textarea name="lore" rows="9" placeholder="固定世界歷史可直接填寫。人物、勢力或地點的長篇細節，按下方「＋ 新增按需條目」加入。"></textarea><small>未包裝的一般背景文字仍每輪提供給 AI；世界書條目只在相關關鍵字或目前位置命中時載入。舊角色卡的背景文字不會自動刪除或轉換。</small></label><button type="button" class="secondary" id="studio-add-lore-entry">＋ 新增按需條目</button>
+<details class="studio-advanced" data-studio-category="world"><summary>世界規則與世界書（選填）</summary><label>世界設定（這個世界如何運作？）<textarea name="world" rows="4" placeholder="例：魔法與科技共存。魔法師需要執照，五大王國彼此對立。"></textarea><small>填寫時代、社會制度、力量體系及世界的基本規則；沒有特殊設定可以留白。這裡的內容預設每輪提供給 AI。</small></label><label>背景資料／按需世界書<textarea name="lore" rows="9" placeholder="固定世界歷史可直接填寫。人物、勢力或地點的長篇細節，按下方「新增按需條目」加入。"></textarea><small>未包裝的一般背景文字仍每輪提供給 AI；世界書條目只在相關關鍵字或目前位置命中時載入。舊角色卡的背景文字不會自動刪除或轉換。</small></label><button type="button" class="secondary" id="studio-add-lore-entry">新增按需條目</button>
 <div class="studio-worldbook-import">
   <button type="button" class="secondary" id="studio-import-worldbook">匯入 Luna／夜灣世界書 JSON</button>
   <input id="studio-worldbook-file" type="file" accept=".json,application/json" hidden>
@@ -276,7 +276,7 @@
 <label data-purchase-field>資源模組 ID<input name="action_currency_id" maxlength="40" value="economy"></label>
 <label data-purchase-field>資源欄位 ID<input name="action_currency_field" maxlength="40" value="crystals"></label>
 </div><p class="note">ID 使用英文字母開頭，後接英數、底線或連字號。若原卡同名模組的類型不同，請使用另一個 ID。</p></details>
-<button type="button" class="secondary" id="studio-add-inventory-action">＋ 加入操作按鈕</button>
+<button type="button" class="secondary" id="studio-add-inventory-action">加入操作按鈕</button>
 <button type="button" class="secondary" id="studio-cancel-action-edit" hidden>取消編輯</button>
 <p id="studio-action-status" class="note" role="status" aria-live="polite">消耗按鈕可在取得物品前建立；玩家有庫存後才能使用。</p>
 <ul id="studio-action-list" aria-label="已設定的原生操作"></ul>
@@ -306,7 +306,7 @@
 <script src="js/character-studio-lifecycle-core.js"></script>
 <script src="js/character-studio-actions-core.js"></script>
 <script src="js/worldbook-library-core.js?v=9"></script>
-<script src="js/character-studio.js?v=16"></script>
+<script src="js/character-studio.js?v=17"></script>
 <script src="js/gameplay-ui-composer-core.js?v=4"></script>
 <script src="js/gameplay-ui-composer-edit-core.js?v=2"></script>
 <script src="js/gameplay-ui-preview-protocol-core.js?v=3"></script>
@@ -314,7 +314,7 @@
 <script src="js/studio-back-navigation.js?v=1"></script>
 <script src="js/character-studio-gameplay-composer.js?v=4"></script>
 <script src="js/character-studio-phone-builder.js?v=7"></script>
-<script src="js/character-studio-flow.js?v=16"></script>
+<script src="js/character-studio-flow.js?v=17"></script>
 <script src="js/character-studio-worldbook-import.js?v=1"></script>
 <script src="js/npc-personality-helper-core.js?v=1"></script>
 <script src="js/npc-personality-helper.js?v=1"></script>
