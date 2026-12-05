@@ -569,7 +569,7 @@
     backdrop.querySelector(".ylb-footer").before(modeHint);
     const mysteryEditor = document.createElement("details");
     mysteryEditor.className = "ylb-mystery-builder";
-    mysteryEditor.innerHTML = `<summary>＋ 建立懸疑案件 · 預先固定真相</summary>
+    mysteryEditor.innerHTML = `<summary>建立懸疑案件 · 預先固定真相</summary>
       <p>作者可先固定核心答案，再放入玩家已知資訊和待揭露線索。只存於目前的本機故事；啟用案件後，未標記揭露的真相與線索不會加入模型請求。</p>
       <form class="ylb-mystery-form" data-mystery-form>
         <label>案件名稱 <input name="title" maxlength="80" required placeholder="例如：港口失蹤案"></label>
