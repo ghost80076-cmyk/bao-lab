@@ -477,7 +477,8 @@
     backdrop.className = "ylb-backdrop";
     backdrop.innerHTML = '<section class="ylb-modal" role="dialog" aria-modal="true" aria-labelledby="ylb-supplement-title"><header class="ylb-head"><h2 id="ylb-supplement-title">故事補充（Mod）</h2><button type="button" data-close>關閉</button></header><div class="ylb-body"><p>自行補充目前故事的城鎮、地點、人物與世界規則。這裡不是記憶整理，也不修改原作者作品。只放可共用的背景，不放角色私密資訊。</p><p>新增預設關閉；啟用後透過原有世界書背景資料提供給故事模型，共用每輪最多 4 條、2200 字的召回預算，可能節錄或省略。停用保留資料，不能撤回已傳送內容。</p><div data-supplement-list></div><form class="ylb-mystery-form" data-supplement-form><label>標題<input name="title" maxlength="100" required placeholder="例如：港口城鎮"></label><label>補充內容<textarea name="content" maxlength="12000" required rows="5" placeholder="填寫人物、地點、規則或世界背景"></textarea></label><button type="submit">新增補充</button><button type="button" data-cancel-edit hidden>取消編輯</button></form><p role="status" data-supplement-status></p></div></section>';
     document.body.appendChild(backdrop);
-    const close = () => { backdrop.remove(); if (opener?.isConnected) opener.focus?.(); };
+    const returnTo = window.BAOChatToolNavigation?.claimParent?.();
+    const close = () => { backdrop.remove(); if (returnTo) returnTo(); else if (opener?.isConnected) opener.focus?.(); };
     backdrop.querySelector("[data-close]").onclick = close;
     backdrop.addEventListener("click", event => { if (event.target === backdrop) close(); });
     backdrop.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
@@ -534,7 +535,8 @@
     backdrop.className = "ylb-backdrop";
     backdrop.innerHTML = '<section class="ylb-modal" role="dialog" aria-modal="true" aria-labelledby="ylb-title"><header class="ylb-head"><h2 id="ylb-title">世界書</h2><button type="button" class="secondary" data-close>關閉</button></header><div class="ylb-body"><p class="ylb-intro">選擇要加入目前故事的世界書。</p><div data-ylb-list>讀取資料中…</div><div class="ylb-footer"><button type="button" class="secondary" data-ylb-import>匯入世界書</button><input type="file" accept=".json,application/json" data-ylb-file hidden></div></div></section>';
     document.body.appendChild(backdrop);
-    const close = () => backdrop.remove();
+    const returnTo = window.BAOChatToolNavigation?.claimParent?.();
+    const close = () => { backdrop.remove(); returnTo?.(); };
     backdrop.querySelector("[data-close]").onclick = close;
     backdrop.addEventListener("click", event => { if (event.target === backdrop) close(); });
     backdrop.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
