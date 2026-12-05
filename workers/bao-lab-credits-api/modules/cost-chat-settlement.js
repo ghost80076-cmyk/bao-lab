@@ -921,24 +921,18 @@ async function settleUsdMediaRequest(db, {
     if (usage!=null && !verified) return {ok:false,error:"conflicting_media_usage"};
     verified=verified??{actualCost:0,stored:{}};
   }
-  // An image with missing cost evidence cannot be returned by this request.
-  // Release the hold for every undelivered image and preserve any verified cost.
-  const refundImage = row.request_kind === "image_generation" &&
-    (outcome !== "success" || !verified);
-  if (!verified && !refundImage) return {
+  if (!verified) return {
     ok:false,request_id:requestId,settlement_status:"media_reconciliation_pending",
     actual_cost_microusd:null,charged_microusd:null,
   };
-  const {actualCost,stored}=verified ?? {actualCost:0,stored:{}};
+  const {actualCost,stored}=verified;
   if (outcome==="not_dispatched" && actualCost!==0)
     return {ok:false,error:"conflicting_media_usage"};
-  const refund=refundImage || outcome==="platform_fault" || (actualCost===0 && outcome!=="success");
-  const status=refundImage ? (verified ? "media_failed_no_charge" : "media_unverified_released") :
-    outcome==="platform_fault"?"media_platform_fault":
+  const refund=outcome==="platform_fault" || (actualCost===0 && outcome!=="success");
+  const status=outcome==="platform_fault"?"media_platform_fault":
     outcome==="success"?"ok":actualCost===0?"media_failed_no_charge":"media_failed_charged";
   const settlement=await settleWallet(db,{
     requestId,playerId,actualCost,stored,status,refund,media:true,
-    unverifiedMediaRelease:refundImage && !verified,
     billingMode:COST_BILLING_MODE,pricingVersion:row.pricing_version,provider:row.provider,model:row.model,
     mediaEvidence:{ref:evidenceRef,resolution:outcome},
   });
@@ -963,12 +957,8 @@ async function settleUsdMediaRequest(db, {
     let snapshot;try {snapshot=JSON.parse(row.pricing_snapshot);}catch{return {ok:false,error:"media_pricing_unverified"};}
     if (!snapshot?.config || typeof snapshot.version!=="string")
       return {ok:false,error:"media_pricing_unverified"};
-    // A pending image was never returned. Provider evidence can document cost,
-    // but cannot convert that request into a delivered image.
-    const settlementOutcome = snapshot.kind === "image_generation" && outcome === "success"
-      ? "platform_fault" : outcome;
     return settleUsdMediaRequest(db,{requestId,playerId,config:snapshot.config,
-      pricingVersion:snapshot.version,usage,outcome:settlementOutcome,confirmedUnbilled,evidenceRef});
+      pricingVersion:snapshot.version,usage,outcome,confirmedUnbilled,evidenceRef});
   }
 
   // Server-only end-to-end Vision service. HTTP dispatch remains closed until
@@ -1208,12 +1198,11 @@ async function settleUsdMediaRequest(db, {
     await recordRequestTrace(db,requestId,result);
     const settlement=await settleUsdMediaRequest(db,{requestId,playerId:player.id,config,pricingVersion,
       usage:result.mediaUsage??null,outcome,confirmedUnbilled:notDispatched});
-    const deliverable = result.ok === true && settlement.ok === true &&
-      ["ok","over_budget"].includes(settlement.settlement_status);
-    return {ok:deliverable,request_id:requestId,
+    // The generated image travels only in the response, never the ledger.
+    return {ok:result.ok===true && settlement.ok===true,request_id:requestId,
       provider:config.provider,model:config.model,model_called:!notDispatched,
-      ...(deliverable ? {image:result.image} :
-        {error:settlement.error || (result.ok ? "media_usage_unverified" : result.category)}),
+      ...(result.ok && settlement.ok ? {image:result.image} :
+        {error:settlement.ok?result.category:settlement.error||"media_reconciliation_pending"}),
       usage:settlement};
   }
 
