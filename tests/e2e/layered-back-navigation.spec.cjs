@@ -62,3 +62,64 @@ for (const width of [390, 1280]) {
     expect(await page.evaluate(() => GameState.current === window.__backStory && JSON.stringify(Chat.messages) === window.__backMessages)).toBe(true);
   });
 }
+
+const historyKind = (page, kind) => expect.poll(() => page.evaluate(() => history.state?.__yoruBack?.kind)).toBe(kind);
+const back = page => page.evaluate(() => history.back());
+
+for (const width of [390, 1280]) {
+  test(`browser back restores site views and scroll at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    await page.waitForFunction(() => window.BAOPlayerShellV2 && window.BAOBackNavigation && document.getElementById('me-view'));
+    await page.evaluate(() => App.showView('explore'));
+    await expect(page.locator('#explore-view')).toHaveClass(/active/);
+    await page.evaluate(() => App.showView('me'));
+    await expect(page.locator('#me-view')).toHaveClass(/active/);
+    await back(page);
+    await expect(page.locator('#explore-view')).toHaveClass(/active/);
+    await page.evaluate(() => history.forward());
+    await expect(page.locator('#me-view')).toHaveClass(/active/);
+    await back(page);
+    await expect(page.locator('#explore-view')).toHaveClass(/active/);
+    await back(page);
+    await expect(page.locator('#home-view')).toHaveClass(/active/);
+  });
+
+  test(`browser back closes nested story settings without leaving story at ${width}px`, async ({ page }) => {
+    await startMockStory(page, width);
+    await page.waitForFunction(() => window.BAOBackNavigation && window.BAOMemoryWorkbench && window.BAOChatAPISettings);
+    await page.evaluate(() => {
+      window.__backStory = GameState.current;
+      window.__backMessages = JSON.stringify(Chat.messages);
+      document.getElementById('user-input').value = '不要遺失這段草稿';
+      BAOStoryControlCenter.open();
+    });
+    const drawer = page.locator('#bao-chat-tool-drawer');
+    await expect(drawer).toBeVisible();
+    await historyKind(page,'layer');
+    await drawer.locator('[data-story-control-action="model"]').click();
+    await expect(page.locator('#bao-chat-api-backdrop')).toBeVisible();
+    await historyKind(page,'layer');
+    await back(page);
+    await expect(page.locator('#bao-chat-api-backdrop')).toHaveCount(0);
+    await expect(drawer).toBeVisible();
+    await historyKind(page,'layer');
+    await drawer.locator('[data-story-control-action="memory"]').click();
+    const memory = page.locator('.memory-desk-backdrop');
+    await expect(memory).toBeVisible();
+    await memory.locator('[data-tab="notes"]').click();
+    await back(page);
+    await expect(memory.locator('[data-tab="context"]')).toHaveClass(/active/);
+    await historyKind(page,'layer');
+    await back(page);
+    await expect(memory).toHaveCount(0);
+    await expect(drawer).toBeVisible();
+    await historyKind(page,'layer');
+    await back(page);
+    await expect(drawer).toHaveCount(0);
+    await historyKind(page,'view');
+    await expect(page.locator('#chat-view')).toHaveClass(/active/);
+    await expect(page.locator('#user-input')).toHaveValue('不要遺失這段草稿');
+    expect(await page.evaluate(() => GameState.current === window.__backStory && JSON.stringify(Chat.messages) === window.__backMessages)).toBe(true);
+  });
+}
