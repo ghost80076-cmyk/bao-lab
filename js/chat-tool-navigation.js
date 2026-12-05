@@ -8,10 +8,10 @@
   const nativeExpanded = new Map();
   // Group tools by what the player wants to do, not by underlying modules.
   const groupDefinitions = [
-    ['world', '◇ 人物與世界'],
-    ['story', '▤ 故事存檔與備份'],
-    ['settings', '⚙ AI、記憶與指令'],
-    ['scene', '◈ 畫面與操作'],
+    ['world', '人物與世界'],
+    ['story', '故事存檔與備份'],
+    ['settings', 'AI、記憶與指令'],
+    ['scene', '畫面與操作'],
     ['other', '其他與支援']
   ];
   const defaultExpanded = () => window.YoruExperienceCore?.expandedGroups(
