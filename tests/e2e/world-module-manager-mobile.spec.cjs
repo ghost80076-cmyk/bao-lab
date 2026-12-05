@@ -370,7 +370,7 @@ for (const width of [390, 1280]) {
     await page.evaluate(() => BAOChatToolNavigation.openDrawer());
     const drawer = page.getByRole('dialog',{name:'故事功能選單'});
     await expect(drawer).toBeVisible();
-    const group = drawer.locator('.bao-chat-tool-dialog-body > details').filter({hasText:'◇ 人物與世界'});
+    const group = drawer.locator('.bao-chat-tool-dialog-body > details').filter({hasText:'人物與世界'});
     await expect(group).toHaveCount(1);
     await group.locator('summary').click();
     const worldbook = group.getByRole('button',{name:/世界書/});
