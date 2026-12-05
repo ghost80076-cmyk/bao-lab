@@ -44,6 +44,15 @@ These instructions apply to Codex working in this repository. They coordinate th
 - 已核准的設計修正與原因記入原始責任文件或 DESIGN.md；不將提案自行升格為核准需求，也不因本規範另開全站改名或改版。
 
 
+## Native-first web engineering (mandatory for front-end changes)
+
+- Prefer semantic HTML and stable browser-native capabilities before custom interaction code or dependencies. Use the appropriate native control for its semantics: `button`, `a`, labeled form controls, `details/summary` for disclosure, `dialog.showModal()` for modal interactions, and the Popover API for suitable non-modal transient UI. Prefer CSS for layout, responsive behavior, scrolling and presentation when it meets the required behavior.
+- Before building or changing an interactive surface, inspect the existing owner, shared helpers and browser support; reuse them rather than creating parallel overlay, focus, keyboard, navigation or state systems. Check MDN Browser Compatibility Data/Baseline or equivalent authoritative documentation for the supported browser matrix. Feature-detect newer capabilities and provide a tested fallback where needed; do not assume a new declarative attribute or API is universally available.
+- Native does not mean default styling or no JavaScript. Preserve existing design tokens, responsive layout, accessibility, approved behavior, author-content isolation and save compatibility. Retain necessary application logic for state, validation, async operations, parent/child restoration, authorization and navigation. Custom components are valid where native behavior does not fit; explain the concrete trade-off in the PR. Do not use div-based controls solely out of habit, or replace semantic layout divs without a functional reason.
+- A modal must have an accessible name, suitable initial focus, appropriate Escape/cancel and close behavior, background interaction isolation, and focus restoration. Prefer browser-provided modal behavior instead of duplicating it; non-modal popovers must not be treated as modal dialogs. Integrate with the existing same-document history/navigation owner and ensure close/cancel/Back handling is consistent and idempotent. Native overlays do not automatically provide application history, discard guards or nested state restoration.
+- For touched interaction paths, verify opening, keyboard and touch operation, dismissal, focus, parent/child overlays, browser Back, unsaved/pending state and relevant error paths without regressions. Use existing Chromium/Firefox/WebKit and desktop/mobile viewport tests where applicable; report physical-device and browser coverage separately. Check existing visual behavior and accessibility; preserve required functionality and security boundaries.
+- In front-end PR review, state the native or existing shared primitive used, or why a custom implementation is necessary, and report applicable compatibility and regression evidence. Keep this proportional to the changed surface. This rule governs new and modified code; it does not authorize blanket rewrites, new dependencies, or unrelated refactors.
+
 ## Choose the smallest useful Skill set
 
 | Work requested | Primary Skill | When to combine |
