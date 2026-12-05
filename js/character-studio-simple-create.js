@@ -229,6 +229,7 @@
     returnButton.hidden = false;
     flow.setShowAll(Boolean(showAll));
     if (!showAll && navigate) flow.go(step);
+    else if (showAll && navigate) flow.rememberRoute?.();
   }
   function enterSimple() {
     if (!quick) moveFields();

@@ -175,3 +175,33 @@ test('phone browser back returns thread to app to desktop to story', async ({ pa
   await expect(phone).toHaveCount(0);
   await expect(page.locator('#chat-view')).toHaveClass(/active/);
 });
+
+test('world module closes back to extensions and then control center', async ({ page }) => {
+  await startMockStory(page,390);
+  await page.waitForFunction(()=>window.BAOStoryExtensionsCenter && window.BAOWorldModuleManager);
+  await page.evaluate(()=>BAOStoryControlCenter.open());
+  const drawer=page.locator('#bao-chat-tool-drawer');
+  await expect(drawer).toBeVisible();
+  await drawer.locator('.story-control-more > summary').click();
+  await drawer.locator('[data-story-control-action="extensions"]').click();
+  const extensions=page.locator('.story-extensions-backdrop');
+  await expect(extensions).toBeVisible();
+  const inventory=extensions.locator('[data-extension-card="world"] .story-extension-inventory');
+  await inventory.locator('summary').click();
+  await extensions.locator('[data-extension-action="world"]').click();
+  const manager=page.locator('.world-manager-backdrop');
+  await expect(manager).toBeVisible();
+  await historyKind(page,'layer');
+  await back(page);
+  await expect(manager).toHaveCount(0);
+  await expect(extensions).toBeVisible();
+  await expect(inventory).toHaveAttribute('open','');
+  await historyKind(page,'layer');
+  await back(page);
+  await expect(extensions).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+  await historyKind(page,'layer');
+  await back(page);
+  await expect(drawer).toHaveCount(0);
+  await expect(page.locator('#chat-view')).toHaveClass(/active/);
+});

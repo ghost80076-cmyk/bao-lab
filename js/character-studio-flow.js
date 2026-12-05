@@ -298,7 +298,7 @@
     shortcuts.append(save, review);
     shell.append(intro, meter, categoryMenu, shortcuts);
     form.insertAdjacentElement("beforebegin", shell);
-    shell.querySelector("[data-studio-flow-all]").addEventListener("click", () => setShowAll(!showAll));
+    shell.querySelector("[data-studio-flow-all]").addEventListener("click", () => { setShowAll(!showAll); rememberRoute(); });
     return shell;
   };
 
@@ -428,6 +428,14 @@
     return states;
   };
 
+  const rememberRoute = () => {
+    if (window.BAOStudioSimpleCreate?.getState?.().quick) return;
+    const id = activeStep, all = showAll;
+    window.BAOStudioBackNavigation?.record('advanced:'+id+':'+all, () => {
+      if (window.BAOStudioSimpleCreate?.getState?.().quick) window.BAOStudioSimpleCreate.enterAdvanced(all,id,false);
+      setShowAll(all); go(id);
+    });
+  };
   const go = (id, intentional = false) => {
     const target = targetFor(id);
     if (!target) return false;
@@ -435,13 +443,7 @@
     // existing tools and imported author workbenches.
     window.dispatchEvent(new CustomEvent("bao:studio-flow-navigate", { detail: { id } }));
     setActive(id);
-    if (!window.BAOStudioSimpleCreate?.getState?.().quick) {
-      const all = showAll;
-      window.BAOStudioBackNavigation?.record('advanced:'+id+':'+all, () => {
-        if (window.BAOStudioSimpleCreate?.getState?.().quick) window.BAOStudioSimpleCreate.enterAdvanced(all,id,false);
-        setShowAll(all); go(id);
-      });
-    }
+    rememberRoute();
 
     if (id === "world") {
       field("world")?.closest("details")?.setAttribute("open", "");
@@ -532,6 +534,7 @@
     values,
     targetFor,
     setShowAll,
+    rememberRoute,
     installCreationRoutes
   });
 })();
