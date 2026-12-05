@@ -110,7 +110,7 @@ increasing(siteUI, [
 
 // Builder progressive disclosure must be active before readiness decorates the same surface.
 increasing(siteUI, [
-  'loadBAOScript("js/player-builder-v2.js?v=12")',
+  'loadBAOScript("js/player-builder-v2.js?v=13")',
   'loadBAOScript("js/quick-start-mode.js?v=7")',
   'loadBAOScript("js/story-start-readiness-core.js")',
   'loadBAOScript("js/story-start-readiness.js?v=5")'

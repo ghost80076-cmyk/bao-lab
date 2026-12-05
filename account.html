@@ -526,7 +526,7 @@ body{min-height:100vh;background:#101118;color:#f5f1ff}
       '<div class="yb-packages"><div class="yb-package">NT$250 → 5,000 燈火</div><div class="yb-package">NT$500 → 10,000 燈火</div><div class="yb-package">NT$1,000 → 20,000 燈火</div><div class="yb-package">NT$2,500 → 50,000 燈火</div></div>'+
       '<p class="yb-note">🌍 海外玩家想單純支持夜灣，可以前往 <a href="https://ko-fi.com/yorubay" target="_blank" rel="noopener noreferrer external">Ko-fi 留一盞燈</a>；Ko-fi 支持不會自動轉換為燈火。海外若需要購買燈火，請先聯絡班長。</p>'+
       '<p class="yb-note"><a href="lights">查看公開燈火方案與購買說明 →</a> · <a href="lights-refund-policy">購買前查看燈火與退款政策 →</a></p></div>'+
-      '<div class="yb-actions"><a class="yb-primary" href="index.html">回到夜灣</a><button class="yb-secondary" id="logout">登出</button></div>';
+      '<div class="yb-actions"><a class="yb-primary" href="index.html">回到夜灣</a><button class="yb-secondary" id="logout">登出</button></div><div class="yb-actions"><button class="yb-secondary" id="logout-all">登出所有裝置</button></div><p class="yb-note" id="logout-status" role="status" aria-live="polite"></p>';
     document.getElementById("v-display").textContent=profile.display_name||"—";
     document.getElementById("v-user").textContent=profile.username||"—";
     document.getElementById("v-id").textContent=profile.public_id||"—";
@@ -544,7 +544,8 @@ body{min-height:100vh;background:#101118;color:#f5f1ff}
     };
     document.getElementById("refresh").onclick=function(){refresh(false);};
     document.getElementById("reload-local-usage").onclick=renderLocalUsage;
-    document.getElementById("logout").onclick=logout;
+    document.getElementById("logout").onclick=function(){void logout(false);};
+    document.getElementById("logout-all").onclick=function(){if(window.confirm("確定登出所有裝置？其他裝置需要重新登入，本機故事不會刪除。")) void logout(true);};
     renderLocalUsage();
     bindAuthorForm();
   }
@@ -584,14 +585,32 @@ body{min-height:100vh;background:#101118;color:#f5f1ff}
       show("login");
     }
   }
-  async function logout(){
+  var logoutPending=false;
+  async function logout(all=false){
+    if(logoutPending) return;
+    logoutPending=true;
     var old=legacyToken;
-    profile=null;
-    authorIdentity=null;
-    authorProfiles={};
-    try{await call("/auth/logout",{method:"POST",credentials:old?"omit":"include"},old);}catch(e){}
-    markSignedOut();
-    show("login");
+    var buttons=["logout","logout-all","refresh"].map(id=>document.getElementById(id)).filter(Boolean);
+    var status=document.getElementById("logout-status");
+    buttons.forEach(button=>button.disabled=true);
+    if(status) status.textContent="正在安全登出…";
+    try{
+      var result=await call(all?"/auth/logout-all":"/auth/logout",{method:"POST",credentials:old?"omit":"include"},old);
+      if(result?.logged_out!==true || (all && result.all_devices!==true)) throw new Error("未收到登出確認");
+      profile=null;
+      authorIdentity=null;
+      authorProfiles={};
+      markSignedOut();
+      show("login");
+    }catch(error){
+      var message="尚未確認安全登出。請恢復連線後重試；若使用共用裝置，請勿直接離開。";
+      if(all && error?.status===401) message="無法確認所有裝置已登出。請重新登入後再操作；必要時使用帳號恢復功能撤銷舊登入。";
+      if(status && status.isConnected) status.textContent=message;
+      else window.alert(message);
+    }finally{
+      logoutPending=false;
+      buttons.forEach(button=>button.disabled=false);
+    }
   }
   document.querySelectorAll("[data-tab]").forEach(function(b){b.onclick=function(){show(b.dataset.tab);};});
   document.getElementById("login-form").onsubmit=async function(event){

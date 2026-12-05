@@ -354,6 +354,10 @@ export default {
           );
       }
 
+      else if (url.pathname === "/auth/logout-all" && request.method === "POST") {
+        response = await authLogout(request, db, true);
+      }
+
       else if (
         url.pathname ===
           "/auth/recover" &&
