@@ -72,7 +72,7 @@ for (const route of [gemini38Official, gemini38Router]) {
 
 const gemma4 = requireRoute('gemma-4-31b-it', 'openrouter');
 assert.equal(gemma4.model, 'google/gemma-4-31b-it');
-assert.deepEqual([gemma4.pricing.input, gemma4.pricing.output, gemma4.pricing.cache], [0.09, 0.34, 0.05]);
+assert.deepEqual([gemma4.pricing.input, gemma4.pricing.output, gemma4.pricing.cache], [0.10, 0.34, 0.10]);
 assert.equal(gemma4.worker.aws_openrouter_relay, true);
 
 const sonnet = requireRoute('claude-sonnet-4.6', 'anthropic-official');

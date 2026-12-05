@@ -1517,23 +1517,23 @@
           "use_case": "玩家回報 RP 表現佳；適合低成本長聊、角色互動與世界模擬。262K context，實際文風與限制由玩家自行比較。",
           "cache": "provider-dependent",
           "pricing": {
-            "input": 0.09,
+            "input": 0.10,
             "output": 0.34,
-            "cache": 0.05,
-            "note": "OpenRouter 2026-10-15 公開價；上游價格變動時夜灣 hard ceiling 會 fail-closed。"
+            "cache": 0.10,
+            "note": "OpenRouter 標準供應商參考價，實際費用依路由與用量。"
           },
           "docs_url": "https://openrouter.ai/google/gemma-4-31b-it",
           "worker": {
             "binding": "MODELS_JSON_EXTRA",
             "aws_openrouter_relay": true,
             "openrouter_max_price": {
-              "prompt": 0.09,
+              "prompt": 0.10,
               "completion": 0.34
             },
             "pricing": {
-              "input": 0.09,
+              "input": 0.10,
               "output": 0.34,
-              "cache": 0.05
+              "cache": 0.10
             }
           }
         }

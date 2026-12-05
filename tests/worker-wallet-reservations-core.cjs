@@ -224,8 +224,6 @@ function pending(id) {
   assert.equal(balance(),65000);
   assert.equal((await mediaSettle('media-refused',{playerId:'another'})).error,'media_reservation_mismatch');
   assert.equal((await mediaSettle('media-refused',{pricingVersion:'wrong'})).error,'media_reservation_mismatch');
-  assert.equal((await mediaSettle('media-refused',{outcome:'provider_rejected',usage:null})).settlement_status,'media_reconciliation_pending');
-  assert.equal(balance(),65000);
   sqlite.exec("UPDATE wallet_reservations SET created_at=datetime('now','-31 minutes') WHERE request_id='media-refused'");
   await recoverExpiredWalletReservations(db,'p');
   assert.equal(sqlite.prepare("SELECT state FROM wallet_reservations WHERE request_id='media-refused'").get().state,'media_held');
@@ -233,27 +231,27 @@ function pending(id) {
   await settle('media-refused',0,{refund:true,status:'failed'});
   assert.equal(balance(),65000,'legacy settlement cannot consume media hold');
   const rejected=await mediaSettle('media-refused',{outcome:'provider_rejected',usage:{...bound,imageOutput:0}});
-  assert.equal(rejected.charged_microusd,5000);
+  assert.equal(rejected.charged_microusd,0);
   assert.equal(rejected.actual_cost_microusd,5000);
-  assert.equal(rejected.settlement_status,'media_failed_charged');
+  assert.equal(rejected.settlement_status,'media_failed_no_charge');
   assert.equal(rejected.pricing_version,first.pricingVersion);
-  assert.equal(balance(),95000);
+  assert.equal(balance(),100000);
   assert.deepEqual(await mediaSettle('media-refused',{usage:{providerCostMicrousd:10000}}),rejected);
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE request_id='media-refused'").get().n,1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE request_id='media-refused'").get().n,0);
 
   assert.equal((await mediaRequest('media-success')).ok,true);
-  assert.equal(balance(),60000);
+  assert.equal(balance(),65000);
   const success=await mediaSettle('media-success');
   assert.equal(success.charged_microusd,35000);
   assert.equal(success.settlement_status,'ok');
-  assert.equal(balance(),60000);
+  assert.equal(balance(),65000);
 
   await mediaRequest('media-over');
   const over=await mediaSettle('media-over',{usage:{providerCostMicrousd:40000}});
   assert.equal(over.actual_cost_microusd,40000);
   assert.equal(over.charged_microusd,35000,'never exceed authorized reservation');
   assert.equal(over.settlement_status,'over_budget');
-  assert.equal(balance(),25000);
+  assert.equal(balance(),30000);
   sqlite.exec("UPDATE wallets SET balance_microusd=100000 WHERE player_id='p'");
 
   await mediaRequest('media-unbilled');
@@ -424,24 +422,26 @@ function pending(id) {
       usage:{...ou,output_tokens:0,total_tokens:1000}},{status:400});};
     const reject=await runUsdImageRequest(ienv,db,visionPlayer,imgBody,imgTrusted("image-refused-e2e"));
     assert.equal(reject.ok,false);
-    assert.equal(reject.usage.charged_microusd,5000);
-    assert.equal(reject.usage.settlement_status,"media_failed_charged");
-    assert.equal(balance(),160000);
+    assert.equal(reject.usage.charged_microusd,0);
+    assert.equal(reject.usage.actual_cost_microusd,5000);
+    assert.equal(reject.usage.settlement_status,"media_failed_no_charge");
+    assert.equal(balance(),165000);
     assert.doesNotMatch(JSON.stringify(reject),/private upstream text/);
     global.fetch=async()=>{imageCalls++;return Response.json({data:[{url:"https://evil.test/image"}],usage:ou});};
     const unavailable=await runUsdImageRequest(ienv,db,visionPlayer,imgBody,imgTrusted("image-no-download"));
     assert.equal(unavailable.ok,false);
-    assert.equal(unavailable.usage.charged_microusd,35000);
+    assert.equal(unavailable.usage.charged_microusd,0);
     assert.equal(imageCalls,3,"no arbitrary upstream download");
-    assert.equal(balance(),125000);
+    assert.equal(balance(),165000);
     global.fetch=async()=>{imageCalls++;throw Error("network");};
     const timeout=await runUsdImageRequest(ienv,db,visionPlayer,imgBody,imgTrusted("image-timeout-e2e"));
-    assert.equal(timeout.usage.settlement_status,"media_reconciliation_pending");
-    assert.equal(timeout.usage.charged_microusd,null);
-    assert.equal(balance(),90000);
+    assert.equal(timeout.usage.settlement_status,"media_unverified_released");
+    assert.equal(timeout.usage.charged_microusd,0);
+    assert.equal(timeout.usage.actual_cost_microusd,null);
+    assert.equal(balance(),165000);
     await settleUsdMediaRequest(db,{requestId:"image-timeout-e2e",playerId:"p",config:flareConfig,
       pricingVersion:"image-test-v1",usage:{providerCostMicrousd:1000},outcome:"provider_error"});
-    assert.equal(balance(),124000);
+    assert.equal(balance(),165000);
 
     const flashConfig={provider:"gemini",model:"gemini-3.1-flash-lite-image",image_generation_verified:true,
       text_input_microusd_per_million:250000,image_input_microusd_per_million:250000,
@@ -464,7 +464,7 @@ function pending(id) {
       config:flashConfig,trustedUpperBound:gBound,confirmedMaxMicrousd:34150});
     assert.equal(gemini.ok,true);
     assert.equal(gemini.usage.charged_microusd,34150);
-    assert.equal(balance(),89850);
+    assert.equal(balance(),130850);
     assert.equal(imageCalls,5);
 
     const editBound={...bound,imageInput:1000};
@@ -484,7 +484,7 @@ function pending(id) {
     const edited=await runUsdImageRequest(ienv,db,visionPlayer,{...imgBody,reference:image,referenceAuthorized:true},editTrusted("image-edit"));
     assert.equal(edited.ok,true);
     assert.equal(edited.usage.charged_microusd,43000);
-    assert.equal(balance(),46850);
+    assert.equal(balance(),87850);
     assert.equal(imageCalls,6);
   } finally {global.fetch=beforeImageFetch;}
 
@@ -539,20 +539,21 @@ function pending(id) {
     assert.equal(edit.ok,true);assert.equal(edit.usage.charged_microusd,20000);assert.equal(balance(),167700);
     global.fetch=async()=>{routerCalls++;return Response.json({error:{code:"moderation_blocked",message:"private"},usage:{cost:0.005}},{status:400});};
     const refusal=await runUsdImageRequest(routerEnv,db,visionPlayer,routerBody,routerTrusted("router-image-refusal"));
-    assert.equal(refusal.ok,false);assert.equal(refusal.usage.charged_microusd,5000);assert.equal(balance(),162700);
+    assert.equal(refusal.ok,false);assert.equal(refusal.usage.charged_microusd,0);assert.equal(balance(),167700);
     global.fetch=async()=>{routerCalls++;return Response.json({data:[{url:"https://evil.test/image"}],usage:{cost:0}});};
     const urlOnly=await runUsdImageRequest(routerEnv,db,visionPlayer,routerBody,routerTrusted("router-image-url"));
-    assert.equal(urlOnly.ok,false);assert.equal(urlOnly.usage.charged_microusd,0);assert.equal(balance(),162700);
+    assert.equal(urlOnly.ok,false);assert.equal(urlOnly.usage.charged_microusd,0);assert.equal(balance(),167700);
     for (const [suffix,cost] of [["missing",undefined],["null",null],["string","0"],["negative",-1]]) {
       global.fetch=async()=>{routerCalls++;return Response.json({data:[{b64_json:png}],usage:{cost}});};
       const id="router-image-"+suffix;
       const unknown=await runUsdImageRequest(routerEnv,db,visionPlayer,routerBody,routerTrusted(id));
-      assert.equal(unknown.ok,false);assert.equal(unknown.usage.settlement_status,"media_reconciliation_pending");
-      assert.equal(unknown.usage.charged_microusd,null);
+      assert.equal(unknown.ok,false);assert.equal(unknown.usage.settlement_status,"media_unverified_released");
+      assert.equal(unknown.usage.charged_microusd,0);
+      assert.equal(unknown.image,undefined);
       await settleUsdMediaRequest(db,{requestId:id,playerId:"p",config:routerConfig,pricingVersion:"router-image-test-v1",
         usage:{providerCostMicrousd:1000},outcome:"provider_error"});
     }
-    assert.equal(balance(),158700);assert.equal(routerCalls,8);
+    assert.equal(balance(),167700);assert.equal(routerCalls,8);
   } finally {global.fetch=priorRouterFetch;}
 
   // HTTP journey: the production entry stays closed. A server-only test
@@ -576,8 +577,6 @@ function pending(id) {
   const enabledRoute=createHostedMediaRoute({releaseReady:()=>true});
   const {hostedMediaCatalog,reconcileUsdMediaRequest}=await import(pathToFileURL(path.join(__dirname,
     '../workers/bao-lab-credits-api/modules/cost-chat-settlement.js')).href);
-  const {recoverExpiredMediaReservations}=await import(pathToFileURL(path.join(__dirname,
-    '../workers/bao-lab-credits-api/modules/wallet-reservations.js')).href);
   assert.deepEqual(await hostedMediaCatalog(httpEnv,db,httpPlayer,{active:true}),{hosted_media_available:false});
   const releaseEnv={...httpEnv,HOSTED_MEDIA_ENABLED:'1'};
   const released=await hostedMediaCatalog(releaseEnv,db,httpPlayer,{active:true});
@@ -641,37 +640,34 @@ function pending(id) {
     assert.equal(vr.status,200);
     assert.equal((await vr.json()).content,"I see it");
     assert.equal(balance(),63800);
-    // Unknown charge is held, then resolved only against its original rate
-    // snapshot and independently reviewed evidence. No automatic provider retry.
     global.fetch=async()=>{httpCalls++;throw Error("timeout");};
-    const pendingId="12345678-1234-4123-8123-123456789014";
-    const pending=await postMedia(enabledRoute,"/media/generate",{...confirmed,request_id:pendingId});
-    assert.equal(pending.status,202);
+    const failedId="12345678-1234-4123-8123-123456789014";
+    const failed=await postMedia(enabledRoute,"/media/generate",{...confirmed,request_id:failedId});
+    assert.equal(failed.ok,false);
+    assert.equal(balance(),63800);
+    const fullId="p:"+failedId;
+    const releasedImage=sqlite.prepare("SELECT status,cost_microusd,settled_cost_microusd FROM api_usage WHERE request_id=?").get(fullId);
+    assert.equal(releasedImage.status,"media_unverified_released");
+    assert.equal(releasedImage.cost_microusd,null);
+    assert.equal(releasedImage.settled_cost_microusd,0);
+
+    // A historical image hold must be refunded even if an invoice arrives.
+    const legacyId="p:12345678-1234-4123-8123-123456789015";
+    const legacy=await reserveUsdMediaRequest(db,{player:httpPlayer,memberAuthorized:true,
+      routeVerified:true,requestId:legacyId,kind:"image_generation",config:imageRouteConfig,
+      pricingVersion:"http-test-v1",trustedUpperBound:bound});
+    assert.equal(legacy.ok,true,JSON.stringify(legacy));
     assert.equal(balance(),28800);
-    const fullId="p:"+pendingId;
-    const snapshot=sqlite.prepare("SELECT * FROM wallet_media_accounting WHERE request_id=?").get(fullId);
-    assert.ok(snapshot.deadline_at);assert.doesNotMatch(snapshot.pricing_snapshot,/quiet park|test-key/);
-    assert.equal((await reconcileUsdMediaRequest(db,{requestId:fullId,playerId:"p",usage:{providerCostMicrousd:2000},outcome:"provider_error"})).ok,false);
-    const reconciled=await reconcileUsdMediaRequest(db,{requestId:fullId,playerId:"p",usage:{providerCostMicrousd:2000},
-      outcome:"provider_error",evidenceRef:"invoice:test-123"});
-    assert.equal(reconciled.charged_microusd,2000);assert.equal(balance(),61800);
-    assert.equal(sqlite.prepare("SELECT evidence_ref FROM wallet_media_accounting WHERE request_id=?").get(fullId).evidence_ref,"invoice:test-123");
-    const repeat=await reconcileUsdMediaRequest(db,{requestId:fullId,playerId:"p",usage:{providerCostMicrousd:2000},
-      outcome:"provider_error",evidenceRef:"invoice:test-123"});
-    assert.equal(repeat.charged_microusd,2000);assert.equal(balance(),61800);
-    const expireId="12345678-1234-4123-8123-123456789015";
-    const expiring=await postMedia(enabledRoute,"/media/generate",{...confirmed,request_id:expireId});
-    assert.equal(expiring.status,202);assert.equal(balance(),26800);
-    sqlite.prepare("UPDATE wallet_media_accounting SET deadline_at=datetime('now','-1 minute') WHERE request_id=?").run("p:"+expireId);
-    await recoverExpiredMediaReservations(db,"p");
-    assert.equal(balance(),61800);
-    const expired=sqlite.prepare("SELECT status,cost_microusd,settled_cost_microusd FROM api_usage WHERE request_id=?").get("p:"+expireId);
-    assert.equal(expired.status,"media_unverified_released");assert.equal(expired.cost_microusd,null);assert.equal(expired.settled_cost_microusd,0);
-    await recoverExpiredMediaReservations(db,"p");assert.equal(balance(),61800);
+    const invoice={requestId:legacyId,playerId:"p",usage:{providerCostMicrousd:2000},
+      outcome:"success",evidenceRef:"invoice:test-123"};
+    assert.equal((await reconcileUsdMediaRequest(db,invoice)).charged_microusd,0);
+    assert.equal((await reconcileUsdMediaRequest(db,invoice)).charged_microusd,0);
+    assert.equal(balance(),63800);
+    assert.equal(sqlite.prepare("SELECT evidence_ref FROM wallet_media_accounting WHERE request_id=?").get(legacyId).evidence_ref,"invoice:test-123");
     sqlite.exec("UPDATE account_memberships SET expires_at=NULL WHERE player_id='p'");
     const revoked=await postMedia(enabledRoute,"/media/quote",{...imgBody,kind:"image_generation"});
     assert.equal(revoked.status,403);
-    assert.equal(httpCalls,4);
+    assert.equal(httpCalls,3);
   } finally {global.fetch=httpFetch;}
 
 
