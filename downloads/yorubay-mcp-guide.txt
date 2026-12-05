@@ -1,7 +1,7 @@
 ﻿# 夜灣 Creator MCP｜連接、指令與跨平台搬運
 
 教學網址：https://yorubay.com/mcp-guide
-官方遠端 MCP：https://yorubay-creator-mcp.ghost80076.workers.dev/mcp
+官方遠端 MCP：https://mcp.yorubay.com/mcp
 連線方式：Streamable HTTP；驗證：不需要（No authentication）。
 
 ## 1. 怎麼連接
