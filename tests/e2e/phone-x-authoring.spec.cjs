@@ -38,6 +38,7 @@ test('studio X form creates multi-author posts, replies and retains old data on 
   await page.reload();
   await page.waitForFunction(()=>window.BAOCharacterStudioPhoneBuilder && window.BAOStudioSimpleCreate);
   await page.getByRole('button',{name:'全部欄位'}).click();
+  await page.locator('#studio-jump-library').click();
   await page.locator('.studio-draft').filter({hasText:'校慶社群'}).click();
   // Selecting a draft awaits IndexedDB before showCard restores the form.
   await expect(page.locator('[name=id]')).toHaveValue('x-posts-e2e');
@@ -151,6 +152,7 @@ test('studio account discovery batches existing hidden posts into one original s
   await page.reload();
   await page.waitForFunction(()=>window.BAOCharacterStudioPhoneBuilder && window.BAOStudioSimpleCreate);
   await page.getByRole('button',{name:'全部欄位'}).click();
+  await page.locator('#studio-jump-library').click();
   await page.locator('.studio-draft').filter({hasText:'帳號探索'}).click();
   await expect(page.locator('[name=id]')).toHaveValue('social-discovery-e2e');
   expect(await page.evaluate(()=>BAOCharacterStudio.toExport().presentation.phone_ui.interactions)).toEqual(result.phone.interactions);
