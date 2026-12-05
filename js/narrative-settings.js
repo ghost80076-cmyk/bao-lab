@@ -213,7 +213,12 @@
     }
   };
 
-  const close = () => document.querySelector(".bao-modal-backdrop")?.remove();
+  const close = (restore = true) => {
+    const root = document.querySelector(".bao-modal-backdrop");
+    const returnTo = root?.__baoReturnTo;
+    root?.remove();
+    if (restore !== false) returnTo?.();
+  };
   const isStoryLocal = () => Boolean(document.getElementById("chat-view")?.classList.contains("active") && App.config);
   const clonePrefs = prefs => ({ ...prefs, stylePacks: [...prefs.stylePacks], storyExtras: [...prefs.storyExtras], customInstructions: prefs.customInstructions.map(item => ({ ...item })) });
   const resolvedPrefs = (config = App.config) => normalizePrefs(config?.narrative || { ...settings, playerPortrayal: "strict" });
@@ -362,7 +367,8 @@
   };
 
   const openModal = ({ focusInstructions = false, draft = null } = {}) => {
-    close();
+    const returnTo = window.BAOChatToolNavigation?.claimParent?.() || (draft ? document.querySelector(".bao-modal-backdrop")?.__baoReturnTo : null);
+    close(false);
     const prefs = draft ? normalizePrefs(draft) : activePrefs();
     const storyLocal = isStoryLocal();
     const selected = new Set(prefs.stylePacks);
@@ -519,6 +525,7 @@
       <p class="note">「依作品原貌」會清除額外文風、篇幅、節奏與自訂指令，並恢復玩家主控；作品仍受平台邊界及其他回覆設定約束。按「套用設定」才儲存。</p>
       <div class="bao-modal-footer"><button class="secondary" type="button" data-narrative-reset>依作品原貌（待套用）</button><button class="primary" type="button" data-narrative-save>套用設定</button></div>
     </section>`;
+    wrap.__baoReturnTo = returnTo;
     document.body.appendChild(wrap);
     const initialValues = new Map([...wrap.querySelectorAll('[data-pref]')].map(el => [el, el.value]));
     const initialChecks = new Map([...wrap.querySelectorAll('[data-pref-check]')].map(el => [el, el.checked]));
