@@ -814,12 +814,13 @@
 
   function open(target = 'player') {
     if (!actors()) return alert('請先進入一個故事。');
-    close();
+    close(false);
     dialog = document.createElement('div');
     dialog.id = 'bao-actor-backdrop';
     dialog.innerHTML = `<section class="bao-actor-dialog" role="dialog" aria-modal="true" aria-labelledby="bao-actor-title"><header><h2 id="bao-actor-title">本故事的人物設定</h2><div class="bao-actor-head-actions"><button type="button" class="bao-actor-help" data-actor-help aria-label="人物設定說明" aria-expanded="false" aria-controls="bao-actor-intro">?</button><button type="button" data-close aria-label="關閉">×</button></div></header><p class="note bao-actor-intro" id="bao-actor-intro">「我的玩家人物」永遠由玩家自己控制；「AI 人物／NPC」才由 AI 演繹。這裡可以管理自己新增的人物與官方可攜角色，但不會開放作者原始角色、世界規則或核心提示給玩家編輯。</p><label class="bao-actor-target-label">編輯對象<select id="bao-actor-target"><option value="player">我的玩家人物</option><option value="host">AI 人物／NPC／官方可攜角色</option></select></label><div id="bao-actor-form"></div><p id="bao-actor-feedback" class="note" role="status"></p><footer><button type="button" class="secondary" data-close>取消</button><button type="button" class="secondary" data-add-more hidden>儲存並新增下一位</button><button type="button" class="primary" data-apply>儲存至本故事</button></footer></section>`;
     document.body.appendChild(dialog);
     dialog.__baoStoryPersonaOwner = GameState.current;
+    dialog.__baoReturnTo = window.BAOChatToolNavigation?.claimParent?.();
     const selector = dialog.querySelector('#bao-actor-target');
     selector.value = target === 'host' ? 'host' : 'player';
     selector.onchange = renderDialog;
@@ -977,10 +978,12 @@
     }
     dialog.querySelector('#bao-actor-feedback').textContent = `已儲存「${savedName}」。可以繼續新增下一位 AI 人物。`;
   }
-  function close() {
+  function close(restore = true) {
+    const returnTo = dialog?.__baoReturnTo;
     const trigger = dialog?.__baoPersonalReturnFocus;
     dialog?.remove(); dialog = null;
     if (trigger?.isConnected && trigger.closest("#me-view.active") && trigger.getClientRects().length) trigger.focus({preventScroll:true});
+    if (restore !== false) returnTo?.();
   }
   function installChatEntry() {
     const aside = document.querySelector('#chat-view aside');
