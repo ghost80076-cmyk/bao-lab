@@ -346,7 +346,7 @@
           <small>設定包只搬移玩家可攜設定；不包含故事內容、世界狀態、API Key、作品 Regex 或作者授權。</small>
         </footer>
       </section>`;
-    wrap.__baoReturnTo = window.BAOChatToolNavigation?.claimParent?.();
+    wrap.__baoReturnTo = options.returnTo || window.BAOChatToolNavigation?.claimParent?.();
     document.body.appendChild(wrap);
     window.BAOBackNavigation?.track(wrap, close);
 
@@ -369,6 +369,22 @@
       button.addEventListener("click", () => {
         const action = ACTIONS[button.dataset.extensionAction];
         if (!action) return;
+        if (button.dataset.extensionAction === 'world' && window.BAOWorldModuleManager?.open) {
+          const owner = GameState.current, character = App.activeCharacter, parent = wrap.__baoReturnTo;
+          const panel = wrap.querySelector('.story-extensions-panel');
+          const scroll = panel?.scrollTop || 0;
+          const expanded = [...wrap.querySelectorAll('details')].map(node=>node.open);
+          close(false);
+          return window.BAOWorldModuleManager.open({returnTo:()=>{
+            if (GameState.current!==owner || App.activeCharacter!==character || !document.querySelector('#chat-view.active')) return;
+            open({returnTo:parent});
+            const restored = document.querySelector('.story-extensions-backdrop');
+            restored?.querySelectorAll('details').forEach((node,index)=>{if(index<expanded.length)node.open=expanded[index];});
+            const restoredPanel=restored?.querySelector('.story-extensions-panel');
+            restored?.querySelector('[data-extension-action="world"]')?.focus({preventScroll:true});
+            if(restoredPanel)restoredPanel.scrollTop=scroll;
+          }});
+        }
         close(false);
         window.setTimeout(action, 0);
       });

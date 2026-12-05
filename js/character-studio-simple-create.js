@@ -217,6 +217,7 @@
     message.textContent = '';
     active = id;
     refresh();
+    window.BAOStudioBackNavigation?.record('simple:'+id,()=>{if(!quick)enterSimple();navigate(id,false);});
     root.scrollIntoView({block:'start',behavior:'auto'});
   }
 
@@ -239,6 +240,7 @@
     active = 'character';
     message.textContent = '';
     refresh();
+    window.BAOStudioBackNavigation?.record('simple:character',()=>enterSimple());
   }
 
   nav.addEventListener('click',event => {
