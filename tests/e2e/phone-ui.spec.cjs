@@ -563,7 +563,7 @@ test('Phone owner, legacy caller and X profile never share an inferred portrait'
   await page.setViewportSize({width:390,height:844});
   await story(page,true);
   await page.evaluate(()=>{
-    const portrait='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jA7sAAAAASUVORK5CYII=';
+    const portrait='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==';
     App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'Contact',twitterHandle:'@fiction',apps:['kakao','x'],instagram:{callerName:'Contact',avatar:portrait}});
     App.renderChatShell(false);
   });
@@ -583,7 +583,7 @@ test('Phone owner, legacy caller and X profile never share an inferred portrait'
   await page.getByRole('button',{name:'關閉手機'}).click();
   await page.evaluate(()=>{
     App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({...App.activeCharacter.phone_ui,userName:'Player',twitterHandle:'@player'});
-    GameState.current.config.persona={...GameState.current.config.persona,name:'Player',avatar:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='};
+    GameState.current.config.persona={...GameState.current.config.persona,name:'Player',avatar:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNkYPjPwMDAxMDAwMDAAAALHwEDmIWXfgAAAABJRU5ErkJggg=='};
     App.renderChatShell(false);
   });
   await page.locator('#bao-phone-launch').click();
