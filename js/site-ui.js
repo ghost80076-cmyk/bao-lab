@@ -180,7 +180,7 @@ window.addEventListener("DOMContentLoaded", () => {
   loadBAOScript("js/autonomous-world-workbench.js?v=1")
     .then(() => loadBAOScript("js/autonomous-world-display.js"))
     .catch(err => console.warn("BAO/LAB autonomous world workbench or display failed to load:", err));
-  const worldModulesReady = loadBAOScript("js/global-bridge.js?v=9")
+  const worldModulesReady = loadBAOScript("js/global-bridge.js?v=10")
     .then(() => loadBAOScript("js/world-state.js?v=7"))
     .then(() => loadBAOScript("js/character-status.js?v=5"))
     .then(() => loadBAOScript("js/three-realms-cultivation-core.js?v=1"))
@@ -204,7 +204,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOScript("js/model-routing.js?v=13"))
     .then(() => providerPolicyReady)
     .then(() => loadBAOScript("js/provider-diagnostics.js"))
-    .then(() => loadBAOScript("js/credits-pilot.js?v=10"))
+    .then(() => loadBAOScript("js/credits-pilot.js?v=11"))
     .catch(err => console.warn("BAO/LAB cost, provider compatibility, model routing or Hosted credits controls failed to load:", err));
   loadBAOScript("js/storage-write-guard.js?v=5")
     .then(() => loadBAOScript("js/chat-shell-fix.js?v=4"))

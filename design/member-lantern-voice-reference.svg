@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="660" viewBox="0 0 760 660" role="img" aria-labelledby="title desc">
+<title id="title">夜灣會員語音 — 設計研究稿</title><desc id="desc">三種語音來源，選模型與角色聲線，試聽、燈火費用及確認生成。</desc>
+<rect width="760" height="660" fill="#090b10"/>
+<rect x="24" y="22" width="712" height="616" rx="16" fill="#11141b" stroke="#303442"/>
+<g font-family="system-ui, sans-serif" font-size="15" fill="#f1eee8">
+<g fill="none" stroke="#9c8cff" stroke-width="2.3" stroke-linecap="round"><path d="M48 49v12 M54 43v24 M60 46v18 M66 51v8"/></g>
+<text x="80" y="62" font-size="20" font-weight="600">角色聲音</text><text x="708" y="60" text-anchor="end" fill="#a4a3ad" font-size="12">設計研究 · 非正式畫面</text>
+<path d="M44 80H716" stroke="#303442"/>
+<text x="48" y="108" fill="#b7b4bf" font-size="13">語音來源</text>
+<g fill="none" stroke="#777681"><circle cx="58" cy="137" r="8"/><circle cx="58" cy="181" r="8"/></g>
+<text x="78" y="142">裝置語音</text><text x="710" y="142" text-anchor="end" fill="#b7b4bf" font-size="13">免費</text>
+<text x="78" y="186">使用自己的語音服務</text>
+<rect x="42" y="203" width="676" height="44" rx="8" fill="#1d2230"/><circle cx="58" cy="225" r="8" stroke="#9c8cff" fill="none"/><circle cx="58" cy="225" r="4" fill="#9c8cff"/>
+<text x="78" y="230">夜灣語音</text><text x="705" y="230" text-anchor="end" fill="#c6baff" font-size="13">會員專屬</text>
+<path d="M44 263H716" stroke="#303442"/>
+<text x="48" y="290" fill="#b7b4bf" font-size="13">語音模型</text>
+<rect x="44" y="301" width="672" height="46" rx="8" fill="#171b24" stroke="#393d49"/><text x="58" y="329">選擇已驗證的語音模型</text><path d="M689 320l6 6 6-6" fill="none" stroke="#b7b4bf" stroke-width="2"/>
+<text x="48" y="372" fill="#b7b4bf" font-size="13">角色聲線</text>
+<rect x="44" y="382" width="672" height="46" rx="8" fill="#171b24" stroke="#393d49"/><text x="58" y="410">選擇聲線</text><path d="M689 400l6 6 6-6" fill="none" stroke="#b7b4bf" stroke-width="2"/>
+<rect x="44" y="444" width="672" height="70" rx="10" fill="#171b24"/><circle cx="66" cy="466" r="10" fill="none" stroke="#9c8cff"/><path d="M63 461l7 5-7 5z" fill="#9c8cff"/>
+<text x="86" y="471" font-weight="600">聲音試聽</text><text x="86" y="493" fill="#b7b4bf" font-size="13">「今天過得怎麼樣？我一直在等你回來。」</text>
+<text x="48" y="539" fill="#e2b66d" font-size="14">燈火 · 依實際用量結算</text><text x="712" y="539" text-anchor="end" fill="#b7b4bf" font-size="13">生成前顯示費用上限</text>
+<rect x="44" y="553" width="672" height="44" rx="8" fill="#d6aa73"/><text x="380" y="581" text-anchor="middle" fill="#16120e" font-weight="600">確認費用並生成語音</text>
+<text x="48" y="620" fill="#b7b4bf" font-size="12">示意稿；模型、聲線及實際費用以正式驗證結果為準。歷史音訊重播不重複扣點。</text>
+</g></svg>

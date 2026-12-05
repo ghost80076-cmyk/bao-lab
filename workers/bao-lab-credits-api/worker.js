@@ -418,7 +418,7 @@ export default {
           );
       }
 
-      else if (["/media/quote","/media/generate","/media/vision"].includes(url.pathname) && request.method==="POST") {
+      else if (["/media/quote","/media/generate","/media/vision","/media/speech"].includes(url.pathname) && request.method==="POST") {
         response=await mediaRoute(request,env,db);
       }
 

@@ -644,6 +644,8 @@ jobs:
       - name: Wallet transaction integrity and idempotent top-ups
         run: |
           node tests/worker-wallet-reservations-core.cjs
+          node tests/worker-speech-cost-candidate-core.cjs
+          node tests/worker-speech-transport-core.cjs
           node tests/worker-wallet-topup-integrity-core.cjs
           node tests/publication-metadata-export-core.cjs
           node tests/admin-public-notice-composer.cjs
