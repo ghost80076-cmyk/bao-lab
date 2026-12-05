@@ -76,6 +76,7 @@ for(const width of [320,390,1280]){
 
     await page.reload();
     await page.waitForFunction(()=>Boolean(window.BAOStudioSimpleCreate && window.BAOCharacterStudio));
+    await page.locator('#studio-jump-library').click();
     await page.locator('.studio-draft-row .studio-draft').first().click();
     await expect(page.locator('.studio-editor')).toHaveAttribute('data-studio-simple','false');
     await page.locator('[data-flow-step="world"]').click();

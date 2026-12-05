@@ -22,7 +22,8 @@ for (const width of [390, 1280]) {
     await expect(page.locator('#studio-status')).toContainText('已儲存');
     await page.reload();
     await page.waitForFunction(() => Boolean(window.BAOCharacterStudio && window.BAOCharacterStudioFlow));
-    await page.locator('#studio-drafts button').filter({hasText: '往返測試作品・修訂'}).first().click();
+    await page.locator('#studio-jump-library').click();
+  await page.locator('#studio-drafts button').filter({hasText: '往返測試作品・修訂'}).first().click();
     await expect(page.locator('[name="name"]')).toHaveValue('往返測試作品・修訂');
     await page.locator('[data-flow-step="finish"]').click();
     const downloading = page.waitForEvent('download');

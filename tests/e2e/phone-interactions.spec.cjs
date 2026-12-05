@@ -85,7 +85,8 @@ test('studio rejects dangling references and retains mechanisms in drafts and ex
   const good=await page.evaluate(()=>BAOCharacterStudio.toExport());expect(good.presentation.phone_ui.interactions.locks[0].code).toBe('0427');
   await page.locator('#studio-save-draft').click();await expect(page.locator('#studio-status')).toContainText('草稿已儲存');
   await page.reload();await page.waitForFunction(()=>window.BAOCharacterStudioFlow && window.BAOCharacterStudio);
-  await page.getByRole('button',{name:'全部欄位'}).click();await page.locator('.studio-draft').filter({hasText:'手機機關草稿'}).click();
+  await page.getByRole('button',{name:'全部欄位'}).click();await page.locator('#studio-jump-library').click();
+  await page.locator('.studio-draft').filter({hasText:'手機機關草稿'}).click();
   await page.locator('.studio-phone-raw > summary').click();
   await expect(page.locator('[name=phone_ui_enabled]')).toBeChecked();
   await expect(page.locator('[name=phone_ui_json]')).toHaveValue(/0427/);

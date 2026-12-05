@@ -20,7 +20,7 @@ test('character studio defaults to a focused creation flow and keeps the full wo
 
   const creationRoutes = page.locator('.studio-actions [data-creation-route]');
   await expect(creationRoutes).toHaveCount(5);
-  await expect(creationRoutes).toHaveText(['＋ 角色作品', '＋ 世界作品', '故事開場', '世界書', '匯入作品']);
+  await expect(creationRoutes).toHaveText(['新增角色作品', '新增世界作品', '故事開場', '世界書', '匯入作品']);
   await expect(flow.locator('[data-flow-step]')).toHaveCount(8);
   await expect(page.locator('.studio-heading .eyebrow')).toBeHidden();
   await expect(page.locator('.studio-heading p')).toBeHidden();
@@ -53,16 +53,20 @@ test('character studio defaults to a focused creation flow and keeps the full wo
   await expect(page.locator('[data-studio-flow-panel="basic"]')).toBeVisible();
   await expect(page.locator('[data-studio-flow-panel="core"]')).toBeHidden();
 
-  await page.getByRole('button', { name: '＋ 世界作品' }).click();
+  await page.locator('#studio-jump-library').click();
+  await page.getByRole('button', { name: '新增世界作品' }).click();
   await expect(page.locator('[name="mode"]')).toHaveValue('world');
-  await page.getByRole('button', { name: '＋ 角色作品' }).click();
+  await page.locator('#studio-jump-library').click();
+  await page.getByRole('button', { name: '新增角色作品' }).click();
   await expect(page.locator('[name="mode"]')).toHaveValue('immersive');
 
+  await page.locator('#studio-jump-library').click();
   await page.locator('[data-creation-route="opening"]').click();
   await expect(flow.locator('[data-flow-step="opening"]')).toHaveAttribute('aria-current', 'step');
   await expect(page.locator('[name="greeting"]')).toBeVisible();
   await expect(page.locator('[name="name"]')).toBeHidden();
 
+  await page.locator('#studio-jump-library').click();
   await page.locator('[data-creation-route="lorebook"]').click();
   await expect(page.locator('[data-studio-flow-panel="world"]')).toBeVisible();
   await expect(page.locator('.studio-advanced').first()).toHaveAttribute('open', '');
@@ -276,6 +280,7 @@ for (const width of [320,360,390,430,1280]) {
     expect(card.system_prompt).toBe('已套用的長文。\n第二段保留原有換行。');
     await page.reload();
     await page.waitForFunction(()=>Boolean(window.BAOCharacterStudio && window.BAOStudioSimpleCreate));
+    await page.locator('#studio-jump-library').click();
     await page.locator('.studio-draft-row .studio-draft').first().click();
     await page.locator('[data-flow-step="core"]').click();
     await expect(page.locator('[name="system_prompt"]')).toHaveValue('已套用的長文。\n第二段保留原有換行。');
@@ -378,6 +383,7 @@ for (const width of [320,390,1280]) {
     await page.locator('[data-studio-quick-save]').click();
     await expect(page.locator('#studio-status')).toContainText('草稿已儲存');
     await page.reload();
+    await page.locator('#studio-jump-library').click();
     await page.locator('.studio-draft-row .studio-draft').first().click();
     await expect(preview.locator('[data-display-name]')).toHaveText('雨港的故事');
     await expect(preview.locator('[data-display-quote]')).toHaveText('今晚，雨會停嗎？');
@@ -385,41 +391,35 @@ for (const width of [320,390,1280]) {
 }
 
 for (const width of [320,390,430,800,1280]) {
-  test('mobile editor precedes draft management and keeps both shortcuts at '+width+'px', async ({page})=>{
+  test('draft library is on demand and preserves the form at '+width+'px', async ({page})=>{
     await page.setViewportSize({width,height:900});
     await page.goto('./character-studio.html');
     await page.waitForFunction(()=>Boolean(window.BAOStudioSimpleCreate && window.BAOCharacterStudioFlow));
-    const editor=page.locator('.studio-editor');
-    const library=page.locator('.studio-sidebar');
+    const library=page.locator('#studio-draft-library');
     const jump=page.locator('#studio-jump-library');
-    const back=page.locator('#studio-jump-editor');
-    const mobile=width<=800;
-    const e=await editor.boundingBox(), l=await library.boundingBox();
-    if(mobile){
-      expect(e.y).toBeLessThan(l.y);
-      await expect(jump).toBeVisible();
-      expect((await jump.boundingBox()).height).toBeGreaterThanOrEqual(44);
-      const name=page.locator('[name="name"]');
-      expect((await name.boundingBox()).y).toBeLessThan(900);
-      await name.fill('保留編輯中的作品');
-      await name.blur();
-      const url=page.url();
-      await jump.click();
-      await expect(page.locator('#studio-library-heading')).toBeFocused();
-      await expect(page.locator('#studio-new')).toBeVisible();
-      await expect(page.locator('#studio-import')).toBeVisible();
-      expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
-      await back.click();
-      await expect(page.locator('#studio-editor-heading')).toBeFocused();
-      await expect(name).toHaveValue('保留編輯中的作品');
-      expect(page.url()).toBe(url);
-    } else {
-      expect(l.x).toBeLessThan(e.x);
-      await expect(jump).toBeHidden();
-      await expect(back).toBeHidden();
-    }
+    await expect(library).toBeHidden();
+    await expect(jump).toBeVisible();
+    expect((await jump.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    const name=page.locator('[name="name"]');
+    await name.fill('保留編輯中的作品');
+    await name.blur();
+    const url=page.url();
+    await jump.click();
+    await expect(library).toBeVisible();
+    await expect(page.locator('#studio-library-heading')).toBeFocused();
+    await expect(page.locator('#studio-new')).toBeVisible();
+    await expect(page.locator('#studio-import')).toBeVisible();
+    await page.locator('#studio-jump-editor').click();
+    await expect(library).toBeHidden();
+    await expect(name).toHaveValue('保留編輯中的作品');
+    await expect.poll(()=>page.evaluate(()=>history.state?.__yoruStudioBack?.kind)).toBe('route');
+    await jump.click();
+    await expect.poll(()=>page.evaluate(()=>history.state?.__yoruStudioBack?.kind)).toBe('layer');
+    await page.evaluate(()=>history.back());
+    await expect(library).toBeHidden();
+    await expect(name).toHaveValue('保留編輯中的作品');
+    expect(page.url()).toBe(url);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
-    await page.screenshot({path:'test-results/studio-editor-first-'+width+'.png'});
   });
 }
 

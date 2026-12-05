@@ -34,6 +34,7 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
   await page.reload();
   await page.waitForFunction(()=>window.BAOCharacterStudio && window.BAOCharacterStudioFlow);
   await page.getByRole('button',{name:'全部欄位'}).click();
+  await page.locator('#studio-jump-library').click();
   await page.locator('.studio-draft').filter({hasText:'原生交易商店'}).click();
   await page.locator('#studio-gameplay-theme > summary').click();
   await expect(page.locator('#studio-action-list li')).toHaveCount(2);

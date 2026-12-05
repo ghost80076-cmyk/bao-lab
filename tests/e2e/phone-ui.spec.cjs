@@ -123,6 +123,7 @@ test('studio simple phone fields and style advice survive draft reload and nativ
   await page.reload();
   await page.waitForFunction(()=>window.BAOCharacterStudioFlow && window.BAOCharacterStudio);
   await page.getByRole('button',{name:'全部欄位'}).click();
+  await page.locator('#studio-jump-library').click();
   await page.locator('.studio-draft').filter({hasText:'雨港手機'}).click();
   await expect(page.locator('[name=phone_userName]')).toHaveValue('林曼');
   await expect(page.locator('[name=phone_contactName]')).toHaveValue('小夏');

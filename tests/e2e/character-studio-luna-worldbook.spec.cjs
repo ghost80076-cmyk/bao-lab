@@ -5,6 +5,7 @@ test('Creator Studio imports Luna numbered worldbook into a portable card withou
   await page.setViewportSize({width:390,height:844});
   await page.goto('./character-studio.html');
   await page.waitForFunction(() => Boolean(window.BAOCharacterStudio?.addWorldbookPack && window.YoruWorldbookLibraryCore));
+  await page.locator('#studio-jump-library').click();
   await page.locator('[data-creation-route="lorebook"]').click();
   await expect(page.locator('#studio-import-worldbook')).toBeVisible();
 
@@ -71,6 +72,7 @@ test('Creator Studio imports Luna numbered worldbook into a portable card withou
   await page.reload();
   await page.waitForFunction(() => Boolean(window.BAOCharacterStudio?.getWorldbookLibrary));
   await page.getByRole('button', {name:'全部欄位'}).click();
+  await page.locator('#studio-jump-library').click();
   await page.locator('.studio-draft-row .studio-draft').first().click();
   await expect(page.locator('.studio-worldbook-pack')).toContainText('角色附屬世界書');
   const restored = await page.evaluate(() => window.BAOCharacterStudio.getWorldbookLibrary());
