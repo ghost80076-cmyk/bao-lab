@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 async function exerciseSpeechTransport(prepare,call){
   let count=0,calls=0;
   const check=(ok)=>{if(!ok)throw Error("speech transport fixture mismatch "+count);count++;};
-  const cfg={provider:"openrouter",model:"example/speech",voices:["one"],format:"mp3",maxInputBytes:12,maxAudioBytes:10};
+  const cfg={provider:"openrouter",model:"example/speech",speech_upstream:"fixture/us",voices:["one"],format:"mp3",maxInputBytes:12,maxAudioBytes:10};
   const body={model:cfg.model,voice:"one",input:"你好"};
   const id="gen-fixture1234";
   const sig={aborted:false};
@@ -11,7 +11,7 @@ async function exerciseSpeechTransport(prepare,call){
     return async(url,init)=>{
       calls++;
       if(url!=="https://openrouter.ai/api/v1/audio/speech" || init.method!=="POST" || init.redirect!=="error" ||
-         init.headers.authorization!=="Bearer fake" || JSON.stringify(JSON.parse(init.body))!==JSON.stringify({...body,response_format:"mp3"}) ||
+         init.headers.authorization!=="Bearer fake" || JSON.stringify(JSON.parse(init.body))!==JSON.stringify({...body,response_format:"mp3",provider:{only:[cfg.speech_upstream],allow_fallbacks:false}}) ||
          init.signal!==sig)throw Error("bad outbound request");
       let sent=false;
       const headers={"content-type":mime,"x-generation-id":gen,"content-length":length};
@@ -24,6 +24,7 @@ async function exerciseSpeechTransport(prepare,call){
   check(prepare(cfg,body).inputBytes===6);
   for(const invalid of [{...body,voice:"two"},{...body,model:"example/other"},{...body,input:"你好你好你"},{...body,input:" "},{...body,input:"\ud800"},{...body,provider:{}}])check(prepare(cfg,invalid)===null);
   check(prepare({...cfg,maxAudioBytes:99e6},body)===null);
+  for(const invalid of [undefined,"","https://example.test","fixture,other"])check(prepare({...cfg,speech_upstream:invalid},body)===null);
   check((await run(mock(),{key:""})).dispatched===false && calls===0);
   check((await run(mock(),{signal:{aborted:true}})).dispatched===false && calls===0);
   const good=await run(mock());check(good.ok&&good.generationId===id&&good.audio.length===4);
@@ -41,5 +42,5 @@ async function exerciseSpeechTransport(prepare,call){
 }
 test('speech transport uses bounded audio and no automatic retry',async()=>{
  const {prepareSpeechRequest,callSpeechTransport}=await import('../workers/bao-lab-credits-api/modules/speech-transport.js');
- assert.equal(await exerciseSpeechTransport(prepareSpeechRequest,callSpeechTransport),21);
+ assert.equal(await exerciseSpeechTransport(prepareSpeechRequest,callSpeechTransport),25);
 });
