@@ -63,14 +63,16 @@ async function chatRoute(
       request
     );
 
-  const run = billingModeForPlayer(env, player) === COST_BILLING_MODE
-    ? costUsdChatRoute : legacyChatRoute;
+  const useWallet = billingModeForPlayer(env, player) === COST_BILLING_MODE;
+  const run = emit => useWallet
+    ? costUsdChatRoute(request, env, db, player, body, emit)
+    : legacyChatRoute(request, env, db, player, body, emit);
   const stream = body?.stream === true && body.request_kind === "chat" &&
     ["story", "regenerate", "rewrite"].includes(body.request_task);
   if (stream && context?.waitUntil) {
-    return streamChat(emit => run(request, env, db, player, body, emit), context);
+    return streamChat(run, context);
   }
-  return run(request, env, db, player, body);
+  return run();
 }
 
   // The public handler is intentionally fail-closed until the real provider
