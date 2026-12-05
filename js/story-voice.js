@@ -1234,8 +1234,8 @@
    window.addEventListener('pagehide',close);document.addEventListener('visibilitychange',onVisibility);modal.addEventListener('cancel',e=>{e.preventDefault();close();});modal.addEventListener('close',cleanup);
    const watch=setInterval(()=>{if(!valid()||!inStory()||((externalJob||ttsJob||audioURL||localJob||localURL||nativeJob)&&App.__requestPending)){close();return;}if(nativeJob&&!routeStillCurrent()){cancelNative();nativeStatus.textContent='模型或金鑰已變更，理解請求已取消。';syncLocal();}},250);
    if(!inline)try{modal.showModal();}catch(_){cleanup();}
-   if(!phone&&quick!=='input'&&quick!=='settings')void refreshHostedSpeech();
    else localStart.focus({preventScroll:true});
+   if(!phone&&quick!=='input'&&quick!=='settings')void refreshHostedSpeech();
    return close;
  }
  function mount(){
