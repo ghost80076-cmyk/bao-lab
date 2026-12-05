@@ -679,7 +679,7 @@ function pending(id) {
   sqlite.exec("UPDATE account_memberships SET expires_at='2099-01-01T00:00:00Z' WHERE player_id='p'; UPDATE wallets SET balance_microusd=100000 WHERE player_id='p'");
   const speechConfig={provider:"openrouter",model:"example/speech",media_kind:"speech_generation",
     media_pricing_version:"speech-mock-v1",media_live_verified:true,speech_cost_verified:true,
-    voices:["fixture"],format:"mp3",maxInputBytes:100,maxAudioBytes:1024,speech_max_cost_microusd:5000};
+    speech_upstream:"fixture/us",voices:["fixture"],format:"mp3",maxInputBytes:100,maxAudioBytes:1024,speech_max_cost_microusd:5000};
   const speechEnv={...releaseEnv,HOSTED_SPEECH_ENABLED:"1",HOSTED_SPEECH_BUDGET_MICROUSD:"20000",OPENROUTER_API_KEY:"synthetic",
     MODELS_JSON:JSON.stringify([speechConfig])};
   const speechBody={provider:"openrouter",model:speechConfig.model,voice:"fixture",input:"測試"};
@@ -692,7 +692,7 @@ function pending(id) {
     global.fetch=async(url,init)=>{
       if(url==="https://openrouter.ai/api/v1/audio/speech"){
         generatedSpeech++;
-        assert.deepEqual(JSON.parse(init.body),{model:speechBody.model,voice:speechBody.voice,input:speechBody.input,response_format:"mp3"});
+        assert.deepEqual(JSON.parse(init.body),{model:speechBody.model,voice:speechBody.voice,input:speechBody.input,response_format:"mp3",provider:{only:["fixture/us"],allow_fallbacks:false}});
         return new Response(Uint8Array.of(73,68,51,4),{headers:{"content-type":"audio/mpeg","x-generation-id":gid}});
       }
       assert.equal(url,"https://openrouter.ai/api/v1/generation?id="+gid);
@@ -714,6 +714,7 @@ function pending(id) {
       quote_id:sq.quote_id,confirmed_max_microusd:sq.max_microusd};
     assert.equal((await postSpeech("/media/speech",{...confirmedSpeech,input:"changed"})).status,409);
     assert.equal((await postSpeech("/media/speech",{...confirmedSpeech,confirmed_max_microusd:1})).status,409);
+    assert.equal((await postSpeech("/media/speech",confirmedSpeech,{...speechEnv,MODELS_JSON:JSON.stringify([{...speechConfig,speech_upstream:"other/us"}])})).status,409);
     assert.equal(generatedSpeech,0);
     const speechResult=await postSpeech("/media/speech",confirmedSpeech);
     assert.equal(speechResult.status,200);
