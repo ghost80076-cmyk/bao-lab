@@ -275,15 +275,15 @@
       else togglePanels();
     }, { 'data-bao-mobile-panel-toggle': '', 'aria-expanded': String(main.classList.contains('bao-mobile-panel-open')) });
     // Normal phone dictation belongs to the OS keyboard; advanced STT remains in 語音工具.
-    makeAction(quick, '🧠 記憶預覽', openMemory);
+    makeAction(quick, '記憶預覽', openMemory);
     makeAction(quick, '模型連線／切換', () => {
       if (window.BAOChatAPISettings?.open) BAOChatAPISettings.open();
       else clickOriginal('#bao-chat-api-aside');
     });
-    if (window.BAOStoryQuickCommands?.open) makeAction(quick, '⌁ 快捷指令', () => window.BAOStoryQuickCommands.open(), {
+    if (window.BAOStoryQuickCommands?.open) makeAction(quick, '快捷指令', () => window.BAOStoryQuickCommands.open(), {
       'data-tool-route': 'quick-commands', 'data-search-keywords': '劇情引導 演繹校正 人設校正 角色校正 關係校正 意外事件 配角 人物矛盾 自主生活 減少重複 個人指令庫'
     });
-    if (window.BAONarrativeSettings?.open) makeAction(quick, '✦ 敘事設定', () => window.BAONarrativeSettings.open(), {
+    if (window.BAONarrativeSettings?.open) makeAction(quick, '敘事設定', () => window.BAONarrativeSettings.open(), {
       'data-tool-route': 'narrative', 'data-search-keywords': '今晚的故事 文風 風格 字數 篇幅 節奏 描寫 對話 旁白 玩家主控'
     });
     const more = document.createElement('details');
@@ -296,14 +296,14 @@
     const advanced = document.createElement('div');
     advanced.className = 'bao-mobile-extra-actions';
     more.append(advanced);
-    makeAction(advanced, '◔ 上下文狀態', () => {
+    makeAction(advanced, '上下文狀態', () => {
       if (window.BAOContextHealth?.open) BAOContextHealth.open();
       else window.alert('上下文狀態仍在載入，請稍後再試。');
     });
 
-    makeAction(advanced, '◈ 世界狀態', openStatus);
+    makeAction(advanced, '世界狀態', openStatus);
     makeAction(advanced, '快速儲存', () => App.saveStory?.(true));
-    makeAction(advanced, '✦ 聊天外觀', () => clickOriginal('[data-bao-open="appearance"]'), { 'data-bao-open': 'appearance' });
+    makeAction(advanced, '聊天外觀', () => clickOriginal('[data-bao-open="appearance"]'), { 'data-bao-open': 'appearance' });
 
     const support = document.createElement('a');
     support.className = 'bao-mobile-support-link';
@@ -314,7 +314,7 @@
     support.addEventListener('click', () => nav.closeDrawer());
     advanced.append(support);
     quick.append(more);
-    const goTop = makeAction(quick, '↑ 置頂', toTop);
+    const goTop = makeAction(quick, '回到頂端', toTop);
     goTop.classList.add('bao-mobile-go-top');
     // Mobile shortcuts and grouped proxy actions share original handlers, but
     // should only appear once in the same tool drawer.
@@ -397,7 +397,7 @@
       tools.type = 'button';
       tools.id = 'bao-mobile-composer-tools';
       tools.className = 'bao-mobile-composer-action';
-      tools.textContent = '＋';
+      tools.textContent = '工具';
       tools.setAttribute('aria-label', '開啟控制中心');
       tools.title = '控制中心';
       tools.addEventListener('click', openTools);
@@ -411,7 +411,7 @@
       inspire.type = 'button';
       inspire.id = 'bao-mobile-composer-inspire';
       inspire.className = 'bao-mobile-composer-action bao-mobile-composer-inspire';
-      inspire.textContent = '✦';
+      inspire.textContent = '靈感';
       inspire.setAttribute('aria-label', 'AI 行動靈感');
       inspire.addEventListener('click', async () => {
         if (App.__requestPending) {
@@ -534,7 +534,7 @@
     if (!plus) {
       plus = document.createElement('button');
       plus.type = 'button'; plus.id = 'bao-desktop-composer-tools';
-      plus.className = 'secondary'; plus.textContent = '＋';
+      plus.className = 'secondary'; plus.textContent = '工具';
       plus.setAttribute('aria-label', '開啟對話快捷操作'); plus.title = '對話快捷操作';
       plus.addEventListener('click', openDesktopTools); input.before(plus);
     }
@@ -542,7 +542,7 @@
     if (!inspire) {
       inspire = document.createElement('button'); inspire.type = 'button';
       inspire.id = 'bao-desktop-composer-inspire'; inspire.className = 'secondary';
-      inspire.textContent = '✦'; inspire.setAttribute('aria-label', 'AI 行動靈感');
+      inspire.textContent = '靈感'; inspire.setAttribute('aria-label', 'AI 行動靈感');
       inspire.addEventListener('click', () => {
         if (!App.__requestPending) window.BAOStoryReader?.inspireLatest?.(inspire);
       });
@@ -625,7 +625,7 @@
   if (!style) {
     style = document.createElement('link');
     style.rel = 'stylesheet';
-    style.href = 'css/mobile-reading-layout.css?v=29';
+    style.href = 'css/mobile-reading-layout.css?v=30';
   }
   if (document.head.lastElementChild !== style) document.head.append(style);
   sync();
