@@ -115,6 +115,14 @@
       schedule(); return;
     }
     if (exiting) { keepCurrent(); return; }
+    // A history jump can skip the layer marker. Preserve the current view
+    // and give its registered owner the first back action instead.
+    const owner = live();
+    if (owner) {
+      write('view', current);
+      try { owner.back(); } finally { schedule(); }
+      return;
+    }
     const entry = views.get(state.id);
     if (!valid(entry)) {
       // Do not replay a stale character, builder or story. Consume that old
