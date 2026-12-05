@@ -1584,3 +1584,51 @@ test('acquired private phone voice plays only the chosen owner locally, stops on
  await expect(page.getByRole('button',{name:'播放語音（裝置）'})).toHaveCount(0);
  expect(requests).toEqual([]);
 });
+
+
+test('member Lantern speech uses existing role voice panel and explicit quote',async({page})=>{
+ await setup(page,390);
+ await page.waitForFunction(()=>window.BAOCreditsPilot);
+ await page.evaluate(()=>{
+   window.__hostedSpeechEvents=[];
+   window.__hostedSpeechConfirm=false;
+   const existing=window.BAOCreditsPilot;
+   window.BAOCreditsPilot={...existing,
+     refreshMediaAccess:async()=>({}),
+     hostedSpeechModels:()=>[{provider:'openrouter',model:'example/speech',voices:['fixture']}],
+     mediaQuote:async(kind,body)=>{
+       window.__hostedSpeechEvents.push({phase:'quote',kind,body});
+       return {model:body.model,max_microusd:5000,wallet_balance_microusd:10000};
+     },
+     confirmMedia:()=>window.__hostedSpeechConfirm,
+     mediaExecute:async(kind,body,quote)=>{
+       window.__hostedSpeechEvents.push({phase:'generate',kind,body,max:quote.max_microusd});
+       return {audio:{mime:'audio/mpeg',data:'SUQzBA=='},usage:{charged_microusd:1500}};
+     }
+   };
+ });
+ await openVoice(page,390);
+ const d=page.getByRole('dialog',{name:'角色語音與語音輸入'});
+ await expect(d.getByLabel('配音來源').locator('option[value=lantern]')).toHaveCount(1);
+ await expect(d.getByLabel('配音來源')).toHaveValue('device');
+ await d.getByLabel('配音來源').selectOption('lantern');
+ await d.getByLabel('配音角色').selectOption('a');
+ await d.getByLabel('語音模型',{exact:true}).selectOption('example/speech');
+ await d.getByLabel('角色聲線',{exact:true}).selectOption('fixture');
+ await d.getByLabel('實際配音台詞（可編輯／貼上翻譯）').fill('晚安。');
+ const generate=d.getByRole('button',{name:'確認費用並生成語音'});
+ await generate.click();
+ expect(await page.evaluate(()=>window.__hostedSpeechEvents)).toEqual([]);
+ const consent=d.getByLabel('我同意將確認的台詞送至夜灣及 OpenRouter 取得語音，實際費用由燈火支付');
+ await consent.check();await generate.click();
+ await expect(d.locator('p[role=status]')).toContainText('未生成語音');
+ expect(await page.evaluate(()=>window.__hostedSpeechEvents.map(e=>e.phase))).toEqual(['quote']);
+ await page.evaluate(()=>window.__hostedSpeechConfirm=true);
+ await consent.check();await generate.click();
+ await expect.poll(()=>page.evaluate(()=>window.__hostedSpeechEvents.map(e=>e.phase))).toEqual(['quote','quote','generate']);
+ expect(await page.evaluate(()=>window.__hostedSpeechEvents.at(-1))).toEqual({phase:'generate',kind:'speech_generation',
+   body:{provider:'openrouter',model:'example/speech',voice:'fixture',input:'晚安。'},max:5000});
+ await d.getByLabel('配音來源').selectOption('device');
+ await expect(d.getByRole('button',{name:'播放確認的台詞'})).toBeVisible();
+ expect(await page.evaluate(()=>window.__hostedSpeechEvents.length)).toBe(3);
+});
