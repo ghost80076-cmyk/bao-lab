@@ -557,3 +557,64 @@ for(const viewport of [{width:320,height:568},{width:390,height:900},{width:1280
     await expect(overlay).toHaveCount(0);
   });
 }
+
+
+test('Phone owner, legacy caller and X profile never share an inferred portrait',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await story(page,true);
+  await page.evaluate(()=>{
+    const portrait='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==';
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'Contact',twitterHandle:'@fiction',apps:['kakao','x'],instagram:{callerName:'Contact',avatar:portrait}});
+    App.renderChatShell(false);
+  });
+  await page.locator('#bao-phone-launch').click();
+  await page.getByRole('button',{name:'解鎖手機'}).click();
+  await page.locator('.bp-apps .bp-icon-kakao').click();
+  const owner=page.locator('.bp-friend').first(), contact=page.locator('.bp-friend').last();
+  await expect(owner).toContainText('手機主人未指定');
+  await expect(owner.locator('img')).toHaveCount(0);
+  await expect(contact.locator('img')).toHaveCount(1);
+  await owner.click();
+  await expect(page.locator('.bp-profile-avatar')).toHaveClass(/bp-image-fallback/);
+  await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-x').click();
+  await expect(page.locator('.bp-x-profile')).toContainText(['@fiction','手機主人未指定']);
+  await expect(page.locator('.bp-x-profile img')).toHaveCount(0);
+  await page.getByRole('button',{name:'關閉手機'}).click();
+  await page.evaluate(()=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({...App.activeCharacter.phone_ui,userName:'Player',twitterHandle:'@player'});
+    GameState.current.config.persona={...GameState.current.config.persona,name:'Player',avatar:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNkYPjPwMDAxMDAwMDAAAALHwEDmIWXfgAAAABJRU5ErkJggg=='};
+    App.renderChatShell(false);
+  });
+  await page.locator('#bao-phone-launch').click();
+  await page.getByRole('button',{name:'解鎖手機'}).click();
+  await page.locator('.bp-apps .bp-icon-kakao').click();
+  await expect(owner).toContainText('Player');
+  await expect(owner.locator('img')).toHaveCount(1);
+  expect(await owner.locator('img').getAttribute('src')).not.toBe(await contact.locator('img').getAttribute('src'));
+  await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-x').click();
+  await expect(page.locator('.bp-x-profile')).toContainText(['Player','@player']);
+  await expect(page.locator('.bp-x-profile img')).toHaveAttribute('src',await page.evaluate(()=>GameState.current.config.persona.avatar));
+});
+
+test('Lock screen accepts upward swipe, rejects sideways and cancelled gestures',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await story(page,true);
+  await page.locator('#bao-phone-launch').click();
+  const lock=page.locator('.bp-screen.bp-lock');
+  await expect(lock).toBeVisible();
+  expect(await lock.evaluate(node=>getComputedStyle(node).touchAction)).toContain('pan-x');
+  const swipe=async(dx,dy,cancel=false)=>lock.evaluate((node,{dx,dy,cancel})=>{
+    const opt={bubbles:true,pointerId:31,pointerType:'touch',isPrimary:true,button:0,clientX:100,clientY:400};
+    node.dispatchEvent(new PointerEvent('pointerdown',opt));
+    if(cancel)node.dispatchEvent(new PointerEvent('pointercancel',opt));
+    node.dispatchEvent(new PointerEvent('pointerup',{...opt,clientX:100+dx,clientY:400+dy}));
+  },{dx,dy,cancel});
+  await swipe(100,-60);
+  await expect(lock).toBeVisible();
+  await swipe(0,-120,true);
+  await expect(lock).toBeVisible();
+  await swipe(4,-120);
+  await expect(page.locator('.bp-home-brand')).toBeVisible();
+});

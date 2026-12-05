@@ -57,6 +57,25 @@
     const el = $('img', cls); el.src = url; el.alt = ''; el.loading = 'lazy'; el.addEventListener('error', () => el.replaceWith($('div', cls + ' bp-image-fallback', fallback)), {once:true}); return el;
   };
   const displayName = () => config.contactName || config.instagram.callerName || '聯絡人';
+  // A configured phone owner is not necessarily the player. Never borrow
+  // the incoming video caller's portrait for the owner's own profile.
+  const ownerName = () => config.userName.trim();
+  function ownerAvatar() {
+    const persona=ownerState?.config?.persona;
+    const name=ownerName();
+    if(!name || name!==String(persona?.name||'').trim() ||
+      config.contacts.some(contact=>contact.name.trim()===name) ||
+      config.contactName.trim()===name || config.instagram.callerName.trim()===name)return '';
+    return Core.media(persona?.avatar);
+  }
+  function contactAvatar() {
+    const name=displayName().trim();
+    if(!name || name===ownerName())return '';
+    const matches=config.contacts.filter(contact=>contact.name.trim()===name);
+    if(matches.length>1)return '';
+    if(matches.length===1 && matches[0].avatar)return matches[0].avatar;
+    return config.instagram.callerName.trim()===name ? config.instagram.avatar : '';
+  }
   const phoneSource = () => {
     const state = window.GameState?.current;
     if (!state || !App.activeCharacter) return null;
@@ -293,11 +312,19 @@
     overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
     overlay.addEventListener('click', onAction);
     overlay.addEventListener('submit', onSubmit);
-    let startY = null;
-    overlay.addEventListener('pointerdown', e => { if (page === 'lock') startY = e.clientY; });
-    overlay.addEventListener('pointerup', e => {
-      if (page === 'lock' && startY !== null && startY - e.clientY > 48) enterHome();
-      startY = null;
+    let lockSwipe=null;
+    overlay.addEventListener('pointerdown',e=>{
+      lockSwipe=null;
+      if(page!=='lock'||!e.isPrimary||e.button!==0||!screen.contains(e.target)||
+        e.target.closest('.bp-notifications,button:not(.bp-home-handle),a,input,textarea,select,summary'))return;
+      lockSwipe={id:e.pointerId,x:e.clientX,y:e.clientY};
+    });
+    overlay.addEventListener('pointercancel',()=>{lockSwipe=null;});
+    overlay.addEventListener('pointerup',e=>{
+      const start=lockSwipe;lockSwipe=null;
+      if(page!=='lock'||!start||e.pointerId!==start.id)return;
+      const dy=start.y-e.clientY,dx=Math.abs(e.clientX-start.x);
+      if(dy>=48&&dy>dx*1.5)enterHome();
     });
     // Right-swipe on a non-interactive app header only. Never steal a
     // scroll, recorder gesture, draft, or an active call from the player.
@@ -345,7 +372,7 @@
     const time = $('span', '', ''); time.dataset.phoneClock = '';
     add(bar, time, $('span', '', '▂▄▆  ▰')); return bar;
   }
-  function handle() { const node=button('', 'home', 'bp-home-handle');node.setAttribute('aria-label','返回手機桌面');return node; }
+  function handle() { const node=button('', 'home', 'bp-home-handle');node.setAttribute('aria-label',page==='lock'?'解鎖手機':'返回手機桌面');return node; }
   function render() {
     rememberReading();
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
@@ -905,17 +932,17 @@
         // Restore only after the chat is attached; do not force a later scroll
         // while the player may already be reading or handling a draft.
       } else if (profile) {
-        add(area,appHeader('個人檔案'),image(config.instagram.avatar,'bp-profile-avatar',config.userName.slice(0,1)||'●'),
-          $('h2','bp-centered',config.userName || '我'));
+        add(area,appHeader('個人檔案'),image(ownerAvatar(),'bp-profile-avatar',ownerName().slice(0,1)||'●'),
+          $('h2','bp-centered',ownerName() || '手機主人未指定'));
       } else {
         add(area,appHeader('聯絡人'),$('h1','','聯絡人'));
         const mine = button('', 'kakao-profile','bp-friend');
-        add(mine,image(config.instagram.avatar,'bp-friend-avatar',config.userName.slice(0,1)||'我'),
-          $('span','',config.userName || '我')); area.append(mine);
+        add(mine,image(ownerAvatar(),'bp-friend-avatar',ownerName().slice(0,1)||'●'),
+          $('span','',ownerName() || '手機主人未指定')); area.append(mine);
         add(area,$('h4','bp-group-heading','聯絡人'));
         if (config.chat.length || config.contactName || !config.threads.length) {
           const friend = button('', 'kakao-chat','bp-friend');
-          add(friend,image(config.instagram.avatar,'bp-friend-avatar',displayName().slice(0,1)||'●'),
+          add(friend,image(contactAvatar(),'bp-friend-avatar',displayName().slice(0,1)||'●'),
             $('span','',displayName())); area.append(friend);
         }
         itemsFor('kakao').forEach((thread,index) => {
@@ -1080,12 +1107,13 @@
     const banner=$('div','bp-x-banner');
     const profile=$('div','bp-x-profile');
     const multiAccount=items.some(tweet=>tweet.authorId || tweet.authorName || tweet.authorHandle || tweet.replyTo);
-    if(multiAccount){
+    if(multiAccount || (!ownerName() && !config.twitterHandle.trim())){
       add(profile,$('h2','','世界動態'),$('div','bp-muted','故事中的公開貼文與討論'));
     }else{
-      add(profile,image(config.instagram.avatar,'bp-profile-avatar',(config.userName || 'X').slice(0,1)),
-        $('h2','',(config.userName || '個人檔案')+' 🔒'),
-        $('div','bp-muted',config.twitterHandle || '@user'));
+      add(profile,image(ownerAvatar(),'bp-profile-avatar',ownerName().slice(0,1)||'X'),
+        $('h2','',ownerName() || '帳號'),
+        $('div','bp-muted',config.twitterHandle || '尚未設定帳號'));
+      if(!ownerName())profile.append($('small','bp-muted','手機主人未指定'));
     }
     add(area,banner,profile);
     composer();
