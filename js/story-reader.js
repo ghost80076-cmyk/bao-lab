@@ -456,7 +456,7 @@
     if (!list?.length) return null;
     const panel = document.createElement("div");
     panel.className = "story-inspiration-panel";
-    panel.innerHTML = `<div class="story-inspiration-head"><span>✦ 行動靈感 · 點一下填入輸入框，不會自動送出</span><button type="button" class="story-copy-chip" data-close title="關閉">×</button></div>`;
+    panel.innerHTML = `<div class="story-inspiration-head"><span>行動靈感 · 點一下填入輸入框，不會自動送出</span><button type="button" class="story-copy-chip" data-close title="關閉">×</button></div>`;
     list.forEach((text, suggestionIndex) => {
       const row = document.createElement("div");
       row.className = "story-inspiration-row";
@@ -474,12 +474,12 @@
       const copyButton = document.createElement("button");
       copyButton.type = "button";
       copyButton.className = "story-copy-chip";
-      copyButton.textContent = "⧉";
+      copyButton.textContent = "複製";
       copyButton.title = "複製";
       copyButton.onclick = async () => {
         await clipboard(text);
         copyButton.textContent = "✓";
-        setTimeout(() => { copyButton.textContent = "⧉"; }, 900);
+        setTimeout(() => { copyButton.textContent = "複製"; }, 900);
       };
       row.append(fill, copyButton);
       panel.appendChild(row);
@@ -500,11 +500,11 @@
     const tools = document.createElement("div");
     tools.className = "story-message-tools";
     tools.innerHTML = `
-      <button type="button" data-edit>✎ 編輯</button>
-      <button type="button" data-rewrite>✦ AI 改寫</button>
-      <button type="button" data-regenerate>↻ 重生成</button>
-      <button type="button" data-inspire>☄ 行動靈感</button>
-      <button type="button" data-copy>⧉ 複製</button>
+      <button type="button" data-edit>編輯</button>
+      <button type="button" data-rewrite>AI 改寫</button>
+      <button type="button" data-regenerate>重生成</button>
+      <button type="button" data-inspire>行動靈感</button>
+      <button type="button" data-copy>複製</button>
     `;
     element.appendChild(tools);
 
@@ -516,7 +516,7 @@
       const button = event.currentTarget;
       await clipboard(message.content);
       const before = button.textContent;
-      button.textContent = "✓ 已複製";
+      button.textContent = "已複製";
       setTimeout(() => { button.textContent = before; }, 900);
     };
 
@@ -570,12 +570,12 @@
     if (element.querySelector(".story-message-tools")) return;
     const tools = document.createElement("div");
     tools.className = "story-message-tools";
-    tools.innerHTML = '<button type="button" data-copy>⧉ 複製開場</button>';
+    tools.innerHTML = '<button type="button" data-copy>複製開場</button>';
     tools.querySelector("[data-copy]").onclick = async event => {
       const source = App.activeCharacter?.greeting || App.activeCharacter?.content?.greeting || element.querySelector(".bubble")?.innerText || "";
       await clipboard(source);
-      event.currentTarget.textContent = "✓ 已複製";
-      setTimeout(() => { event.currentTarget.textContent = "⧉ 複製開場"; }, 900);
+      event.currentTarget.textContent = "已複製";
+      setTimeout(() => { event.currentTarget.textContent = "複製開場"; }, 900);
     };
     element.appendChild(tools);
   };
