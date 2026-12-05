@@ -217,6 +217,7 @@
     message.textContent = '';
     active = id;
     refresh();
+    window.BAOStudioBackNavigation?.record('simple:'+id,()=>{if(!quick)enterSimple();navigate(id,false);});
     root.scrollIntoView({block:'start',behavior:'auto'});
   }
 
@@ -228,6 +229,7 @@
     returnButton.hidden = false;
     flow.setShowAll(Boolean(showAll));
     if (!showAll && navigate) flow.go(step);
+    else if (showAll && navigate) flow.rememberRoute?.();
   }
   function enterSimple() {
     if (!quick) moveFields();
@@ -239,6 +241,7 @@
     active = 'character';
     message.textContent = '';
     refresh();
+    window.BAOStudioBackNavigation?.record('simple:character',()=>enterSimple());
   }
 
   nav.addEventListener('click',event => {

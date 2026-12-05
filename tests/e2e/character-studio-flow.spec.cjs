@@ -422,3 +422,49 @@ for (const width of [320,390,430,800,1280]) {
     await page.screenshot({path:'test-results/studio-editor-first-'+width+'.png'});
   });
 }
+
+for (const width of [390, 1280]) {
+  test('studio browser back preserves fields and closes only the active editor at '+width+'px', async ({ page }) => {
+    await page.setViewportSize({width,height:844});
+    await page.goto('./character-studio.html');
+    await page.waitForFunction(()=>window.BAOStudioBackNavigation && window.BAOCharacterStudioFlow && window.BAOStudioSimpleCreate);
+    const panel = name => page.locator('[data-studio-flow-panel="'+name+'"]');
+    const kind = value => expect.poll(()=>page.evaluate(()=>history.state?.__yoruStudioBack?.kind)).toBe(value);
+    const back = ()=>page.evaluate(()=>history.back());
+    await page.locator('[name="name"]').fill('本機草稿保留測試');
+    if(width<=530) await page.getByRole('button',{name:'完成編輯'}).click();
+    else await page.evaluate(()=>document.activeElement?.blur());
+    await page.evaluate(()=>BAOCharacterStudioFlow.go('core'));
+    const source=page.locator('[name="system_prompt"]');
+    await source.fill('原欄位草稿');
+    if(width<=530) await page.getByRole('button',{name:'完成編輯'}).click();
+    else await page.evaluate(()=>document.activeElement?.blur());
+    await page.evaluate(()=>BAOCharacterStudioFlow.go('opening'));
+    await page.locator('[name="greeting"]').fill('未儲存開場');
+    if(width<=530) await page.getByRole('button',{name:'完成編輯'}).click();
+    else await page.evaluate(()=>document.activeElement?.blur());
+    await back();
+    await expect(panel('core')).toBeVisible();
+    await expect(source).toHaveValue('原欄位草稿');
+    const modal=page.locator('#studio-long-editor');
+    await page.locator('[data-long-edit="system_prompt"]').click();
+    await expect(modal).toBeVisible();
+    await modal.locator('textarea').fill('尚未套用的文字');
+    await kind('layer');
+    page.once('dialog',dialog=>dialog.dismiss());
+    await back();
+    await expect(modal).toBeVisible();
+    await expect(modal.locator('textarea')).toHaveValue('尚未套用的文字');
+    await kind('layer');
+    page.once('dialog',dialog=>dialog.accept());
+    await back();
+    await expect(modal).toBeHidden();
+    await expect(source).toHaveValue('原欄位草稿');
+    await kind('route');
+    await back();
+    await expect(panel('basic')).toBeVisible();
+    await expect(page.locator('[name="name"]')).toHaveValue('本機草稿保留測試');
+    await page.evaluate(()=>BAOCharacterStudioFlow.go('opening'));
+    await expect(page.locator('[name="greeting"]')).toHaveValue('未儲存開場');
+  });
+}

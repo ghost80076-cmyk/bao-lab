@@ -34,13 +34,14 @@
  const validPersonalSTTKey=key=>key!=='__YORUBAY_ACCOUNT__'&&key!=='BAO_LOCAL_NO_AUTH'&&!/^yb_s_/.test(key);
  const personalSTTMatches=raw=>Boolean(personalSTTKey&&personalSTTKey.identity===sttIdentity(raw)&&personalSTTKey.identity===sttIdentity(readCustom().stt));
  const hasPersonalSTT=()=>Boolean(readCustom().stt);
- function closePersonalSTT(){
+ function closePersonalSTT(restore = false){
    if(!personalSTTDialog)return;
-   const {modal,trigger,key}=personalSTTDialog;personalSTTDialog=null;
+   const {modal,trigger,key,returnTo}=personalSTTDialog;personalSTTDialog=null;
    key.value='';if(modal.open)modal.close();modal.remove();
    if(trigger?.isConnected&&trigger.closest('#me-view.active'))trigger.focus({preventScroll:true});
+   if (restore === true) returnTo?.();
  }
- function openPersonalSTT(trigger){
+ function openPersonalSTT(trigger, navigationOptions = {}){
    if(active||!document.querySelector('#me-view.active'))return false;
    closePersonalSTT();
    const modal=el('dialog');modal.id='bao-personal-stt';modal.className='yoru-voice-dialog';
@@ -76,11 +77,11 @@
    });
    const clearKey=btn('清除本頁 STT 金鑰',()=>{personalSTTKey=null;allowReuse=false;key.input.value='';hint();status.textContent='已清除本頁金鑰；網址、模型與語言未變更。';});
    const clear=btn('清除已保存 STT 設定',()=>{try{writeCustom('stt',null);personalSTTKey=null;quickInputConsent=null;closePersonalSTT();}catch(_){status.textContent='無法清除設定。';}});
-   section.append(endpoint.wrap,model.wrap,lang.wrap,key.wrap,saveButton,clearKey,clear,status,btn('取消',closePersonalSTT));
+   section.append(endpoint.wrap,model.wrap,lang.wrap,key.wrap,saveButton,clearKey,clear,status,btn('取消',()=>closePersonalSTT(true)));
    form.append(section);
    modal.append(title,el('p','裝置語音辨識仍為預設，可能連網。自訂 STT 只在故事內明確選用並同意錄音傳送時使用。網址、模型、語言保存於本機；選填金鑰只留本頁。此處不錄音、不測試連線。'),form);
-   modal.addEventListener('cancel',e=>{e.preventDefault();closePersonalSTT();});
-   personalSTTDialog={modal,trigger,key:key.input};document.body.append(modal);modal.showModal();endpoint.input.focus();return true;
+   modal.addEventListener('cancel',e=>{e.preventDefault();closePersonalSTT(true);});
+   personalSTTDialog={modal,trigger,key:key.input,returnTo:navigationOptions.returnTo};document.body.append(modal);modal.showModal();window.BAOBackNavigation?.track(modal,()=>closePersonalSTT(true));endpoint.input.focus();return true;
  }
 
  // Service preset is separate from the existing per-work voice mappings.
@@ -97,13 +98,14 @@
    personalTTSKey=null;
    if(automatic?.custom?.personalCredential)disableAutomatic();
  }
- function closePersonalTTS(){
+ function closePersonalTTS(restore = false){
    if(!personalTTSDialog)return;
-   const {modal,trigger,key}=personalTTSDialog;personalTTSDialog=null;
+   const {modal,trigger,key,returnTo}=personalTTSDialog;personalTTSDialog=null;
    key.value='';if(modal.open)modal.close();modal.remove();
    if(trigger?.isConnected&&trigger.closest('#me-view.active'))trigger.focus({preventScroll:true});
+   if (restore === true) returnTo?.();
  }
- function openPersonalTTS(trigger){
+ function openPersonalTTS(trigger, navigationOptions = {}){
    if(active||!document.querySelector('#me-view.active'))return false;
    closePersonalTTS();
    const modal=el('dialog');modal.id='bao-personal-tts';modal.className='yoru-voice-dialog';
@@ -134,11 +136,11 @@
    });
    const clearKey=btn('清除本頁 TTS 金鑰',()=>{revokePersonalTTS();allowReuse=false;key.input.value='';hint();status.textContent='已清除本頁金鑰；網址與模型未變更。';});
    const clear=btn('清除我的 TTS 設定',()=>{try{writeCustom('ttsService',null);revokePersonalTTS();closePersonalTTS();}catch(_){status.textContent='無法清除設定。';}});
-   section.append(endpoint.wrap,model.wrap,key.wrap,saveButton,clearKey,clear,status,btn('取消',closePersonalTTS));
+   section.append(endpoint.wrap,model.wrap,key.wrap,saveButton,clearKey,clear,status,btn('取消',()=>closePersonalTTS(true)));
    form.append(section);
    modal.append(title,el('p','裝置聲線仍為預設。這裡只保存自訂 TTS 網址、模型及本頁選填金鑰，不設定角色聲線、不生成或測試。故事內須明確選用連線、指定聲線及確認傳送費用；參考音訊仍獨立設定。'),form);
-   modal.addEventListener('cancel',e=>{e.preventDefault();closePersonalTTS();});
-   personalTTSDialog={modal,trigger,key:key.input};document.body.append(modal);modal.showModal();endpoint.input.focus();return true;
+   modal.addEventListener('cancel',e=>{e.preventDefault();closePersonalTTS(true);});
+   personalTTSDialog={modal,trigger,key:key.input,returnTo:navigationOptions.returnTo};document.body.append(modal);modal.showModal();window.BAOBackNavigation?.track(modal,()=>closePersonalTTS(true));endpoint.input.focus();return true;
  }
  const refs=()=>window.BAOStoryLibrary?.refs?.()||{};
  const scope=()=>({owner:GameState.current,card:App.activeCharacter,...refs()});

@@ -46,7 +46,9 @@ test("full story bundle survives a device-style export and import with branches 
   const textEditor = page.locator('#bao-personal-api-form');
   const imageEditor = page.locator('#bao-personal-image-settings');
   const openService = async (kind, editor) => {
-    await launcher.click();
+    const hub = page.locator('#bao-personal-services');
+    if (!await hub.isVisible()) await launcher.click();
+    await expect(hub).toBeVisible();
     await page.locator('#bao-personal-services [data-bao-personal-' + kind + ']').click();
     await expect(editor).toBeVisible();
   };
@@ -268,11 +270,15 @@ test("full story bundle survives a device-style export and import with branches 
   await expect(textEditor.locator('[name="key"]')).toHaveValue('');
   await page.keyboard.press('Escape');
   await expect(textEditor).toHaveCount(0);
+  await expect(page.locator('#bao-personal-services')).toBeVisible();
   await openService('image', imageEditor);
   await expect(imageEditor.getByLabel('圖片模型', {exact:true})).toHaveValue(imageModel);
   await expect(imageEditor.locator('input[type=password]')).toHaveValue('');
   await page.keyboard.press('Escape');
   await expect(imageEditor).toHaveCount(0);
+  await expect(page.locator('#bao-personal-services')).toBeVisible();
+  await page.locator('[data-bao-services-close]').click();
+  await expect(launcher).toBeFocused();
   expect(await owners()).toEqual({text:true,image:true});
   expect(unexpectedWrites).toEqual([]);
   await page.evaluate(() => { App.showView('chat'); App.renderChatShell(false); });

@@ -159,6 +159,7 @@
       personalLaunchEpoch++;
       modal.querySelector("[data-official-inbox]")?.dispatchEvent(new Event("official-inbox-refresh"));
       modal.showModal();
+      window.BAOBackNavigation?.track(modal, () => modal.close());
       modal.querySelector("[data-notice-close]").focus({preventScroll:true});
       void load();
     };
@@ -339,8 +340,10 @@
       serviceDialog.querySelector("[data-bao-realtime-status]").textContent=typeof window.RTCPeerConnection==="function"&&typeof navigator.mediaDevices?.getUserMedia==="function"
         ? "此瀏覽器提供即時通話所需接口；尚未驗證權限或服務。" : "此瀏覽器缺少即時通話所需接口；可使用輪流通話。";
       serviceDialog.showModal();
+      window.BAOBackNavigation?.track(serviceDialog, () => serviceDialog.close());
       serviceDialog.querySelector("[data-bao-services-close]").focus({ preventScroll: true });
     });
+    const returnServices = () => { if (section.classList.contains("active") && !serviceDialog.open) serviceLauncher.click(); };
     serviceDialog.querySelector("[data-bao-personal-api]").addEventListener("click", () => {
       const editor = window.BAOChatAPISettings;
       if (!editor?.openPersonal) {
@@ -348,7 +351,7 @@
         return;
       }
       serviceDialog.close();
-      editor.openPersonal(serviceLauncher);
+      editor.openPersonal(serviceLauncher, {returnTo:returnServices});
     });
     serviceDialog.querySelector("[data-bao-personal-image]").addEventListener("click", () => {
       const editor=window.BAOImageGeneration;
@@ -356,26 +359,31 @@
         serviceDialog.querySelector("[data-bao-image-status]").textContent="圖片設定仍在載入，請稍後再試。";
         return;
       }
-      serviceDialog.close();editor.openPersonal(serviceLauncher);
+      serviceDialog.close();editor.openPersonal(serviceLauncher, {returnTo:returnServices});
     });
     serviceDialog.querySelector("[data-bao-personal-stt]").addEventListener("click", () => {
       const editor=window.BAOStoryVoice;
       if(!editor?.openPersonalSTT){
         serviceDialog.querySelector("[data-bao-stt-status]").textContent="語音設定仍在載入，請稍後再試。";return;
       }
-      serviceDialog.close();editor.openPersonalSTT(serviceLauncher);
+      serviceDialog.close();editor.openPersonalSTT(serviceLauncher, {returnTo:returnServices});
     });
     serviceDialog.querySelector("[data-bao-personal-tts]").addEventListener("click", () => {
       const editor=window.BAOStoryVoice;
       if(!editor?.openPersonalTTS){
         serviceDialog.querySelector("[data-bao-tts-status]").textContent="語音設定仍在載入，請稍後再試。";return;
       }
-      serviceDialog.close();editor.openPersonalTTS(serviceLauncher);
+      serviceDialog.close();editor.openPersonalTTS(serviceLauncher, {returnTo:returnServices});
     });
     serviceDialog.querySelector("[data-bao-media-library]").addEventListener("click", () => {
       if(!section.classList.contains("active")||!serviceDialog.open)return;
       serviceDialog.close();
-      openStoryLibrary({currentTarget:serviceLauncher});
+      const epoch = ++personalLaunchEpoch;
+      void waitFor(() => window.BAOStoryTools?.openLibrary).then(open => {
+        if (epoch !== personalLaunchEpoch || !section.classList.contains("active")) return;
+        if (open) open({returnFocus:serviceLauncher, returnTo:returnServices});
+        else returnServices();
+      });
     });
     serviceDialog.querySelector("[data-bao-services-close]").addEventListener("click", () => serviceDialog.close());
     serviceDialog.addEventListener("close", () => {

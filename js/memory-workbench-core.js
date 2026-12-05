@@ -52,13 +52,16 @@
       saveTimer = null; saveOwner = null;
     }, 350);
   };
-  const close = () => {
-    document.querySelector(".memory-desk-backdrop")?.remove();
+  const close = (restore = true) => {
+    const root = document.querySelector(".memory-desk-backdrop");
+    const returnTo = root?.__baoReturnTo;
+    root?.remove();
     backgroundInert.forEach((value,node) => { node.inert = value; });
     backgroundInert.clear();
     const target = returnFocus; returnFocus = null;
     if (target?.isConnected && !target.closest('[inert]')) target.focus({preventScroll:true});
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; if(window.GameState?.current===saveOwner)App.saveStory?.(false); saveOwner=null; }
+    if (restore !== false) returnTo?.();
   };
   const memoryStateLabel = diag => {
     if (Chat.summarizing || diag.health?.phase === "running") return "整理中";
@@ -239,13 +242,19 @@
     window.BAOChapterMemoryWorkbench?.mount?.(root);
   };
   const open = () => {
-    close(); ensureStyles();
+    close(false); ensureStyles();
     returnFocus = document.activeElement;
     const wrap=document.createElement("div"); wrap.className="memory-desk-backdrop";
     wrap.innerHTML=`<section class="memory-desk"><header class="memory-desk-head"><div class="memory-desk-kicker">MEMORY DESK · YORUBAY</div><h2>記憶工作台</h2><p>把「近期脈絡」「長期筆記」「AI 整理」「正式劇情資料庫（Canon）」拆開管理。</p></div><button type="button" class="memory-desk-close">關閉</button></header><div class="memory-desk-stats"><div class="memory-desk-stat"><span>對話輪數</span><b data-stat="rounds">—</b></div><div class="memory-desk-stat"><span>自動記憶</span><b data-stat="auto">—</b></div><div class="memory-desk-stat"><span>摘要已覆蓋</span><b data-stat="covered">—</b></div><div class="memory-desk-stat"><span>待整理</span><b data-stat="pending">—</b></div><div class="memory-desk-stat"><span>固定筆記</span><b data-stat="notes">—</b></div><div class="memory-desk-stat"><span>整理模型</span><b data-stat="api">—</b></div></div><div class="memory-desk-main"><nav class="memory-desk-nav"><button class="memory-desk-tab active" data-tab="context"><b>記憶總覽</b><span>狀態、摘要與近期預覽</span></button><button class="memory-desk-tab" data-tab="notes"><b>長期筆記</b><span>管理本故事固定記憶</span></button><button class="memory-desk-tab" data-tab="refine"><b>AI 整理</b><span>指定模型整理</span></button><button class="memory-desk-tab" data-tab="chapters"><b>章節回憶</b><span>手動核對與保存長篇章節</span></button><button class="memory-desk-tab" data-tab="canon"><b>正式劇情資料庫（Canon）</b><span>重建與校驗劇情</span></button></nav><div class="memory-desk-content"></div></div></section>`;
     const dialog = wrap.querySelector('.memory-desk');
     dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label','記憶工作台');
+    wrap.__baoReturnTo = window.BAOChatToolNavigation?.claimParent?.();
     document.body.appendChild(wrap); render(wrap);
+    window.BAOBackNavigation?.track(wrap, () => {
+      const tab = wrap.querySelector('.memory-desk-tab.active')?.dataset.tab;
+      if (tab && tab !== 'context') return switchPane(wrap, 'context');
+      close();
+    });
     for (const node of document.body.children) {
       if (node === wrap) continue;
       backgroundInert.set(node,node.inert);node.inert = true;

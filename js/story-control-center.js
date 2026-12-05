@@ -228,8 +228,8 @@
       button.addEventListener("click", () => {
         const action = ACTIONS[button.dataset.storyControlAction];
         if (!action) return;
-        close();
-        window.setTimeout(action, 0);
+        if (window.BAOChatToolNavigation?.launchChild) window.BAOChatToolNavigation.launchChild(action);
+        else { close(); window.setTimeout(action, 0); }
       });
     });
     wrap.addEventListener("keydown", event => {

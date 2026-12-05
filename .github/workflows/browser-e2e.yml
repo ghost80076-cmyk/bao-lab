@@ -201,6 +201,7 @@ jobs:
         run: >-
           npx playwright test
           tests/e2e/story-save-acceptance.spec.cjs
+          tests/e2e/layered-back-navigation.spec.cjs
           tests/e2e/story-exit-persistence.spec.cjs
           tests/e2e/story-rollback.spec.cjs
           tests/e2e/storage-multitab.spec.cjs
@@ -244,6 +245,7 @@ jobs:
           tests/e2e/experience-shell-ia.spec.cjs
           tests/e2e/story-history.spec.cjs
           tests/e2e/story-tool-navigation-intent.spec.cjs
+          tests/e2e/layered-back-navigation.spec.cjs
           tests/e2e/memory-workbench-theme.spec.cjs
           tests/e2e/chapter-memory.spec.cjs
           tests/e2e/memory-recovery.spec.cjs

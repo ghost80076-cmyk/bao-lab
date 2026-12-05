@@ -14,6 +14,18 @@
     if (returnFocus?.isConnected && returnFocus.getClientRects().length &&
         returnFocus.closest("#me-view.active")) returnFocus.focus({preventScroll:true});
   };
+  // Only an explicit user dismissal may restore a parent tool. Internal
+  // navigation, imports, deletion and story transitions still use close().
+  const dismiss = () => {
+    const returnTo = document.querySelector('.story-tools-backdrop')?.__baoReturnTo;
+    close();
+    if (typeof returnTo === 'function') returnTo();
+  };
+  const bindBack = (host, action) => {
+    const root = host.closest('.story-tools-backdrop');
+    if (root) root.__baoBackAction = action;
+    host.querySelector('[data-back]').onclick = action;
+  };
   const tell = message => alert(message);
   const openCharacterImport = () => {
     close();
@@ -748,7 +760,7 @@
       aiButton.title = "沒有完整原始對話來源；不會自動改用目前故事。";
       organizeStatus.textContent = "這份 Pack 沒有完整原始對話來源；可人工檢查、修改與確認，但不會拿目前故事重新摘要。";
     }
-    host.querySelector("[data-back]").onclick = () => home(host);
+    bindBack(host, () => home(host));
     host.querySelector("[data-save]").onclick = () => {
       try {
         draft = readEditor(host);
@@ -841,7 +853,7 @@
       detail.append(summary, area);
       host.querySelector("[data-sections]").appendChild(detail);
     });
-    host.querySelector("[data-back]").onclick = () => home(host);
+    bindBack(host, () => home(host));
   };
 
   const importPreviewScreen = (host, parsed, filename) => {
@@ -858,7 +870,7 @@
         '<div><b>對話數</b><span>' + parsed.conversations.length + '</span></div><div><b>全部來源項目</b><span>' + Number(parsed.report?.sourceCount || 0).toLocaleString() + '</span></div></div>' +
         '<div class="story-import-note">目前不提供自動合併；如需串接多段紀錄，請逐一整理成玩家確認過的劇情摘要包（Context Pack）。</div>' +
         '<div class="story-tools-actions"><button class="primary" type="button" data-select>預覽所選對話</button></div></section>';
-      host.querySelector("[data-back]").onclick = () => importScreen(host);
+      bindBack(host, () => importScreen(host));
       host.querySelector("[data-select]").onclick = () => {
         const selected = parsed.conversations[Number(host.querySelector("[data-conversation]").value)];
         if (!selected) return tell("請先選擇要匯入的對話。");
@@ -874,7 +886,7 @@
         '<div class="story-import-report"><div><b>' + safeFile + '</b><span>' + App.escapeHTML(parsed.pack.title) + '</span></div></div>' +
         '<div class="story-import-note">匯入不會呼叫模型，也不會把未確認內容直接當成故事事實。</div>' +
         '<div class="story-tools-actions"><button class="primary" type="button" data-continue>檢查劇情摘要包草稿</button></div></section>';
-      host.querySelector("[data-back]").onclick = () => importScreen(host);
+      bindBack(host, () => importScreen(host));
       host.querySelector("[data-continue]").onclick = () => {
         sourceMessages = null;
         draft = normalizePack(parsed.pack);
@@ -910,7 +922,7 @@
       '<div class="story-import-note">下一步只建立待確認的劇情摘要包（Context Pack）草稿；模型不會永久推斷玩家心理、喜惡或意圖。</div>' +
       '<div class="story-tools-actions"><button class="primary" type="button" data-continue>確認身分並建立草稿</button><button class="secondary" type="button" data-split-settings>確認身分並拆分設定</button></div></section>';
 
-    host.querySelector("[data-back]").onclick = () => importScreen(host);
+    bindBack(host, () => importScreen(host));
     const continueImport = split => {
       const assignments = {};
       for (let index = 0; index < participants.length; index += 1) {
@@ -942,7 +954,7 @@
     host.innerHTML = '<div class="story-tools-toolbar"><button class="secondary" type="button" data-back>← 返回</button></div>' +
       '<section class="story-tools-card"><h3>外部聊天歷史匯入</h3><p>支援夜灣 Context Pack（相容舊 BAO/LAB Pack）、messages JSON、Claude、ChatGPT、SillyTavern／JSONL，以及一般「名字：內容」純文字。</p>' +
       '<input type="file" data-file accept=".json,.jsonl,.txt,application/json,application/x-ndjson,text/plain"><div class="story-import-note">選檔後會先顯示格式、訊息數與說話者身分；確認前不建立草稿，也不呼叫模型。</div></section>';
-    host.querySelector("[data-back]").onclick = () => home(host);
+    bindBack(host, () => home(host));
     host.querySelector("[data-file]").onchange = async event => {
       const file = event.target.files?.[0];
       if (!file) return;
@@ -1021,7 +1033,7 @@
   const libraryScreen = async host => {
     setModalMode(host, "library", "我的故事");
     host.innerHTML = '<div class="story-tools-toolbar"><button class="secondary" type="button" data-back>← 返回</button><span class="story-tools-pill">INDEXEDDB STORY LIBRARY</span></div><section class="story-tools-card"><h3>我的故事</h3><p>正在讀取這台裝置上的獨立故事與篇章／分支……</p></section>';
-    host.querySelector("[data-back]").onclick = () => GameState.current ? home(host) : close();
+    bindBack(host, () => host.closest(".story-tools-backdrop")?.__baoLibraryRoot ? dismiss() : GameState.current ? home(host) : close());
     try {
       // The shelf can be opened before its dynamically loaded module finishes.
       // Read-only recovery must not wait on unrelated story extensions.
@@ -1042,7 +1054,7 @@
         host.innerHTML = '<div class="story-tools-toolbar"><button class="secondary" type="button" data-back>← 返回</button><span class="story-tools-pill">LOCAL STORAGE FALLBACK</span></div>' +
           '<section class="story-tools-card"><h3>這個瀏覽器目前無法使用「我的故事」</h3><p>瀏覽器故事資料庫（IndexedDB）無法使用，因此無法顯示多個獨立故事與篇章／分支。自動存檔、手動存檔與完整 JSON 備份仍會沿用可用的本機儲存方式。</p>' +
           '<div class="story-import-note">請保留原本使用的瀏覽器及網站資料。若「繼續故事」仍可使用，請先匯出故事備份。</div><button type="button" class="primary" data-story-library-retry>重新讀取</button></section>';
-        host.querySelector("[data-back]").onclick = () => GameState.current ? home(host) : close();
+        bindBack(host, () => host.closest(".story-tools-backdrop")?.__baoLibraryRoot ? dismiss() : GameState.current ? home(host) : close());
         host.querySelector("[data-story-library-retry]").onclick = () => libraryScreen(host);
         return;
       }
@@ -1089,7 +1101,7 @@
         (stories.length ? '<div class="story-library-empty" data-story-library-no-results hidden><b>找不到符合的故事</b><span>換個關鍵字，或取消「只看釘選」。</span></div>' : '') + '</section>';
       host.querySelector('[data-library-empty-explore]')?.addEventListener('click',()=>{close();App.showView('explore');});
       host.querySelector('[data-library-empty-guide]')?.addEventListener('click',()=>{close();window.BAOMascot?.openGuide?.();});
-      host.querySelector("[data-back]").onclick = () => GameState.current ? home(host) : close();
+      bindBack(host, () => host.closest(".story-tools-backdrop")?.__baoLibraryRoot ? dismiss() : GameState.current ? home(host) : close());
       // Bookshelf cosmetics reuse this already-read metadata snapshot rather
       // than opening another database read for every chapter.
       const shell = host.querySelector(".story-library-shell");
@@ -1249,7 +1261,7 @@
     } catch (error) {
       if (!host.isConnected) return;
       host.innerHTML = '<div class="story-tools-toolbar"><button class="secondary" type="button" data-back>← 返回</button></div><section class="story-tools-card"><h3>「我的故事」暫時無法讀取</h3><p>' + App.escapeHTML(error.message || String(error)) + '</p><p>目前無法確認本機故事資料狀態。請勿清除瀏覽器網站資料。請使用原本的瀏覽器再試。</p><button type="button" class="primary" data-story-library-retry>重新讀取</button></section>';
-      host.querySelector("[data-back]").onclick = () => GameState.current ? home(host) : close();
+      bindBack(host, () => host.closest(".story-tools-backdrop")?.__baoLibraryRoot ? dismiss() : GameState.current ? home(host) : close());
       host.querySelector("[data-story-library-retry]").onclick = () => libraryScreen(host);
     }
   };
@@ -1260,12 +1272,15 @@
     const wrap = document.createElement("div");
     wrap.className = "story-tools-backdrop";
     wrap.innerHTML = '<section class="story-tools-modal" role="dialog" aria-modal="true"><div class="story-tools-main"></div></section>';
+    wrap.__baoLibraryRoot = true;
+    wrap.__baoReturnTo = options?.returnTo;
     if (options?.returnFocus?.matches?.('#me-view :is([data-bao-player-action="stories"], [data-bao-player-action="services"])')) {
       wrap.__baoLibraryReturnFocus = options.returnFocus;
     }
     document.body.appendChild(wrap);
-    wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
+    wrap.addEventListener("click", event => { if (event.target === wrap) dismiss(); });
     libraryScreen(wrap.querySelector(".story-tools-main"));
+    window.BAOBackNavigation?.track(wrap, dismiss);
     if (wrap.__baoLibraryReturnFocus) {
       const dialog = wrap.querySelector('[role="dialog"]');
       dialog.tabIndex = -1;
@@ -1290,7 +1305,7 @@
     // Only the initial display changes by experience level; users can expand.
     const more = host.querySelector("[data-story-desk-more]");
     if (more) more.open = window.YoruExperience?.get?.().level === "pro";
-    host.querySelector(".story-tools-close").onclick = close;
+    host.querySelector(".story-tools-close").onclick = dismiss;
     bindMobileHelp(host, "[data-story-tools-help]", "story-tools-help-open");
     host.querySelector("[data-library]").onclick = () => libraryScreen(host);
     host.querySelector("[data-export]").onclick = async event => {
@@ -1349,15 +1364,21 @@
     host.querySelector("[data-preview]").onclick = () => previewScreen(host);
   };
 
-  const open = () => {
+  const open = (options = {}) => {
     if (!App.activeCharacter || !GameState.current) return tell("請先開始或讀取一個故事。");
     ensureStyles();
     close();
     const wrap = document.createElement("div");
     wrap.className = "story-tools-backdrop";
     wrap.innerHTML = '<section class="story-tools-modal" role="dialog" aria-modal="true"><div class="story-tools-main"></div></section>';
+    wrap.__baoReturnTo = options?.returnTo || window.BAOChatToolNavigation?.claimParent?.();
     document.body.appendChild(wrap);
-    wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
+    window.BAOBackNavigation?.track(wrap, () => {
+      const mode = wrap.dataset.storyToolsMode;
+      if ((mode === 'detail' || mode === 'library') && typeof wrap.__baoBackAction === 'function') return wrap.__baoBackAction();
+      dismiss();
+    });
+    wrap.addEventListener("click", event => { if (event.target === wrap) dismiss(); });
     home(wrap.querySelector(".story-tools-main"));
   };
 

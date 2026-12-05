@@ -421,7 +421,7 @@
     dialog.addEventListener('close',()=>{if(marker){marker.replaceWith(q('[data-composer-pane="preview"]'));marker=null;}syncViewport();if(opener){opener.hidden=false;opener.focus({preventScroll:true});}});
     q('[data-preview-expand]').addEventListener('click',event=>{
       if(dialog.open)return;
-      opener=event.currentTarget;opener.hidden=true;const preview=q('[data-composer-pane="preview"]');marker=document.createComment('preview position');preview.replaceWith(marker);dialog.append(preview);dialog.showModal();syncViewport();close.focus({preventScroll:true});
+      opener=event.currentTarget;opener.hidden=true;const preview=q('[data-composer-pane="preview"]');marker=document.createComment('preview position');preview.replaceWith(marker);dialog.append(preview);dialog.showModal();window.BAOStudioBackNavigation?.track(dialog,()=>dialog.close());syncViewport();close.focus({preventScroll:true});
     });
   }
   function p4State(){

@@ -18,7 +18,7 @@
     document.head.appendChild(link);
   };
 
-  const open = () => {
+  const open = (navigationOptions = {}) => {
     if (!GameState.current) { alert("請先開始或讀取一個故事。"); return; }
     const base = window.BAOWorldModules.baseDefinitions(App.activeCharacter).filter(def => def.visibility !== 'internal');
     const draft = clone(window.BAOWorldModules.getCustomization(App.activeCharacter));
@@ -204,7 +204,9 @@
       renderCustom();
     };
 
-    const close = () => wrap.remove();
+    const returnTo = navigationOptions.returnTo || window.BAOChatToolNavigation?.claimParent?.();
+    const close = () => { wrap.remove(); returnTo?.(); };
+    window.BAOBackNavigation?.track(wrap, close);
     wrap.querySelector("[data-world-close]").addEventListener("click", close);
     wrap.querySelector("[data-world-help]")?.addEventListener("click", event => {
       const modal = event.currentTarget.closest(".world-manager-modal");
