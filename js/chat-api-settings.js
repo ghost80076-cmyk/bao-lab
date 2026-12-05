@@ -190,25 +190,28 @@
   if (builder) new MutationObserver(() => {
     if (!builder.classList.contains("active")) clearBuilderPersonal();
   }).observe(builder, { attributes: true, attributeFilter: ["class"] });
-  const close = () => {
+  const close = (restore = true) => {
     const backdrop = document.getElementById("bao-chat-api-backdrop");
     if (!backdrop) return;
     const personal = backdrop.dataset.personal === "1";
     if (personal && backdrop.open) backdrop.close();
+    const returnTo = backdrop.__baoReturnTo;
     backdrop.remove();
     if (personal) {
       const trigger = personalReturnFocus;
       personalReturnFocus = null;
       if (trigger?.isConnected && trigger.closest("#me-view.active")) trigger.focus({ preventScroll: true });
     }
+    if (restore !== false && typeof returnTo === "function") { returnTo(); return true; }
+    return false;
   };
   const closePersonal = () => {
-    if (document.getElementById("bao-chat-api-backdrop")?.dataset.personal === "1") close();
+    if (document.getElementById("bao-chat-api-backdrop")?.dataset.personal === "1") close(false);
   };
 
   const openEditor = (personal = false, returnFocus = null) => {
     if (personal ? !document.querySelector("#me-view.active") : (!App.activeCharacter || !GameState.current)) return false;
-    close();
+    close(false);
     if (personal) personalReturnFocus = returnFocus;
     const api = personal ? (personalApi || {}) : (App.config?.api || {});
     const allPresets = (App.modelPresets || []).filter(p => !personal ||
@@ -256,6 +259,7 @@
         <footer>${personal ? '<button type="button" class="secondary" data-personal-api-clear>清除本頁設定</button>' : '<button type="button" class="secondary" data-api-test>測試連線（可能計費）</button>'}<button type="submit" class="primary">${personal ? "保存本頁設定" : "套用到目前故事"}</button></footer>
       </form>
     </section>`;
+    if (!personal) backdrop.__baoReturnTo = window.BAOChatToolNavigation?.claimParent?.();
     document.body.appendChild(backdrop);
     const form = backdrop.querySelector("form");
     const error = backdrop.querySelector(".bao-chat-api-error");
@@ -455,8 +459,7 @@
         // connection. Rebuild only those controls so they immediately reflect the
         // new connection without resetting story state or scroll position.
         window.BAOStoryReader?.refreshTools?.();
-        close();
-        input?.focus();
+        if (!close()) input?.focus();
       } catch (cause) { setError(cause.message || "模型連線設定無效。"); }
     });
     if (!personal) backdrop.querySelector("[data-api-test]").onclick = async event => {
