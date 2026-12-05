@@ -204,7 +204,8 @@
       renderCustom();
     };
 
-    const close = () => wrap.remove();
+    const returnTo = window.BAOChatToolNavigation?.claimParent?.();
+    const close = () => { wrap.remove(); returnTo?.(); };
     wrap.querySelector("[data-world-close]").addEventListener("click", close);
     wrap.querySelector("[data-world-help]")?.addEventListener("click", event => {
       const modal = event.currentTarget.closest(".world-manager-modal");
