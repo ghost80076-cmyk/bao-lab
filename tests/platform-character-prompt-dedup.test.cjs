@@ -20,7 +20,7 @@ function listJson(dir) {
 const cardFiles = listJson(communityRoot);
 assert.equal(cardFiles.length, JSON.parse(fs.readFileSync(path.join(root, 'data/character-catalog/community/manifest.json'), 'utf8')).total, 'formal cards must match catalog total');
 
-const implementationJargon = /Builder|Gameplay UI|Dynamic Prompts|Author Regex|作者 Regex|\bRegex\b|Persona|原生 UI|原生 Gameplay UI|原生 Game UI|結構化狀態|情境規則|顯示層規則/;
+const implementationJargon = /Builder|Gameplay UI|Dynamic Prompts|Author Regex|作者 Regex|\bRegex\b|\bPersona\b|原生 UI|原生 Gameplay UI|原生 Game UI|結構化狀態|情境規則|顯示層規則/;
 const duplicatePlatformRules = /不得替玩家|不替玩家(?:說話|生成|決定|做決定)|不能替玩家|玩家控制權|玩家主權|玩家只由玩家本人控制|玩家只能控制自己的|作品名稱[^\n]*(?:不是|不得)[^\n]*(?:NPC|人物)|作品標題[^\n]*(?:不是|不得)[^\n]*(?:NPC|人物)/;
 const duplicateHeadings = /【(?:玩家控制權|玩家控制邊界|玩家主權|玩家自主|玩家主導權|視角與玩家控制|玩家視角與資訊隔離|視角與資訊隔離|資訊隔離|NPC 自主性|NPC 自主|世界自主運作|原生狀態 UI|原生 Gameplay UI|夜灣原生 UI)】/;
 

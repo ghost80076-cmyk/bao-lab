@@ -2,6 +2,13 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const officialIds = JSON.parse(fs.readFileSync('data/characters.json', 'utf8')).map(card => card.id);
+const communityPages = JSON.parse(fs.readFileSync('data/character-catalog/community/manifest.json', 'utf8')).pages;
+const communityPageIds = communityPages.map(({ file }) =>
+  JSON.parse(fs.readFileSync(file, 'utf8')).map(card => card.id)
+);
+const initialCatalogCount = new Set([...officialIds, ...communityPageIds.at(-1)]).size;
+const completeCatalogCount = new Set([...officialIds, ...communityPageIds.flat()]).size;
 function runtime(fail = {}, overrides = {}) {
   const requests = [];
   const context = { console, window:{addEventListener(){}}, fetch:async file => {
@@ -17,10 +24,10 @@ function runtime(fail = {}, overrides = {}) {
 test('initial metadata is partial; complete search shares page requests and never fetches full cards',async()=>{
   const {app,requests}=runtime();
   await app.loadCharacters();
-  assert.equal(app.characters.length,38);
+  assert.equal(app.characters.length,initialCatalogCount);
   assert.equal(app.characters.some(x=>x.id==='unread-afterglow-seoul'),false);
   await Promise.all([app.ensureCompleteCharacterCatalog(),app.ensureCompleteCharacterCatalog(),app.loadMoreCharacters()]);
-  assert.equal(app.characters.length,75);
+  assert.equal(app.characters.length,completeCatalogCount);
   assert.equal(app.characters.filter(x=>x.id==='unread-afterglow-seoul').length,1);
   assert.equal(app.hasMoreCharacterCatalog(),false);
   assert.equal(requests.filter(x=>x.includes('page-0001')).length,1);
@@ -36,7 +43,7 @@ for(const file of ['data/character-catalog/community/manifest.json','data/charac
     if(file.includes('0001'))await assert.rejects(app.ensureCompleteCharacterCatalog());
     assert.equal(app.hasMoreCharacterCatalog(),true);
     await app.ensureCompleteCharacterCatalog();
-    assert.equal(app.characters.length,75);
+    assert.equal(app.characters.length,completeCatalogCount);
     assert.equal(app.hasMoreCharacterCatalog(),false);
     assert.equal(requests.filter(x=>x===file).length,2);
   });

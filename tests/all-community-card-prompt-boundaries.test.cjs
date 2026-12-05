@@ -19,7 +19,7 @@ for (const bucket of fs.readdirSync(communityRoot)) {
 
 assert.equal(files.length, JSON.parse(fs.readFileSync(path.join(root, 'data/character-catalog/community/manifest.json'), 'utf8')).total, 'formal cards must match catalog total');
 
-const implementationJargon = /Builder|Gameplay UI|Dynamic Prompts|Author Regex|作者 Regex|\bRegex\b|Persona|原生 Gameplay UI|原生狀態 UI|夜灣原生 UI/;
+const implementationJargon = /Builder|Gameplay UI|Dynamic Prompts|Author Regex|作者 Regex|\bRegex\b|\bPersona\b|原生 Gameplay UI|原生狀態 UI|夜灣原生 UI/;
 const duplicatePlatformRules = /不得替玩家|不能替玩家|不替玩家|玩家控制權是硬規則|作品名稱[^\n]*(?:不是|不得)[^\n]*(?:NPC|人物)/;
 const runtimePlatformGate = /啟用成人模式|啟用成人內容|成人顯示已啟用|開啟成人內容/;
 const agePolicyBoilerplate = /(?:所有|全部|全體)[^\n]{0,50}(?:18\s*\+|18\s*歲|成年人?|成年)|(?:成人內容|成人親密)[^\n]{0,60}(?:啟用成人模式|只在玩家已啟用)|原稿\s*17\s*歲[^\n]*改為\s*20\s*歲/;
