@@ -53,6 +53,16 @@ const WorkerUsageSignals = (() => {
     ]);
     return new Response(null, {status:204});
   }
+  // Independent of consent, incoming traffic, and the ingestion kill switch.
+  async function purge(db) {
+    await ensure(db);
+    const now = Date.now();
+    const before = days => new Date(now - days * 86400000).toISOString().slice(0,10);
+    await db.batch([
+      db.prepare("DELETE FROM usage_signal_receipts WHERE day < ?").bind(before(1)),
+      db.prepare("DELETE FROM usage_signal_days WHERE day < ?").bind(before(29))
+    ]);
+  }
   async function report(db, env) {
     await ensure(db);
     const since = new Date(Date.now() - 29 * 86400000).toISOString().slice(0,10);
@@ -60,7 +70,7 @@ const WorkerUsageSignals = (() => {
     return json({schema_version:1, enabled:String(env.USAGE_SIGNALS_DISABLED || "") !== "true",
       daily_batch_limit:dailyLimit, timezone:"UTC", rows:result.results || []});
   }
-  return Object.freeze({ collect, report, valid });
+  return Object.freeze({ collect, report, valid, purge });
 })();
 
 export { WorkerUsageSignals };

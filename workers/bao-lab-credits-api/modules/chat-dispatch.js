@@ -6,6 +6,7 @@ import {
   costUsdChatRoute,
   prepareUsdMediaQuote,
   runUsdImageRequest,
+  runUsdSpeechRequest,
   runUsdVisionRequest,
 } from "./cost-chat-settlement.js";
 
@@ -95,10 +96,10 @@ async function chatRoute(
         return fail("media_membership_required",403);
       if (!releaseReady(env)) return fail("hosted_media_unavailable",503);
       const action=new URL(request.url).pathname;
-      if (request.method!=="POST" || !["/media/quote","/media/generate","/media/vision"].includes(action))
+      if (request.method!=="POST" || !["/media/quote","/media/generate","/media/vision","/media/speech"].includes(action))
         return fail("not_found",404);
       const body=await readJsonWithLimit(request,500000);
-      const kind=action==="/media/quote"?body?.kind:action==="/media/generate"?"image_generation":"vision";
+      const kind=action==="/media/quote"?body?.kind:action==="/media/generate"?"image_generation":action==="/media/speech"?"speech_generation":"vision";
       const prepared=await prepareUsdMediaQuote(env,db,player,kind,body);
       if (!prepared.ok) return fail(prepared.error,prepared.error==="insufficient_wallet_balance"?402:400);
       if (action==="/media/quote") return json(prepared.quote);
@@ -111,7 +112,7 @@ async function chatRoute(
       // ambiguous network failure automatically.
       const trusted={...prepared.trusted,requestId:player.id+":"+body.request_id};
       const result=kind==="vision"?await runUsdVisionRequest(env,db,player,prepared.normalized,trusted):
-        await runUsdImageRequest(env,db,player,prepared.normalized,trusted);
+        kind==="speech_generation"?await runUsdSpeechRequest(env,db,player,prepared.normalized,trusted):await runUsdImageRequest(env,db,player,prepared.normalized,trusted);
       if (result.usage) {
         const u=result.usage;
         result.usage={...u,charged_usd:Number.isSafeInteger(u.charged_microusd)?u.charged_microusd/1e6:null,

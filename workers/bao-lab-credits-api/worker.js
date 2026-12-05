@@ -213,8 +213,15 @@ export default {
     if(event.cron==="17 3 * * *") {
       const db=getDb(env);
       if(db){
-        await purgeOfficialCases(db);
-        for(let i=0;i<10;i++)if(await recoverExpiredMediaReservations(db)<100)break;
+        const results = await Promise.allSettled([
+          (async () => {
+            await purgeOfficialCases(db);
+            for(let i=0;i<10;i++)if(await recoverExpiredMediaReservations(db)<100)break;
+          })(),
+          WorkerUsageSignals.purge(db)
+        ]);
+        const failed = results.find(result => result.status === "rejected");
+        if (failed) throw failed.reason;
       }
     }
   },
@@ -354,6 +361,10 @@ export default {
           );
       }
 
+      else if (url.pathname === "/auth/logout-all" && request.method === "POST") {
+        response = await authLogout(request, db, true);
+      }
+
       else if (
         url.pathname ===
           "/auth/recover" &&
@@ -414,7 +425,7 @@ export default {
           );
       }
 
-      else if (["/media/quote","/media/generate","/media/vision"].includes(url.pathname) && request.method==="POST") {
+      else if (["/media/quote","/media/generate","/media/vision","/media/speech"].includes(url.pathname) && request.method==="POST") {
         response=await mediaRoute(request,env,db);
       }
 
