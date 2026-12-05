@@ -652,7 +652,7 @@
     });
     const items = mode === 'actor' ? actorPresets() : presets();
     const empty = mode === 'actor' ? '還沒有保存 AI 人物。你可以先在這裡捏好 NPC，再帶進任何故事。' : '還沒有保存玩家角色。你可以先建立常用 Persona，之後直接套用。';
-    body.innerHTML = `<div class="bao-library-toolbar"><button type="button" class="primary" data-library-new>＋ ${mode === 'actor' ? '新增 AI 人物 / NPC' : '新增玩家角色'}</button><span data-library-result-count aria-live="polite">${items.length} 個本機人物</span></div><label class="bao-library-search">搜尋我的人物<input type="search" data-library-search aria-label="搜尋我的人物" placeholder="搜尋名稱、身分或人物設定" autocomplete="off"></label><div class="bao-library-list">${items.length ? items.map(item => libraryCard(mode, item)).join('') : `<p class="note">${empty}</p>`}</div><p class="bao-library-no-match" data-library-no-match hidden>找不到符合的人物，可試試其他名稱或關鍵字。</p>`;
+    body.innerHTML = `<div class="bao-library-toolbar"><button type="button" class="primary" data-library-new>${mode === 'actor' ? '新增 AI 人物 / NPC' : '新增玩家角色'}</button><span data-library-result-count aria-live="polite">${items.length} 個本機人物</span></div><label class="bao-library-search">搜尋我的人物<input type="search" data-library-search aria-label="搜尋我的人物" placeholder="搜尋名稱、身分或人物設定" autocomplete="off"></label><div class="bao-library-list">${items.length ? items.map(item => libraryCard(mode, item)).join('') : `<p class="note">${empty}</p>`}</div><p class="bao-library-no-match" data-library-no-match hidden>找不到符合的人物，可試試其他名稱或關鍵字。</p>`;
     if (mode === 'player') {
       const setting = document.createElement('div');
       setting.innerHTML = '<label>常用 RP 身分<select data-preferred-persona><option value="">不設定常用身分</option>' +
