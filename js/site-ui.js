@@ -222,7 +222,7 @@ window.addEventListener("DOMContentLoaded", () => {
     ]))
     .then(() => loadBAOScript("js/memory-workbench-simplify.js?v=8"))
     .then(() => loadBAOScript("js/chat-markup.js?v=10"))
-    .then(() => loadBAOScript("js/story-tools.js?v=23"))
+    .then(() => loadBAOScript("js/story-tools.js?v=24"))
     .then(() => window.BAOEnsureStoryLibrary())
     .then(() => loadBAOScript("js/context-pack-resume.js?v=5"))
     .then(() => loadBAOScript("js/story-backup.js?v=5"))

@@ -123,3 +123,55 @@ for (const width of [390, 1280]) {
     expect(await page.evaluate(() => GameState.current === window.__backStory && JSON.stringify(Chat.messages) === window.__backMessages)).toBe(true);
   });
 }
+
+test('personal service cancel and browser back return to the service hub', async ({ page }) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await page.waitForFunction(() => window.BAOPlayerShellV2 && window.BAOBackNavigation && window.BAOChatAPISettings && window.BAOImageGeneration);
+  await page.evaluate(() => App.showView('me'));
+  await page.locator('#me-view [data-bao-player-action="services"]').click();
+  const hub = page.locator('#bao-personal-services');
+  await expect(hub).toBeVisible();
+  await historyKind(page,'layer');
+  await hub.locator('[data-bao-personal-api]').click();
+  await expect(page.locator('#bao-chat-api-backdrop')).toBeVisible();
+  await back(page);
+  await expect(page.locator('#bao-chat-api-backdrop')).toHaveCount(0);
+  await expect(hub).toBeVisible();
+  await historyKind(page,'layer');
+  await hub.locator('[data-bao-personal-image]').click();
+  const editor = page.locator('#bao-personal-image-settings');
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button',{name:'取消',exact:true}).click();
+  await expect(editor).toHaveCount(0);
+  await expect(hub).toBeVisible();
+  await historyKind(page,'layer');
+  await back(page);
+  await expect(hub).toBeHidden();
+  await historyKind(page,'view');
+  await expect(page.locator('#me-view')).toHaveClass(/active/);
+});
+
+test('phone browser back returns thread to app to desktop to story', async ({ page }) => {
+  await startMockStory(page,390);
+  await page.waitForFunction(() => window.BAOPhoneUI && window.BAOBackNavigation);
+  await page.evaluate(() => {
+    App.activeCharacter.phone_ui = {enabled:true,userName:'旅人',contactName:'林晚',apps:['kakao','notes','photos'],threads:[{id:'lin',name:'林晚',messages:[{id:'m1',text:'到了嗎？',senderId:'lin',senderName:'林晚'}]}],notes:[],photos:[]};
+    BAOPhoneUI.refresh(); BAOPhoneUI.open();
+  });
+  const phone = page.locator('#bao-phone-stage');
+  await expect(phone).toBeVisible();
+  await historyKind(page,'layer');
+  await phone.locator('.bp-home-handle').click();
+  await phone.locator('.bp-apps .bp-icon-kakao').click();
+  await phone.locator('.bp-friend').last().click();
+  await back(page);
+  await expect(phone.locator('.bp-friend').last()).toBeVisible();
+  await historyKind(page,'layer');
+  await back(page);
+  await expect(phone.locator('.bp-apps .bp-icon-kakao')).toBeVisible();
+  await historyKind(page,'layer');
+  await back(page);
+  await expect(phone).toHaveCount(0);
+  await expect(page.locator('#chat-view')).toHaveClass(/active/);
+});
