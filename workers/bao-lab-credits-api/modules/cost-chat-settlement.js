@@ -802,7 +802,7 @@ async function boundMediaPricingVersion(config, version, kind) {
 // from trusted server-side checks/adapters, never the browser request body.
 async function reserveUsdMediaRequest(db, {
   player, memberAuthorized, routeVerified, requestId, kind, config,
-  pricingVersion, trustedUpperBound, requestedMaxOutput,
+  pricingVersion, trustedUpperBound, requestedMaxOutput, speechBudget=null,
 }) {
   if (!player?.id || !player.wallet_enabled || memberAuthorized !== true)
     return {ok:false,error:"media_membership_required"};
@@ -811,6 +811,8 @@ async function reserveUsdMediaRequest(db, {
       typeof config.model !== "string" || !config.model ||
       typeof pricingVersion !== "string" || !pricingVersion || pricingVersion.length>80 ||
       typeof requestId !== "string" || !requestId || requestId.length>120)
+    return {ok:false,error:"media_route_unverified"};
+  if(kind==="speech_generation" && (!mediaMoney(speechBudget)||speechBudget<config.speech_max_cost_microusd))
     return {ok:false,error:"media_route_unverified"};
   const boundVersion=await boundMediaPricingVersion(config,pricingVersion,kind);
   if (!boundVersion) return {ok:false,error:"media_pricing_unverified"};
@@ -840,7 +842,7 @@ async function reserveUsdMediaRequest(db, {
     ...Object.fromEntries(mediaRateKeys.filter(key=>config[key]!==undefined).map(key=>[key,config[key]]))
   }};
   const reserved=await reserveWallet(db,requestId,player.id,plan.reserveMicrousd,
-    {media:true,mediaSnapshot:JSON.stringify(snapshot)});
+    {media:true,mediaSnapshot:JSON.stringify(snapshot),...(kind==="speech_generation"?{speechBudget}:{})});
   if (!reserved) {
     await db.prepare("UPDATE api_usage SET status='denied' WHERE request_id=? AND player_id=? AND status='pending'")
       .bind(requestId,player.id).run();
@@ -857,7 +859,7 @@ function mediaUsageForWallet(kind, config, usage) {
   const cost=usage.providerCostMicrousd;
   if (cost!=null && !mediaMoney(cost)) return null;
   if (kind==="speech_generation") {
-    if (!speechContract(config) || !mediaMoney(cost) || cost>config.speech_max_cost_microusd) return null;
+    if (!speechContract(config) || !mediaMoney(cost)) return null;
     return {actualCost:cost,stored:{providerCostMicrousd:cost}};
   }
   if (kind==="image_generation") {
@@ -1018,10 +1020,16 @@ async function settleUsdMediaRequest(db, {
     if(!speechContract(config))return null;
     return balance>=config.speech_max_cost_microusd?{ok:true,reserveMicrousd:config.speech_max_cost_microusd}:{ok:false};
   }
+  function speechBudgetLimit(env){
+    const raw=env.HOSTED_SPEECH_BUDGET_MICROUSD;
+    if(!/^\d+$/.test(String(raw??"")))return null;
+    const amount=Number(raw);return mediaMoney(amount)&&amount>0?amount:null;
+  }
   function speechRouteReady(env,config) {
     return env.HOSTED_SPEECH_ENABLED==="1" && !!env.OPENROUTER_API_KEY &&
       config?.media_live_verified===true && config.speech_cost_verified===true &&
-      typeof config.media_pricing_version==="string" && speechContract(config);
+      typeof config.media_pricing_version==="string" && speechContract(config) &&
+      speechBudgetLimit(env)!==null && speechBudgetLimit(env)>=config.speech_max_cost_microusd;
   }
   function mediaRouteReady(env,player,config,kind) {
     if (kind==="speech_generation") return speechRouteReady(env,config);
@@ -1202,18 +1210,22 @@ async function settleUsdMediaRequest(db, {
     if(routeVerified!==true||!speechRouteReady(env,config)||confirmedMaxMicrousd!==config.speech_max_cost_microusd||
        body.provider!==config.provider||!prepareSpeechRequest(config,{model:body.model,voice:body.voice,input:body.input}))
       return {ok:false,error:"media_route_unverified",model_called:false};
-    const held=await reserveUsdMediaRequest(db,{player,memberAuthorized:true,routeVerified,requestId,kind:"speech_generation",config,pricingVersion});
+    const held=await reserveUsdMediaRequest(db,{player,memberAuthorized:true,routeVerified,requestId,kind:"speech_generation",config,pricingVersion,speechBudget:speechBudgetLimit(env)});
     if(!held.ok)return {...held,model_called:false};
     const result=await callSpeechTransport({config,body:{model:body.model,voice:body.voice,input:body.input},
       key:env.OPENROUTER_API_KEY,fetcher:fetch,signal:AbortSignal.timeout(60000)});
     const cost=result.generationId?await lookupSpeechCostCandidate({generationId:result.generationId,model:config.model,
       key:env.OPENROUTER_API_KEY,fetcher:fetch,signal:AbortSignal.timeout(5000)}):null;
     const micro=cost?Math.round(cost.providerCostUsd*1e6):null;
-    const usage=mediaMoney(micro)&&micro<=config.speech_max_cost_microusd?{providerCostMicrousd:micro}:null;
+    const usage=mediaMoney(micro)?{providerCostMicrousd:micro}:null;
+    if(!usage && result.generationId){
+      await db.prepare("UPDATE wallet_media_accounting SET evidence_ref=? WHERE request_id=? AND player_id=?")
+        .bind(result.generationId,requestId,player.id).run();
+    }
     const outcome=!result.dispatched?"not_dispatched":result.ok?"success":"provider_error";
     const settlement=await settleUsdMediaRequest(db,{requestId,playerId:player.id,config,pricingVersion,
       usage,outcome,confirmedUnbilled:!result.dispatched,evidenceRef:result.generationId});
-    const ok=result.ok&&settlement.ok&&settlement.settlement_status==="ok";
+    const ok=result.ok&&settlement.ok&&["ok","over_budget"].includes(settlement.settlement_status);
     // Keep audio out of the ledger and deliver only after successful settlement.
     let audio;
     if(ok){
