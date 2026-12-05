@@ -32,7 +32,7 @@ async function ensureMediaAccounting(db) {
   )`).run();
 }
 
-async function reserveWallet(db, requestId, playerId, amount, { media = false, mediaSnapshot = null } = {}) {
+async function reserveWallet(db, requestId, playerId, amount, { media = false, mediaSnapshot = null, speechBudget = null } = {}) {
   if (!Number.isSafeInteger(amount) || amount < 0 || amount > 1_000_000_000_000) {
     throw new RangeError("invalid_wallet_reservation_amount");
   }
@@ -41,6 +41,20 @@ async function reserveWallet(db, requestId, playerId, amount, { media = false, m
       throw new RangeError("invalid_media_snapshot");
     await ensureMediaAccounting(db);
   }
+  if(speechBudget!==null && (!media || !Number.isSafeInteger(speechBudget) || speechBudget<amount || speechBudget>1_000_000_000_000))
+    throw new RangeError("invalid_speech_budget");
+  // Same D1 transaction as the wallet debit; pending/unknown reservations are
+  // counted against the aggregate speech budget, including expired unknown costs.
+  const speechGuard=speechBudget===null?"":`
+    AND NOT EXISTS (SELECT 1 FROM api_usage u JOIN wallet_reservations r ON r.request_id=u.request_id
+      WHERE u.request_kind='speech_generation' AND (u.status='over_budget' OR
+      (r.player_id=? AND r.state='media_held')))
+    AND COALESCE((SELECT SUM(CASE
+      WHEN u.provider_cost_microusd IS NOT NULL THEN u.provider_cost_microusd
+      WHEN u.cost_microusd IS NOT NULL THEN u.cost_microusd
+      ELSE r.reserved_microusd END)
+      FROM wallet_reservations r JOIN api_usage u ON u.request_id=r.request_id
+      WHERE u.request_kind='speech_generation'),0)<=?`;
   const operationId = crypto.randomUUID();
   const results = await db.batch([
     db.prepare(`INSERT INTO wallet_reservations
@@ -48,8 +62,9 @@ async function reserveWallet(db, requestId, playerId, amount, { media = false, m
       SELECT ?, player_id, ?, 'reserving', ? FROM wallets
       WHERE player_id = ? AND enabled = 1 AND balance_microusd >= ?
         AND EXISTS (SELECT 1 FROM api_usage WHERE request_id = ? AND player_id = ? AND status = 'pending')
+        ${speechGuard}
       ON CONFLICT(request_id) DO NOTHING`)
-      .bind(requestId, amount, operationId, playerId, amount, requestId, playerId),
+      .bind(requestId, amount, operationId, playerId, amount, requestId, playerId,...(speechBudget===null?[]:[playerId,speechBudget-amount])),
     db.prepare(`UPDATE wallets SET balance_microusd = balance_microusd - ?,
       updated_at = CURRENT_TIMESTAMP WHERE player_id = ?
       AND EXISTS (SELECT 1 FROM wallet_reservations WHERE request_id = ?
