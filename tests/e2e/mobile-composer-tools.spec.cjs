@@ -33,7 +33,9 @@ test('mobile composer keeps tools, input, AI assist and send in one row', async 
   });
 
   const plus = page.locator('#bao-mobile-composer-tools');
+  await expect(plus).toHaveText('工具');
   const inspire = page.getByRole('button', { name: 'AI 行動靈感' });
+  await expect(inspire).toHaveText('靈感');
   const input = page.locator('#user-input');
   const send = page.getByRole('button', { name: '送出訊息' });
 
@@ -97,8 +99,8 @@ test('mobile composer keeps tools, input, AI assist and send in one row', async 
   const toolSearch = drawer.getByRole('searchbox', { name: '搜尋故事工具' });
   await expect(toolSearch).toBeVisible();
   await toolSearch.fill('快捷指令');
-  await expect(drawer.getByRole('button', { name: '⌁ 快捷指令' })).toBeVisible();
-  await expect(drawer.getByRole('button', { name: '⌁ 快捷指令' })).toHaveCount(1);
+  await expect(drawer.getByRole('button', { name: '快捷指令' })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: '快捷指令' })).toHaveCount(1);
   await expect(drawer.getByRole('button', { name: '目前設定', exact:true })).toBeVisible();
   await toolSearch.fill('不存在的功能名稱');
   await expect(drawer.getByText('找不到相符工具。可以換個關鍵字，或清除搜尋查看全部。')).toBeVisible();
@@ -139,6 +141,7 @@ test('mobile AI assist explains why it is unavailable in local preview', async (
   });
 
   const inspire = page.getByRole('button', { name: 'AI 行動靈感' });
+  await expect(inspire).toHaveText('靈感');
   await expect(inspire).toBeVisible();
   await expect(inspire).toBeDisabled();
   await expect(inspire).toHaveAttribute('title', /完成模型連線後即可使用/);
