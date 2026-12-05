@@ -60,7 +60,7 @@ for (const width of [375, 390]) {
     const chatMain = page.locator('#chat-view .chat-main');
 
     await composerTools.click();
-    await page.getByRole('button', { name: '🧠 記憶預覽' }).click();
+    await page.getByRole('button', { name: '記憶預覽' }).click();
     await expect(chatMain).toHaveClass(/bao-mobile-panel-open/);
     await expect(page.locator('#chat-view .ui-tab[data-panel="memory"]')).toHaveClass(/active/);
     await expect(panelClose).toBeVisible();
