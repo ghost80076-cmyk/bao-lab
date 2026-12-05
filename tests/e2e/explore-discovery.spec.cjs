@@ -614,3 +614,33 @@ for (const width of [390,1180]) {
     expect(await page.evaluate(()=>BAOExploreDiscovery.library().favorites.includes('night-sky-magic-academy'))).toBe(false);
   });
 }
+
+for (const viewport of [{width: 900, height: 780}, {width: 320, height: 568}]) {
+  test(`a long work description keeps Start in view at ${viewport.width}px`, async ({page}) => {
+    await page.setViewportSize(viewport);
+    await page.goto('./');
+    await page.waitForFunction(() => window.BAOExploreDiscovery && App.characters.some(card => card.id === 'linchenfeng'));
+    const longDescription = Array.from({length: 60}, (_, index) => `第 ${index+1} 段作品簡介，測試長文預覽。`).join('\n');
+    await page.evaluate(description => {
+      App.characters.find(card => card.id === 'linchenfeng').description = description;
+      App.showView('explore');
+      BAOExploreDiscovery.openPreview('linchenfeng');
+    }, longDescription);
+
+    const preview = page.locator('#explore-work-preview');
+    const start = preview.getByRole('button', {name: '立即開始故事', exact: true});
+    const scroll = preview.getByRole('region', {name: '作品資訊'});
+    await expect(preview).toBeVisible();
+    expect(await preview.locator('[data-explore-preview-description]').textContent()).toBe(longDescription);
+    await expect(start).toBeInViewport({ratio: 1});
+    await scroll.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    expect(await scroll.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    await expect(start).toBeInViewport({ratio: 1});
+    await start.click();
+    await expect(preview).toBeHidden();
+    await expect.poll(() => page.evaluate(() => ({
+      id: App.activeCharacter?.id,
+      started: ['builder-view', 'chat-view'].some(id => document.getElementById(id)?.classList.contains('active'))
+    }))).toEqual({id:'linchenfeng', started:true});
+  });
+}
