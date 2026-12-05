@@ -55,6 +55,7 @@ for (const width of [390, 1280]) {
     await expect(page.locator('#studio-status')).toContainText('草稿已儲存在');
     await page.reload();
     await page.waitForFunction(() => Boolean(window.BAOStudioStatusTemplates && window.BAOCharacterStudio));
+    await page.locator('#studio-jump-library').click();
     await page.locator('#studio-drafts .studio-draft-row button').first().click();
     await page.evaluate(() => BAOCharacterStudioFlow.go('people',true));
     const reopened = page.locator('#studio-status-templates');
