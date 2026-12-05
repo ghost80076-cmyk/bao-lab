@@ -43,7 +43,7 @@ for (const width of [390, 1280]) {
     await expect(bodies.filter({ has: page.locator('#bao-long-instructions-entry') })).toHaveAttribute('data-chat-tool-body', 'settings');
     const groupNames = await sidebar.locator('#bao-chat-tool-groups > details > summary').allTextContents();
     expect(groupNames).toEqual([
-      '◇ 人物與世界', '▤ 故事存檔與備份', '⚙ AI、記憶與指令', '◈ 畫面與操作', '其他與支援'
+      '人物與世界', '故事存檔與備份', 'AI、記憶與指令', '畫面與操作', '其他與支援'
     ]);
 
     await page.evaluate(() => {
