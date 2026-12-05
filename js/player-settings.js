@@ -156,7 +156,7 @@
     const pct = Math.min(100, cap ? totalChars / cap * 100 : 0);
     return `<div class="bao-setting-section"><h3>記憶管理</h3><p>不需要 API 也能手動記錄。開啟自動記憶後，無 API 預覽模式會把最近對話片段收進本機；接上 API 時則沿用智慧摘要。</p><label class="bao-toggle"><span><b>自動記憶</b><br><small class="note">本機片段收納 / API 智慧摘要</small></span><input id="bao-auto-memory" type="checkbox" ${settings.autoMemory ? "checked" : ""}></label></div>
     <div class="bao-setting-section"><div style="display:flex;justify-content:space-between;gap:12px"><b>記憶與對話用量</b><span class="note">${totalChars.toLocaleString()} / ${cap.toLocaleString()} 字</span></div><div class="bao-memory-meter"><i style="width:${pct}%"></i></div></div>
-    <div id="bao-memory-slots">${memorySlots.map((slot, i) => `<div class="bao-memory-slot" data-memory-id="${slot.id}"><div class="bao-memory-slot-head"><label><input type="checkbox" data-memory-enabled ${slot.enabled ? "checked" : ""}> 使用中</label><button class="text-button" type="button" data-memory-delete>刪除</button></div><input data-memory-title value="${App.escapeAttr(slot.title)}" aria-label="記憶名稱"><textarea data-memory-text maxlength="20000" placeholder="可自行輸入筆記、角色關係、重要事件或摘要。">${App.escapeHTML(slot.text)}</textarea><small>${slot.text.length.toLocaleString()} / 20,000 字</small></div>`).join("")}</div><button id="bao-add-memory" class="secondary" type="button">＋ 新增記憶欄位</button>`;
+    <div id="bao-memory-slots">${memorySlots.map((slot, i) => `<div class="bao-memory-slot" data-memory-id="${slot.id}"><div class="bao-memory-slot-head"><label><input type="checkbox" data-memory-enabled ${slot.enabled ? "checked" : ""}> 使用中</label><button class="text-button" type="button" data-memory-delete>刪除</button></div><input data-memory-title value="${App.escapeAttr(slot.title)}" aria-label="記憶名稱"><textarea data-memory-text maxlength="20000" placeholder="可自行輸入筆記、角色關係、重要事件或摘要。">${App.escapeHTML(slot.text)}</textarea><small>${slot.text.length.toLocaleString()} / 20,000 字</small></div>`).join("")}</div><button id="bao-add-memory" class="secondary" type="button">新增記憶欄位</button>`;
   };
 
   const openMemorySettings = () => {
@@ -377,7 +377,7 @@
     const aside = document.querySelector("#chat-view aside");
     if (!aside || document.getElementById("bao-player-settings")) return;
     const box = document.createElement("div"); box.id = "bao-player-settings"; box.className = "bao-settings-row";
-    box.innerHTML = '<button type="button" class="secondary" data-bao-open="reply">⚙ 回覆設定</button><button type="button" class="secondary" data-bao-open="memory">🧠 記憶管理</button><button type="button" class="secondary" data-bao-open="appearance">✦ 聊天外觀</button>';
+    box.innerHTML = '<button type="button" class="secondary" data-bao-open="reply">回覆設定</button><button type="button" class="secondary" data-bao-open="memory">記憶管理</button><button type="button" class="secondary" data-bao-open="appearance">聊天外觀</button>';
     const exit = aside.querySelector(".text-button");
     if (exit?.parentElement) exit.parentElement.insertBefore(box, exit);
     else aside.appendChild(box);
