@@ -149,7 +149,7 @@
           <div class="bao-setting-section bao-text-replace-rules">
             <div class="bao-text-replace-rules-head">
               <div><h3>替換規則</h3><small class="note bao-text-replace-help-copy">不需要懂 Regex；括號、問號、+ 等符號都只當普通文字。</small></div>
-              <button type="button" class="secondary" data-text-replace-add>＋ 新增替換</button>
+              <button type="button" class="secondary" data-text-replace-add>新增替換</button>
             </div>
             <div class="bao-text-replace-list" data-text-replace-list></div>
           </div>
