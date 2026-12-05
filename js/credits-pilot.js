@@ -213,13 +213,15 @@
       const profile=await response.json();
       if(profile?.membership?.active!==true || profile.hosted_media_available!==true)return null;
       mediaAccess={visionModels:Array.isArray(profile.hosted_vision_models)?profile.hosted_vision_models:[],
-        imageModels:Array.isArray(profile.hosted_image_models)?profile.hosted_image_models:[]};
+        imageModels:Array.isArray(profile.hosted_image_models)?profile.hosted_image_models:[],
+        speechModels:Array.isArray(profile.hosted_speech_models)?profile.hosted_speech_models:[]};
       return mediaAccess;
     }catch{return null;}
   };
   const hostedVisionAvailable=config=>validAccountSession() && isAccountConnection(config) &&
     mediaAccess?.visionModels.some(m=>m?.provider===hostedProviderFor(config.model)&&m?.model===config.model)===true;
   const hostedImageModels=()=>validAccountSession()?(mediaAccess?.imageModels||[]):[];
+  const hostedSpeechModels=()=>validAccountSession()?(mediaAccess?.speechModels||[]):[];
   const mediaErrorText={
     unauthorized:"請先登入夜灣帳號。",media_membership_required:"燈火圖片服務需要有效會員資格。",
     hosted_media_unavailable:"燈火圖片服務尚未開放，仍可使用自己的圖片 API。",
@@ -243,7 +245,9 @@
       const fee=data?.usage?.charged_microusd;
       const detail=Number.isSafeInteger(fee)?" 已消耗 "+(fee/1000).toLocaleString("zh-TW")+" 點燈火。":"";
       const id=/^[a-f0-9-]{36}$/i.test(data?.request_id||"")?"（請求 "+data.request_id+"）":"";
-      const error=new Error((mediaErrorText[data?.error]||"圖片請求未完成，請先核對消耗紀錄。")+detail+id);
+      const speech=path==="/media/speech"||body.kind==="speech_generation";
+      const message=mediaErrorText[data?.error]||"圖片請求未完成，請先核對消耗紀錄。";
+      const error=new Error((speech?message.replaceAll("圖片","語音").replace("自己的語音 API","自己的語音服務"):message)+detail+id);
       error.usage=data?.usage;error.code="BAO_HOSTED_MEDIA_ERROR";throw error;
     }
     return data;
@@ -251,18 +255,18 @@
   const mediaQuote=async(kind,body,signal)=>{
     const quote=await mediaRequest("/media/quote",{...body,kind},signal);
     if(!/^[a-f0-9]{64}$/.test(quote?.quote_id||"") || !Number.isSafeInteger(quote.max_microusd) || quote.max_microusd<0 ||
-       !Number.isSafeInteger(quote.wallet_balance_microusd))throw new Error("無法確認本次費用，未送出圖片。");
+       !Number.isSafeInteger(quote.wallet_balance_microusd))throw new Error(kind==="speech_generation"?"無法確認本次費用，未生成語音。":"無法確認本次費用，未送出圖片。");
     return quote;
   };
   const confirmMedia=quote=>window.confirm("模型："+quote.model+"\n本次最高預留 "+(quote.max_microusd/1000).toLocaleString("zh-TW")+" 點燈火\n可用 "+(quote.wallet_balance_microusd/1000).toLocaleString("zh-TW")+" 點\n依實際可驗證消耗結算，拒絕或逾時仍可能計費。確認送出？");
   const mediaExecute=async(kind,body,quote,signal)=>{
     const requestId=crypto.randomUUID();
-    try{return await mediaRequest(kind==="vision"?"/media/vision":"/media/generate",{
+    try{return await mediaRequest(kind==="vision"?"/media/vision":kind==="speech_generation"?"/media/speech":"/media/generate",{
       ...body,request_id:requestId,quote_id:quote.quote_id,confirmed_max_microusd:quote.max_microusd
     },signal);}
     catch(error){
       if(error?.code==="BAO_HOSTED_MEDIA_ERROR")throw error;
-      const safe=new Error("本次圖片請求已停止等待，供應商仍可能收費。請先核對費用，勿重複送出。（請求 "+requestId+"）");
+      const safe=new Error("本次"+(kind==="speech_generation"?"語音":"圖片")+"請求已停止等待，供應商仍可能收費。請先核對費用，勿重複送出。（請求 "+requestId+"）");
       safe.code="BAO_HOSTED_MEDIA_ERROR";throw safe;
     }
   };
@@ -742,7 +746,7 @@
     isAccountConnection,
     isAccountReady,
     prepareAccountConfig,
-    mediaQuote,confirmMedia,mediaExecute,refreshMediaAccess,hostedVisionAvailable,hostedImageModels,
+    mediaQuote,confirmMedia,mediaExecute,refreshMediaAccess,hostedVisionAvailable,hostedImageModels,hostedSpeechModels,
     contextBudget: () => lastContextBudget ? { ...lastContextBudget } : null
   });
 })();

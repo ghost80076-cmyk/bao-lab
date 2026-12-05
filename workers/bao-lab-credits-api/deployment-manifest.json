@@ -36,6 +36,8 @@
     "modules/runtime-config.js",
     "modules/session-auth.js",
     "modules/usage-diagnostics.js",
+    "modules/speech-cost-candidate.js",
+    "modules/speech-transport.js",
     "modules/wallet-reservations.js",
     "modules/usage-signals.js",
     "worker.js"

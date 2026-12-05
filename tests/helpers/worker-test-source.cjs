@@ -16,7 +16,7 @@ function removeModuleSyntax(source) {
       ""
     )
     .replace(/^export\s+\{[\s\S]*?\};\s*$/gm, "")
-    .replace(/^export\s+(?=(?:const|function|class)\b)/gm, "");
+    .replace(/^export\s+(?=(?:const|(?:async\s+)?function|class)\b)/gm, "");
 }
 
 function loadWorkerTestSource() {

@@ -361,6 +361,10 @@ export default {
           );
       }
 
+      else if (url.pathname === "/auth/logout-all" && request.method === "POST") {
+        response = await authLogout(request, db, true);
+      }
+
       else if (
         url.pathname ===
           "/auth/recover" &&
@@ -421,7 +425,7 @@ export default {
           );
       }
 
-      else if (["/media/quote","/media/generate","/media/vision"].includes(url.pathname) && request.method==="POST") {
+      else if (["/media/quote","/media/generate","/media/vision","/media/speech"].includes(url.pathname) && request.method==="POST") {
         response=await mediaRoute(request,env,db);
       }
 

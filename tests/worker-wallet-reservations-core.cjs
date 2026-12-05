@@ -674,5 +674,70 @@ function pending(id) {
     assert.equal(httpCalls,4);
   } finally {global.fetch=httpFetch;}
 
+
+  // Hosted voice shares the exact same SQL wallet and media quote boundary.
+  sqlite.exec("UPDATE account_memberships SET expires_at='2099-01-01T00:00:00Z' WHERE player_id='p'; UPDATE wallets SET balance_microusd=100000 WHERE player_id='p'");
+  const speechConfig={provider:"openrouter",model:"example/speech",media_kind:"speech_generation",
+    media_pricing_version:"speech-mock-v1",media_live_verified:true,speech_cost_verified:true,
+    speech_upstream:"fixture/us",voices:["fixture"],format:"mp3",maxInputBytes:100,maxAudioBytes:1024,speech_max_cost_microusd:5000};
+  const speechEnv={...releaseEnv,HOSTED_SPEECH_ENABLED:"1",HOSTED_SPEECH_BUDGET_MICROUSD:"20000",OPENROUTER_API_KEY:"synthetic",
+    MODELS_JSON:JSON.stringify([speechConfig])};
+  const speechBody={provider:"openrouter",model:speechConfig.model,voice:"fixture",input:"測試"};
+  const postSpeech=(route,body,env=speechEnv)=>mediaRoute(new Request("https://worker.test"+route,{
+    method:"POST",headers:{authorization:"Bearer test-session","content-type":"application/json"},body:JSON.stringify(body)
+  }),env,authDb);
+  let generatedSpeech=0,lookups=0,missingCost=false;
+  const gid="gen-speechtest1234";
+  try {
+    global.fetch=async(url,init)=>{
+      if(url==="https://openrouter.ai/api/v1/audio/speech"){
+        generatedSpeech++;
+        assert.deepEqual(JSON.parse(init.body),{model:speechBody.model,voice:speechBody.voice,input:speechBody.input,response_format:"mp3",provider:{only:["fixture/us"],allow_fallbacks:false}});
+        return new Response(Uint8Array.of(73,68,51,4),{headers:{"content-type":"audio/mpeg","x-generation-id":gid}});
+      }
+      assert.equal(url,"https://openrouter.ai/api/v1/generation?id="+gid);
+      lookups++;
+      return Response.json({data:{id:gid,model:speechConfig.model,is_byok:false,total_cost:missingCost?null:0.0015}});
+    };
+    assert.equal(modelConfig(speechEnv,"openrouter",speechConfig.model),null);
+    const disabled=await postSpeech("/media/quote",{...speechBody,kind:"speech_generation"},{...speechEnv,HOSTED_SPEECH_ENABLED:""});
+    assert.equal(disabled.status,400);
+    assert.equal(generatedSpeech,0);
+    const speechCatalog=await hostedMediaCatalog(speechEnv,db,httpPlayer,{active:true});
+    assert.deepEqual(speechCatalog.hosted_speech_models,[{provider:"openrouter",model:speechConfig.model,voices:["fixture"]}]);
+    const quoted=await postSpeech("/media/quote",{...speechBody,kind:"speech_generation"});
+    assert.equal(quoted.status,200);
+    const sq=await quoted.json();
+    assert.equal(sq.max_microusd,5000);
+    assert.equal(generatedSpeech,0);
+    const confirmedSpeech={...speechBody,request_id:"12345678-1234-4123-8123-123456789021",
+      quote_id:sq.quote_id,confirmed_max_microusd:sq.max_microusd};
+    assert.equal((await postSpeech("/media/speech",{...confirmedSpeech,input:"changed"})).status,409);
+    assert.equal((await postSpeech("/media/speech",{...confirmedSpeech,confirmed_max_microusd:1})).status,409);
+    assert.equal((await postSpeech("/media/speech",confirmedSpeech,{...speechEnv,MODELS_JSON:JSON.stringify([{...speechConfig,speech_upstream:"other/us"}])})).status,409);
+    assert.equal(generatedSpeech,0);
+    const speechResult=await postSpeech("/media/speech",confirmedSpeech);
+    assert.equal(speechResult.status,200);
+    const sj=await speechResult.json();
+    assert.equal(sj.audio.data,"SUQzBA==");
+    assert.equal(sj.usage.charged_microusd,1500);
+    assert.equal(balance(),98500);
+    assert.equal(generatedSpeech,1);assert.equal(lookups,1);
+    assert.equal((await postSpeech("/media/speech",confirmedSpeech)).status,409);
+    assert.equal(generatedSpeech,1);
+    missingCost=true;
+    const pendingSpeech=await postSpeech("/media/speech",{...confirmedSpeech,request_id:"12345678-1234-4123-8123-123456789022"});
+    assert.equal(pendingSpeech.status,202);
+    assert.equal((await pendingSpeech.json()).audio,undefined);
+    assert.equal(balance(),93500);
+    assert.equal(generatedSpeech,2);
+    assert.equal(sqlite.prepare("SELECT evidence_ref FROM wallet_media_accounting WHERE request_id=?").get("p:12345678-1234-4123-8123-123456789022").evidence_ref,gid);
+    assert.notEqual((await postSpeech("/media/speech",{...confirmedSpeech,request_id:"12345678-1234-4123-8123-123456789023"})).status,200);
+    assert.equal(generatedSpeech,2);
+    sqlite.exec("UPDATE account_memberships SET expires_at=NULL WHERE player_id='p'");
+    assert.equal((await postSpeech("/media/quote",{...speechBody,kind:"speech_generation"})).status,403);
+    assert.equal(generatedSpeech,2);
+  } finally {global.fetch=httpFetch;}
+
   console.log('wallet reservation SQL transaction tests passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
