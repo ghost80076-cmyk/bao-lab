@@ -206,3 +206,42 @@ test('world module closes back to extensions and then control center', async ({ 
   await expect(drawer).toHaveCount(0);
   await expect(page.locator('#chat-view')).toHaveClass(/active/);
 });
+
+
+test('multi-entry browser back closes the service layer before leaving its view', async ({ page }) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await page.waitForFunction(() => window.BAOPlayerShellV2 && window.BAOBackNavigation && document.getElementById('me-view'));
+  await page.evaluate(() => App.showView('me'));
+  await page.locator('#me-view [data-bao-player-action="services"]').click();
+  const hub = page.locator('#bao-personal-services');
+  await expect(hub).toBeVisible();
+  await historyKind(page,'layer');
+  await page.evaluate(() => history.go(-2));
+  await expect(hub).toBeHidden();
+  await historyKind(page,'view');
+  await expect(page.locator('#me-view')).toHaveClass(/active/);
+  await back(page);
+  await expect(page.locator('#home-view')).toHaveClass(/active/);
+});
+
+test('multi-entry browser back preserves a story and its unsent draft', async ({ page }) => {
+  await startMockStory(page,390);
+  await page.waitForFunction(() => window.BAOBackNavigation);
+  await page.evaluate(() => {
+    window.__backStory = GameState.current;
+    window.__backMessages = JSON.stringify(Chat.messages);
+    document.getElementById('user-input').value = '未送出的返回測試草稿';
+    BAOStoryControlCenter.open();
+  });
+  const drawer = page.locator('#bao-chat-tool-drawer');
+  await expect(drawer).toBeVisible();
+  await historyKind(page,'layer');
+  await page.evaluate(() => history.go(-2));
+  await expect(drawer).toHaveCount(0);
+  await historyKind(page,'view');
+  await expect(page.locator('#chat-view')).toHaveClass(/active/);
+  await expect(page.locator('#user-input')).toHaveValue('未送出的返回測試草稿');
+  expect(await page.evaluate(() => GameState.current === window.__backStory && JSON.stringify(Chat.messages) === window.__backMessages)).toBe(true);
+  expect(await page.evaluate(() => Object.keys(history.state.__yoruBack).sort())).toEqual(['id','kind','session']);
+});
