@@ -779,7 +779,7 @@ async function boundMediaPricingVersion(config, version, kind) {
       !["vision","image_generation","speech_generation"].includes(kind)) return null;
   if (kind==="speech_generation") {
     if (!speechContract(config)) return null;
-    return "media-v1:"+await sha256Hex(JSON.stringify([version,kind,config.provider,config.model,config.voices,config.format,config.maxInputBytes,config.maxAudioBytes,config.speech_max_cost_microusd]));
+    return "media-v1:"+await sha256Hex(JSON.stringify([version,kind,config.provider,config.model,config.speech_upstream,config.voices,config.format,config.maxInputBytes,config.maxAudioBytes,config.speech_max_cost_microusd]));
   }
   const rates=mediaRateKeys.map(key=>config[key]===undefined?null:config[key]);
   // Avoid the legacy text price coercion (null -> 0, numeric strings -> number)
@@ -835,7 +835,7 @@ async function reserveUsdMediaRequest(db, {
   if (!inserted.meta.changes) return {ok:false,error:"duplicate_media_request"};
   const snapshot={version:pricingVersion,kind,config:{
     provider:config.provider,model:config.model,
-    ...(kind==="speech_generation"?{media_kind:kind,voices:config.voices,format:config.format,maxInputBytes:config.maxInputBytes,maxAudioBytes:config.maxAudioBytes,speech_max_cost_microusd:config.speech_max_cost_microusd,speech_cost_verified:true}:{}),
+    ...(kind==="speech_generation"?{media_kind:kind,speech_upstream:config.speech_upstream,voices:config.voices,format:config.format,maxInputBytes:config.maxInputBytes,maxAudioBytes:config.maxAudioBytes,speech_max_cost_microusd:config.speech_max_cost_microusd,speech_cost_verified:true}:{}),
     vision_shared_input_rate_verified:config.vision_shared_input_rate_verified===true,
     vision_openrouter_price_guard_verified:config.vision_openrouter_price_guard_verified===true,
     image_generation_verified:config.image_generation_verified===true,
