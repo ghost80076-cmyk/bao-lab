@@ -104,8 +104,8 @@
     button.textContent = text;
     Object.entries(attributes).forEach(([key, value]) => button.setAttribute(key, value));
     button.addEventListener('click', () => {
-      nav.closeDrawer();
-      run();
+      if (nav.launchChild) nav.launchChild(run);
+      else { nav.closeDrawer(); run(); }
     });
     host.append(button);
     return button;
