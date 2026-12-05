@@ -680,7 +680,7 @@ function pending(id) {
   const speechConfig={provider:"openrouter",model:"example/speech",media_kind:"speech_generation",
     media_pricing_version:"speech-mock-v1",media_live_verified:true,speech_cost_verified:true,
     voices:["fixture"],format:"mp3",maxInputBytes:100,maxAudioBytes:1024,speech_max_cost_microusd:5000};
-  const speechEnv={...releaseEnv,HOSTED_SPEECH_ENABLED:"1",OPENROUTER_API_KEY:"synthetic",
+  const speechEnv={...releaseEnv,HOSTED_SPEECH_ENABLED:"1",HOSTED_SPEECH_BUDGET_MICROUSD:"20000",OPENROUTER_API_KEY:"synthetic",
     MODELS_JSON:JSON.stringify([speechConfig])};
   const speechBody={provider:"openrouter",model:speechConfig.model,voice:"fixture",input:"測試"};
   const postSpeech=(route,body,env=speechEnv)=>mediaRoute(new Request("https://worker.test"+route,{
@@ -729,6 +729,9 @@ function pending(id) {
     assert.equal(pendingSpeech.status,202);
     assert.equal((await pendingSpeech.json()).audio,undefined);
     assert.equal(balance(),93500);
+    assert.equal(generatedSpeech,2);
+    assert.equal(sqlite.prepare("SELECT evidence_ref FROM wallet_media_accounting WHERE request_id=?").get("p:12345678-1234-4123-8123-123456789022").evidence_ref,gid);
+    assert.notEqual((await postSpeech("/media/speech",{...confirmedSpeech,request_id:"12345678-1234-4123-8123-123456789023"})).status,200);
     assert.equal(generatedSpeech,2);
     sqlite.exec("UPDATE account_memberships SET expires_at=NULL WHERE player_id='p'");
     assert.equal((await postSpeech("/media/quote",{...speechBody,kind:"speech_generation"})).status,403);
