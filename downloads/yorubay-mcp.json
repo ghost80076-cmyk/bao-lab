@@ -3,7 +3,7 @@
   "mcpServers": {
     "yorubay-creator": {
       "type": "streamable-http",
-      "url": "https://yorubay-creator-mcp.ghost80076.workers.dev/mcp"
+      "url": "https://mcp.yorubay.com/mcp"
     }
   }
 }
