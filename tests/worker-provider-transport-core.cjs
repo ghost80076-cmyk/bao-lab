@@ -706,6 +706,73 @@ const jsonResponse = (body, status = 200) =>
     assert.equal(requests.at(-1).body.messages.at(-1).content[1].image_url.url,image);
     assert.equal(requests.at(-1).init.headers["X-YoruBay-Media"],"vision");
 
+
+    const {streamChat} = await import(pathToFileURL(path.join(path.dirname(modulePath),"chat-stream.js")).href);
+    const toEvents = records => records.map(record =>
+      "data: " + (record === "[DONE]" ? record : JSON.stringify(record)) + "\r\n\r\n").join("");
+    const fixtures = [
+      {provider:"openrouter",model:orConfig.model,env:{OPENROUTER_API_KEY:"test"},
+        records:[
+          {choices:[{delta:{content:"第一段",reasoning:"隱藏"}}]},
+          {choices:[{delta:{content:"第二段"},finish_reason:"stop"}]},
+          {choices:[],usage:{prompt_tokens:10,completion_tokens:5,cost:0.000321}},
+          "[DONE]",
+        ]},
+      {provider:"gemini",model:"gemini-3-flash-preview",env:geminiEnv,
+        records:[
+          {candidates:[{content:{parts:[{text:"隱藏",thought:true},{text:"第一段"}]}}]},
+          {candidates:[{content:{parts:[{text:"第二段"}]},finishReason:"STOP"}],
+            usageMetadata:{promptTokenCount:10,candidatesTokenCount:5,totalTokenCount:15}},
+        ]},
+      {provider:"anthropic",model:"claude-test",env:{ANTHROPIC_API_KEY:"test"},
+        records:[
+          {type:"message_start",message:{usage:{input_tokens:10,output_tokens:0}}},
+          {type:"content_block_delta",delta:{type:"thinking_delta",thinking:"隱藏"}},
+          {type:"content_block_delta",delta:{type:"text_delta",text:"第一段"}},
+          {type:"content_block_delta",delta:{type:"text_delta",text:"第二段"}},
+          {type:"message_delta",delta:{stop_reason:"end_turn"},usage:{output_tokens:5}},
+          {type:"message_stop"},
+        ]},
+    ];
+    for (const {provider,model,env,records} of fixtures) {
+      globalThis.fetch = async (_url, init) => {
+        assert.equal(JSON.parse(init.body).stream,true);
+        return new Response(toEvents(records),{headers:{"content-type":"text/event-stream"}});
+      };
+      const deltas=[];
+      const streamed=await providerCall(env,provider,model,messages,100,null,"","chat",
+        undefined,undefined,undefined,delta=>deltas.push(delta));
+      assert.deepEqual(deltas,["第一段","第二段"]);
+      assert.equal(streamed.text,"第一段第二段");
+      assert.equal(streamed.input,10);
+      assert.equal(streamed.output,5);
+      assert.equal(streamed.ok,true);
+    }
+    const openrouter = fixtures[0];
+    globalThis.fetch = async () => new Response(toEvents(openrouter.records.slice(0,-1)),
+      {headers:{"content-type":"text/event-stream"}});
+    const interrupted=await providerCall(openrouter.env,openrouter.provider,openrouter.model,messages,
+      100,null,"","chat",undefined,undefined,undefined,()=>{});
+    assert.equal(interrupted.ok,false);
+    assert.equal(interrupted.text,"");
+    assert.equal(interrupted.billingUsage.providerCostMicrousd,321);
+    assert.equal(interrupted.attemptCount,1);
+
+    let continueAfterCancel;
+    let waitUntil;
+    const disconnected=streamChat(async emit=>{
+      emit("第一段");
+      await new Promise(resolve=>{continueAfterCancel=resolve;});
+      emit("第二段");
+      return jsonResponse({content:"第一段第二段",usage:{charged_microusd:321}});
+    },{waitUntil(pending){waitUntil=pending;}});
+    const browser=disconnected.body.getReader();
+    const preview=new TextDecoder().decode((await browser.read()).value);
+    assert.match(preview,/event: delta\ndata: "第一段"/);
+    await browser.cancel();
+    continueAfterCancel();
+    await waitUntil;
+
     const failure = providerFailureResponse(
       { category: "provider_http_error", upstreamStatus: 429 },
       "req-test"

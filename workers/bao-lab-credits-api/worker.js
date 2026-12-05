@@ -227,7 +227,8 @@ export default {
   },
   async fetch(
     request,
-    env
+    env,
+    context
   ) {
     const origin =
       validOrigin(
@@ -439,7 +440,8 @@ export default {
           await chatRoute(
             request,
             env,
-            db
+            db,
+            context
           );
       }
 

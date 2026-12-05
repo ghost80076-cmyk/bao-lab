@@ -1,3 +1,5 @@
+import { readProviderChatStream } from "./chat-stream.js";
+
 import {
   fail,
 } from "./http.js";
@@ -815,7 +817,8 @@ const WorkerProviderTransport = (() => {
     requestKind = "chat",
     responseFormat = undefined,
     pricingSnapshot = undefined,
-    visionPlan = undefined
+    visionPlan = undefined,
+    emit = undefined
   ) {
     let attemptCount = 0;
     const fetchGeneration = (...args) => { attemptCount += 1; return fetch(...args); };
@@ -831,6 +834,7 @@ const WorkerProviderTransport = (() => {
         model
       );
   
+    const streaming = requestKind === "chat" && typeof emit === "function";
     const vision = requestKind === "vision";
     // The HTTP route is not enabled yet. This internal transport is usable
     // only after a server-verified reservation for the exact selected route.
@@ -961,6 +965,7 @@ const WorkerProviderTransport = (() => {
   
                 max_output_tokens:
                   maxOutput,
+                ...(streaming ? { stream: true } : {}),
   
                 openrouter_provider:
                   openRouterGuard
@@ -1017,7 +1022,7 @@ const WorkerProviderTransport = (() => {
                   maxOutput,
   
                 stream:
-                  false,
+                  streaming,
   
                 provider:
                   openRouterGuard
@@ -1195,6 +1200,7 @@ const WorkerProviderTransport = (() => {
             {
               model,
               payload,
+              ...(streaming ? { stream: true } : {}),
             }
           ),
       };
@@ -1250,11 +1256,7 @@ const WorkerProviderTransport = (() => {
   
         body:
           JSON.stringify(
-            anthropicPayload(
-              messages,
-              model,
-              maxOutput
-            )
+            { ...anthropicPayload(messages, model, maxOutput), stream: streaming }
           ),
       };
     }
@@ -1553,25 +1555,21 @@ const WorkerProviderTransport = (() => {
     }
   
     let data;
-  
+    let incomplete = false;
     try {
-      data =
-        await response.json();
-    }
-  
-    catch {
+      if (streaming && response.body && /^text\/event-stream\b/i.test(response.headers.get("content-type") || "")) {
+        ({ data, incomplete } = await readProviderChatStream(response, provider, emit));
+      } else {
+        data = await response.json();
+      }
+    } catch {
       return {
-        route,
-        attemptCount,
-        elapsedMs: Math.max(0, Date.now() - transportStartedAt),
-        ok:
-          false,
-  
-        category:
-          "provider_invalid_json",
+        route, attemptCount, elapsedMs: Math.max(0, Date.now() - transportStartedAt),
+        ok: false, category: "provider_invalid_json",
       };
     }
-  
+    const failureCategory = incomplete ? "provider_network_error" : "provider_empty_text";
+
     if (
       provider ===
       "openrouter"
@@ -1712,8 +1710,7 @@ const WorkerProviderTransport = (() => {
           null,
         ...(vision ? {mediaUsage:normalizeHostedVisionUsage(provider,data)} : {billingUsage:normalizeHostedVisionUsage(provider,data)}),
 
-        category:
-          "provider_empty_text",
+        category: failureCategory,
         finishReason: finishReason || null,
         candidateFinishReason: finishReason || null,
         blockedStage: ["SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "CONTENT_FILTER"].includes(finishReason)
@@ -1794,6 +1791,8 @@ const WorkerProviderTransport = (() => {
           !!text.trim(),
   
         generationId: data.id || null,
+        ...(streaming && [input, freshInput, cached, cacheWrite, output, reasoning].every(Number.isSafeInteger)
+          ? { billingUsage: { input, freshInput, cached, cacheWrite, output, reasoning } } : {}),
         text,
         input,
         freshInput,
@@ -1805,8 +1804,7 @@ const WorkerProviderTransport = (() => {
         providerCost:
           null,
   
-        category:
-          "provider_empty_text",
+        category: failureCategory,
   
         finishReason:
           String(
@@ -1933,7 +1931,7 @@ const WorkerProviderTransport = (() => {
       providerCost:
         null,
   
-      category: "provider_empty_text",
+      category: failureCategory,
       requestBytes,
       transportTimeoutMs,
       responseShape,
