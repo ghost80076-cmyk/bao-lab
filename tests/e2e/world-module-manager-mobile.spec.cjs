@@ -123,7 +123,7 @@ test('mobile world module manager puts active story modules before presets and g
     technicalIdHidden: true
   });
 
-  await dialog.getByRole('button', { name:'＋ 自訂模組' }).click();
+  await dialog.getByRole('button', { name:'新增自訂模組' }).click();
   await expect(dialog.locator('[data-custom-id]')).toHaveCount(1);
   await expect(dialog.locator('[data-custom-id] [data-custom-prop="label"]')).toBeVisible();
 });
