@@ -257,7 +257,7 @@ body{min-height:100vh;background:#101118;color:#f5f1ff}
       '<label>作者公開簡介<textarea name="author_bio" maxlength="1200" rows="3" placeholder="選填">'+esc(bio)+'</textarea></label>'+
       '<div class="yb-support-editor">'+
         '<div class="yb-support-head"><div><b>外部支持方式</b><p class="yb-note">最多 5 個 HTTPS 公開連結。玩家會直接前往作者提供的頁面；夜灣不代收、不轉金流、不抽成。</p></div>'+
-        '<button class="yb-secondary" id="author-add-support" type="button">＋ 新增支持方式</button></div>'+
+        '<button class="yb-secondary" id="author-add-support" type="button">新增支持方式</button></div>'+
         '<div class="yb-support-list" id="author-support-list">'+supportLinks.map(supportRowMarkup).join("")+'</div>'+
       '</div>'+
       '<div class="yb-actions"><button class="yb-primary" type="submit">'+(claimed?"送出作者資料更新 PR":"建立作者身份並送出公開資料 PR")+'</button>'+publicLink+'</div>'+
