@@ -1,10 +1,12 @@
-// Internal adapter only; no live dispatcher or wallet authorization is wired here.
+// Hosted speech adapter; the shared media release, wallet, and route checks run before dispatch.
 // Callers must provide a trusted model contract, deadline signal and an authorized fetch.
 // The result is not a billing confirmation and must not be delivered before settlement.
 // API: https://openrouter.ai/blog/tutorials/text-to-speech/
 export function prepareSpeechRequest(config,body){
   if(!config || config.provider!=="openrouter" || typeof config.model!=="string" ||
      !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/.test(config.model) ||
+     typeof config.speech_upstream!=="string" || !/^[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)?$/.test(config.speech_upstream) ||
+     config.speech_upstream.length>100 ||
      !Array.isArray(config.voices) || !Number.isSafeInteger(config.maxInputBytes) ||
      config.maxInputBytes<1 || config.maxInputBytes>12000 ||
      !Number.isSafeInteger(config.maxAudioBytes) || config.maxAudioBytes<1 ||
@@ -18,7 +20,7 @@ export function prepareSpeechRequest(config,body){
   try {size=encodeURIComponent(body.input).replace(/%[0-9A-F]{2}/g,"x").length;}
   catch{return null;}
   if(size>config.maxInputBytes)return null;
-  return {payload:{model:config.model,voice:body.voice,input:body.input,response_format:"mp3"},
+  return {payload:{model:config.model,voice:body.voice,input:body.input,response_format:"mp3",provider:{only:[config.speech_upstream],allow_fallbacks:false}},
     maxAudioBytes:config.maxAudioBytes,inputBytes:size};
 }
 async function boundedSpeechBytes(response,limit){
