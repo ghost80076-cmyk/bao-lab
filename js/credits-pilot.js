@@ -445,6 +445,9 @@
     const outputCap = kind === 'summary' && upstreamProvider === 'gemini' ? 16384 : 8192;
     const maxOutput = Number.isFinite(requested) ? Math.max(1, Math.min(outputCap, Math.floor(requested))) : Math.min(6144, outputCap);
     const responseFormat = upstreamProvider === "gemini" ? API.memoryResponseFormat?.(config) : undefined;
+    const task = API.requestTask?.(config);
+    const streaming = config.stream === true && typeof config.onDelta === "function" &&
+      kind === "chat" && ["story", "regenerate", "rewrite"].includes(task);
     let response;
     try {
       const headers = { "Content-Type": "application/json" };
@@ -458,7 +461,8 @@
           provider: upstreamProvider,
           model: config.model,
           request_kind: kind,
-          request_task: API.requestTask?.(config),
+          request_task: task,
+          ...(streaming ? { stream: true } : {}),
           messages: cleaned,
           max_output_tokens: maxOutput,
           ...(responseFormat ? { response_format: responseFormat } : {}),
@@ -469,10 +473,30 @@
       API.observeRequest?.(config, 'http', { status: response.status });
     } catch (error) { API.observeRequest?.(config, 'network', { aborted: error?.name === 'AbortError' }); throw API.networkError(error); }
     let data;
-    try { data = await response.json(); }
-    catch { throw new Error(`夜灣 後端回傳了無法解析的內容（HTTP ${response.status}）。`); }
-    if (!response.ok) {
-      if (response.status === 401 && data?.error === "unauthorized") clearAccountSessionHint();
+    let status = response.status;
+    if (streaming && response.ok && API.isEventStream(response)) {
+      let fullText = "";
+      let final;
+      await API.readSSE(response, ({ event, data: raw }) => {
+        if (final || !["delta", "result"].includes(event)) return;
+        const payload = API.parseStreamJSON(raw, "夜灣燈火");
+        if (event === "delta" && typeof payload === "string") {
+          fullText += payload;
+          config.onDelta(payload, fullText);
+        } else if (event === "result" && payload && Number.isInteger(payload.status) &&
+          payload.status >= 200 && payload.status <= 599 && payload.body &&
+          typeof payload.body === "object") {
+          final = payload;
+        }
+      });
+      API.assertStreamComplete(final, "夜灣燈火");
+      ({ status, body: data } = final);
+    } else {
+      try { data = await response.json(); }
+      catch { throw new Error(`夜灣後端回傳了無法解析的內容（HTTP ${status}）。`); }
+    }
+    if (status < 200 || status >= 300) {
+      if (status === 401 && data?.error === "unauthorized") clearAccountSessionHint();
       // Only a server-reported direct route identifies the actual provider.
       // The model catalog describes defaults; an admin override can change them.
       const name = data?.route === "direct_openrouter" ? "OpenRouter"
@@ -488,6 +512,7 @@
             ? `${name} 的上游供應商目前限流或容量不足，與你的夜灣燈火餘額無關。`
             : `${name} 回報速率或配額限制，與你的夜灣燈火餘額無關。`;
       const errors = {
+        hosted_stream_failed: "夜灣燈火的串流中途結束，請先確認消耗紀錄。",
         unauthorized: "登入已失效，請重新登入夜灣帳號。",
         insufficient_credits: "舊版測試額度不足，請向管理員補充額度。",
         insufficient_wallet_balance: "夜灣燈火不足，請添燈後再試。",
@@ -532,7 +557,7 @@
         google_bad_request_invalid_error_payload: "AWS Gemini 中繼回傳了無法辨識的錯誤格式，請管理員檢查 Relay 日誌。",
         origin_not_allowed: "目前網站網址不在 Worker 的允許來源清單。"
       };
-      const detail = errors[data?.error] || `夜灣 後端錯誤（HTTP ${response.status}；${String(data?.error || 'unknown').slice(0, 80)}）。`;
+      const detail = errors[data?.error] || `夜灣 後端錯誤（HTTP ${status}；${String(data?.error || 'unknown').slice(0, 80)}）。`;
       const diagnosticId = /^[0-9a-f-]{36}$/.test(data?.request_id || '') ? `（診斷編號：${data.request_id}）` : '';
       const googleStatus = ['INVALID_ARGUMENT', 'FAILED_PRECONDITION', 'PERMISSION_DENIED', 'UNAUTHENTICATED',
         'RESOURCE_EXHAUSTED', 'NOT_FOUND', 'UNAVAILABLE'].includes(data?.provider_status)

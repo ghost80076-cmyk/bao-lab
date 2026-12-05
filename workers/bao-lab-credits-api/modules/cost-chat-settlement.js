@@ -74,7 +74,8 @@ async function costUsdChatRoute(
   env,
   db,
   player,
-  body
+  body,
+  emit
 ) {
   if (
     !player
@@ -323,7 +324,9 @@ async function costUsdChatRoute(
       sessionId,
       kind,
       responseFormat,
-      config
+      config,
+      undefined,
+      emit
     );
 
   result.requestTask = body?.request_task;

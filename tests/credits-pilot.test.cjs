@@ -6,7 +6,7 @@ const path = require('node:path');
 const code = fs.readFileSync(path.join(__dirname, '../js/credits-pilot.js'), 'utf8');
 const siteLoader = fs.readFileSync(path.join(__dirname, '../js/site-ui.js'), 'utf8');
 const siteHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-assert.match(siteLoader, /loadBAOScript\("js\/credits-pilot\.js\?v=11"\)/,
+assert.match(siteLoader, /loadBAOScript\("js\/credits-pilot\.js\?v=12"\)/,
   "Hosted credits must actually load before relying on its production error handler");
 const lazyLoaderVersion = siteHtml.match(/js\/site-ui\.js\?v=(\d+)/);
 assert(lazyLoaderVersion && Number(lazyLoaderVersion[1]) >= 166,
@@ -625,4 +625,36 @@ test('hosted media discovery, native Vision confirmation, cancel and uncertain r
  await assert.rejects(()=>s.api.send({...cfg,__storyImageTicket:{}},picture),/待核對/);
  assert.equal(s.calls.filter(x=>x[0].endsWith('/media/vision')).length,2,'no automatic retry');
  member=false;await pilot.refreshMediaAccess();assert.equal(pilot.hostedVisionAvailable(cfg),false);
+});
+
+test('hosted story previews arrive before settlement and interrupted previews are never returned as final', async()=>{
+ const s=build();
+ const realAPI=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../js/api.js'),'utf8')+'\nAPI',{TextDecoder});
+ Object.assign(s.api,Object.fromEntries(['requestTask','isEventStream','readSSE','parseStreamJSON','assertStreamComplete'].map(key=>[key,realAPI[key]])));
+ const encoder=new TextEncoder();
+ let output;
+ s.context.fetch=async(url,opt)=>{
+   s.calls.push([url,opt]);
+   return new Response(new ReadableStream({start(controller){output=controller;}}),{headers:{'content-type':'text/event-stream'}});
+ };
+ let first;
+ const visible=new Promise(resolve=>{first=resolve;});
+ const request=s.api.send({...cfg,stream:true,onDelta:(_,text)=>first(text)},msgs);
+ while(!output) await new Promise(resolve=>setImmediate(resolve));
+ output.enqueue(encoder.encode('event: delta\ndata: "先看到"\n\n'));
+ assert.equal(await visible,'先看到');
+ assert.equal(JSON.parse(s.calls[0][1].body).stream,true);
+ output.enqueue(encoder.encode('event: result\ndata: {"status":200,"body":{"content":"先看到，再完成","usage":{"charged_microusd":321}}}\n\n'));
+ output.close();
+ const result=await request;
+ assert.equal(result.text,'先看到，再完成');
+ assert.equal(result.credits.charged_microusd,321);
+
+ output=undefined;
+ const interruption=s.api.send({...cfg,stream:true,onDelta:()=>{}},msgs);
+ while(!output) await new Promise(resolve=>setImmediate(resolve));
+ output.enqueue(encoder.encode('event: delta\ndata: "沒生成完"\n\n'));
+ output.close();
+ await assert.rejects(interruption,{code:'BAO_STREAM_PROTOCOL'});
+ assert.equal(s.calls.length,2);
 });

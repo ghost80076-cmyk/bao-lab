@@ -1,3 +1,5 @@
+import { streamChat } from "./chat-stream.js";
+
 import {
   COST_BILLING_MODE,
 } from "./billing-constants.js";
@@ -37,7 +39,8 @@ const WorkerChatDispatch = (() => {
 async function chatRoute(
   request,
   env,
-  db
+  db,
+  context
 ) {
   const player =
     await playerFor(
@@ -60,26 +63,16 @@ async function chatRoute(
       request
     );
 
-  return (
-    billingModeForPlayer(
-      env,
-      player
-    ) ===
-    COST_BILLING_MODE
-  )
-    ? costUsdChatRoute(
-        request,
-        env,
-        db,
-        player,
-        body
-      )
-    : legacyChatRoute(
-        request,
-        env,        db,
-        player,
-        body
-      );
+  const useWallet = billingModeForPlayer(env, player) === COST_BILLING_MODE;
+  const run = emit => useWallet
+    ? costUsdChatRoute(request, env, db, player, body, emit)
+    : legacyChatRoute(request, env, db, player, body, emit);
+  const stream = body?.stream === true && body.request_kind === "chat" &&
+    ["story", "regenerate", "rewrite"].includes(body.request_task);
+  if (stream && context?.waitUntil) {
+    return streamChat(run, context);
+  }
+  return run();
 }
 
   // The public handler is intentionally fail-closed until the real provider

@@ -52,7 +52,8 @@ async function legacyChatRoute(
   env,
   db,
   player,
-  body
+  body,
+  emit
 ) {
   const kind =
     body?.request_kind ||
@@ -309,7 +310,10 @@ async function legacyChatRoute(
       player,
       sessionId,
       kind,
-      responseFormat
+      responseFormat,
+      undefined,
+      undefined,
+      emit
     );
 
   result.requestTask = body?.request_task;
