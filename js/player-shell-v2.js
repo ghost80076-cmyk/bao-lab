@@ -294,12 +294,20 @@
           </div>
         </details>
 
+        <section class="bao-player-panel" aria-labelledby="bao-privacy-title">
+          <h2 id="bao-privacy-title">隱私與資料控制</h2>
+          <p>登入與本機存檔依功能使用必要的瀏覽器儲存；遊玩統計由你選擇，不影響遊玩。</p>
+          <label><input type="checkbox" data-usage-signals> 協助改善遊玩體驗（不傳送對話）</label>
+          <p>預設關閉；僅回報遊玩節點，不含作品、模型、帳號或聊天內容。</p>
+          <a class="secondary" href="privacy#browser-storage">隱私權政策與瀏覽器儲存</a>
+        </section>
         <aside class="bao-player-privacy-note">
           <b>故事預設留在這台裝置。</b>
           <span>不登入也能使用自己的模型連線、本機角色與本機故事；選用 Google Drive 備份也不會同步 API Key。</span>
         </aside>
       </div>`;
     main.appendChild(section);
+    window.BAOUsageSignals?.syncControls?.();
 
     section.querySelector('[data-bao-player-action="stories"]')?.addEventListener("click", openStoryLibrary);
     section.querySelector('[data-bao-player-action="resume"]')?.addEventListener("click", resumeStory);

@@ -62,3 +62,26 @@ test('admin usage report requires authentication and stays readable on mobile',a
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   await page.screenshot({path:test.info().outputPath('usage-signals-admin-mobile.png'),fullPage:true});
 });
+
+test('My privacy control shares existing opt-in and sends nothing just by visiting or changing it', async({page})=>{
+  let packets=0;
+  await page.route('https://api.yorubay.com/usage-signals',async route=>{packets++;await route.fulfill({status:204});});
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await page.waitForFunction(()=>window.BAOPlayerShellV2 && window.BAOUsageSignals);
+  await page.locator('[data-player-nav="me"]').click();
+  const control=page.locator('#me-view [data-usage-signals]');
+  await expect(control).toBeVisible();
+  await expect(control).not.toBeChecked();
+  await control.check();
+  await expect(page.locator('footer [data-usage-signals]')).toBeChecked();
+  await page.reload();
+  await page.waitForFunction(()=>window.BAOPlayerShellV2 && window.BAOUsageSignals);
+  await page.locator('[data-player-nav="me"]').click();
+  await expect(control).toBeChecked();
+  await control.uncheck();
+  await expect(page.locator('footer [data-usage-signals]')).not.toBeChecked();
+  await page.evaluate(()=>BAOUsageSignals.flush());
+  expect(packets).toBe(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});

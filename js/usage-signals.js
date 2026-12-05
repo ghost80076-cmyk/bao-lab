@@ -52,7 +52,7 @@
       input.disabled = Boolean(root.navigator?.globalPrivacyControl || root.navigator?.doNotTrack === '1');
     });
   }
-  root.BAOUsageSignals = Object.freeze({enabled, setEnabled, mark, flush});
+  root.BAOUsageSignals = Object.freeze({enabled, setEnabled, mark, flush, syncControls});
   root.addEventListener('pagehide', flush);
   root.addEventListener('storage', event=>{ if (event.key === preferenceKey || event.key === null) { if (!enabled()) pending.clear(); syncControls(); } });
   root.document?.addEventListener('change', event=>{
