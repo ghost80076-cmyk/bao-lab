@@ -14,17 +14,17 @@ assert(memoryWorkbenchSource.includes('data-summary-mode-notice'));
 assert(siteUI.includes('js/world-state-cost.js?v=14'));
 assert(siteUI.includes('js/provider-policy-guard.js?v=1'), 'policy circuit must load before hosted transport');
 assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=12'));
-assert(index.includes('src="js/site-ui.js?v=273"'), 'story lifecycle loader must use refreshed site UI');
+assert(index.includes('src="js/site-ui.js?v=274"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/google-drive-sync.js?v=7'), 'Drive reconnect identity guard must use refreshed sync script');
-assert(siteUI.includes('js/chat-tool-navigation.js?v=23'), 'tool search must use refreshed navigation');
-assert(siteUI.includes('js/mobile-reading-layout.js?v=32'), 'mobile tools must use refreshed shortcuts');
+assert(siteUI.includes('js/chat-tool-navigation.js?v=24'), 'tool search must use refreshed navigation');
+assert(siteUI.includes('js/mobile-reading-layout.js?v=33'), 'mobile tools must use refreshed shortcuts');
 assert(siteUI.includes('js/story-control-center.js?v=17'), 'story overview must use refreshed common controls');
 assert(siteUI.includes('loadBAOScript("js/story-branches.js?v=8")'), 'reader positioning must use the refreshed branch script');
 assert(index.includes('src="js/app.js?v=23"'));
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-memory"'), 'chapter workbench must not block story sends');
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-recall"'), 'optional recall must not block story sends');
 assert(siteUI.indexOf('js/episodic-memory.js?v=6') < siteUI.indexOf('js/chapter-memory-recall.js?v=1'), 'chapter recall must follow knowledge resolver');
-assert(siteUI.indexOf('js/chapter-memory-core.js?v=1') < siteUI.indexOf('js/memory-workbench-simplify.js?v=8'), 'chapter dependency must load before simplified workbench');
+assert(siteUI.indexOf('js/chapter-memory-core.js?v=1') < siteUI.indexOf('js/memory-workbench-simplify.js?v=9'), 'chapter dependency must load before simplified workbench');
 assert(siteUI.includes('js/full-story-memory-rebuild.js?v=6'));
 const appSource = read("js/app.js");
 const bridge = read("js/global-bridge.js");
@@ -66,7 +66,7 @@ increasing(index, [
   'src="js/app.js',
   // Install the base prompt before chat-markup can asynchronously wrap it.
   'src="js/character-ui.js?v=9"',
-  'src="js/chat-markup.js?v=11"',
+  'src="js/chat-markup.js?v=10"',
   'src="js/story-maintenance-lock.js?v=2"',
   'src="js/site-ui.js'
 ], "core script");
@@ -81,7 +81,7 @@ increasing(siteUI, [
   'loadBAOScript("js/three-realms-events-core.js?v=6")',
   'loadBAOScript("js/world-modules.js?v=12")',
   'loadBAOScript("js/character-status-templates.js?v=1")',
-  'loadBAOScript("js/character-status-ui.js?v=13")',
+  'loadBAOScript("js/character-status-ui.js?v=14")',
   'loadBAOScript("js/world-state-hook.js?v=8")'
 ], "world-state extension");
 
@@ -263,7 +263,7 @@ assert.match(
   "world-state-hook must continue to load state-tracker-repairs"
 );
 
-assert(siteUI.includes("js/story-persona-manager.js?v=21"), "preferred persona must load refreshed manager");
+assert(siteUI.includes("js/story-persona-manager.js?v=22"), "preferred persona must load refreshed manager");
 assert.ok(siteUI.indexOf("three-realms-story-actor-pack.js") < siteUI.indexOf("story-persona-manager.js"), "Three Realms archetypes must load before the character picker");
 
 console.log("frontend-extension-contract: load order and wrapper guards ok");
