@@ -1273,6 +1273,7 @@
     document.body.appendChild(wrap);
     wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
     libraryScreen(wrap.querySelector(".story-tools-main"));
+    window.BAOBackNavigation?.track(wrap, dismiss);
     if (wrap.__baoLibraryReturnFocus) {
       const dialog = wrap.querySelector('[role="dialog"]');
       dialog.tabIndex = -1;
@@ -1365,6 +1366,15 @@
     wrap.innerHTML = '<section class="story-tools-modal" role="dialog" aria-modal="true"><div class="story-tools-main"></div></section>';
     wrap.__baoReturnTo = options?.returnTo || window.BAOChatToolNavigation?.claimParent?.();
     document.body.appendChild(wrap);
+    window.BAOBackNavigation?.track(wrap, () => {
+      const host = wrap.querySelector('.story-tools-main');
+      const mode = wrap.dataset.storyToolsMode;
+      if (mode === 'detail' || mode === 'library') {
+        const back = host?.querySelector('[data-back]');
+        if (typeof back?.onclick === 'function') return back.onclick();
+      }
+      dismiss();
+    });
     wrap.addEventListener("click", event => { if (event.target === wrap) dismiss(); });
     home(wrap.querySelector(".story-tools-main"));
   };

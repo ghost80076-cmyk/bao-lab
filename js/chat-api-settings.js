@@ -261,6 +261,7 @@
     </section>`;
     if (!personal) backdrop.__baoReturnTo = window.BAOChatToolNavigation?.claimParent?.();
     document.body.appendChild(backdrop);
+    window.BAOBackNavigation?.track(backdrop, close);
     const form = backdrop.querySelector("form");
     const error = backdrop.querySelector(".bao-chat-api-error");
     const field = name => form.elements.namedItem(name);

@@ -313,7 +313,10 @@
     const character = App.activeCharacter;
     closeDrawer();
     const prior = pendingParent;
+    let restoredOnce = false;
     pendingParent = () => {
+      if (restoredOnce) return;
+      restoredOnce = true;
       if (!document.getElementById('chat-view')?.classList.contains('active') ||
           window.GameState?.current !== story || App.activeCharacter !== character) return;
       openDrawer({ overview: snapshot.overview });
@@ -373,6 +376,7 @@
 
   const mountDrawer = (backdrop, close) => {
     document.body.append(backdrop);
+    window.BAOBackNavigation?.track(backdrop, closeDrawer);
     [...document.body.children].filter(node => node !== backdrop && !node.matches('script, style, link'))
       .forEach(node => { backgroundInert.set(node, node.inert); node.inert = true; });
     if (backdrop.dataset.baoDesktopComposerEnhanced !== 'true') notifyControlCenter(true);

@@ -479,6 +479,7 @@
     document.body.appendChild(backdrop);
     const returnTo = window.BAOChatToolNavigation?.claimParent?.();
     const close = () => { backdrop.remove(); if (returnTo) returnTo(); else if (opener?.isConnected) opener.focus?.(); };
+    window.BAOBackNavigation?.track(backdrop, close);
     backdrop.querySelector("[data-close]").onclick = close;
     backdrop.addEventListener("click", event => { if (event.target === backdrop) close(); });
     backdrop.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
@@ -537,6 +538,7 @@
     document.body.appendChild(backdrop);
     const returnTo = window.BAOChatToolNavigation?.claimParent?.();
     const close = () => { backdrop.remove(); returnTo?.(); };
+    window.BAOBackNavigation?.track(backdrop, close);
     backdrop.querySelector("[data-close]").onclick = close;
     backdrop.addEventListener("click", event => { if (event.target === backdrop) close(); });
     backdrop.addEventListener("keydown", event => { if (event.key === "Escape") close(); });

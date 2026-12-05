@@ -624,13 +624,14 @@
     return `<article class="bao-library-card"><div><b>${esc(record.label || p.name || '未命名玩家角色')}</b><span>${esc(p.name || '未命名')} ${meta ? '· ' + esc(meta) : ''}</span><small>${librarySnippet(detail)}</small></div><div class="bao-library-card-actions"><button type="button" class="secondary" data-library-edit="${esc(record.id)}">編輯</button><details class="bao-library-more"><summary aria-label="更多人物操作">更多</summary><div class="bao-library-more-actions"><button type="button" class="secondary" data-person-json="${esc(record.id)}">下載 JSON</button><button type="button" class="secondary" data-person-txt="${esc(record.id)}">下載 TXT</button><button type="button" class="secondary" data-library-copy="${esc(record.id)}">複製</button><button type="button" class="secondary" data-library-delete="${esc(record.id)}">刪除</button></div></details></div></article>`;
   }
   function openLibrary(mode = 'player', options = {}) {
-    close();
+    close(false);
     libraryQueries.player = '';
     libraryQueries.actor = '';
     dialog = document.createElement('div');
     dialog.id = 'bao-actor-backdrop';
     dialog.innerHTML = `<section class="bao-actor-dialog bao-library-dialog" role="dialog" aria-modal="true" aria-labelledby="bao-library-title"><header><div><h2 id="bao-library-title">我的人物庫</h2><p class="note">人物保存在這台裝置。先在這裡捏好，開始故事前或故事進行中都能帶入。</p></div><button type="button" data-close aria-label="關閉">×</button></header><nav class="bao-library-tabs" aria-label="人物庫分類"><button type="button" data-library-mode="player">我的玩家角色</button><button type="button" data-library-mode="actor">我的 AI 人物 / NPC</button></nav><div id="bao-persona-library-body"></div></section>`;
     document.body.appendChild(dialog);
+    window.BAOBackNavigation?.track(dialog, close);
     dialog.querySelectorAll('[data-close]').forEach(button => button.onclick = close);
     dialog.addEventListener('click', event => {if (event.target === dialog) close();});
     dialog.querySelectorAll('[data-library-mode]').forEach(button => button.onclick = () => renderLibrary(button.dataset.libraryMode));
@@ -820,6 +821,7 @@
     dialog.innerHTML = `<section class="bao-actor-dialog" role="dialog" aria-modal="true" aria-labelledby="bao-actor-title"><header><h2 id="bao-actor-title">本故事的人物設定</h2><div class="bao-actor-head-actions"><button type="button" class="bao-actor-help" data-actor-help aria-label="人物設定說明" aria-expanded="false" aria-controls="bao-actor-intro">?</button><button type="button" data-close aria-label="關閉">×</button></div></header><p class="note bao-actor-intro" id="bao-actor-intro">「我的玩家人物」永遠由玩家自己控制；「AI 人物／NPC」才由 AI 演繹。這裡可以管理自己新增的人物與官方可攜角色，但不會開放作者原始角色、世界規則或核心提示給玩家編輯。</p><label class="bao-actor-target-label">編輯對象<select id="bao-actor-target"><option value="player">我的玩家人物</option><option value="host">AI 人物／NPC／官方可攜角色</option></select></label><div id="bao-actor-form"></div><p id="bao-actor-feedback" class="note" role="status"></p><footer><button type="button" class="secondary" data-close>取消</button><button type="button" class="secondary" data-add-more hidden>儲存並新增下一位</button><button type="button" class="primary" data-apply>儲存至本故事</button></footer></section>`;
     document.body.appendChild(dialog);
     dialog.__baoStoryPersonaOwner = GameState.current;
+    window.BAOBackNavigation?.track(dialog, () => { if (dialog?.dataset.savePending !== '1') close(); });
     dialog.__baoReturnTo = window.BAOChatToolNavigation?.claimParent?.();
     const selector = dialog.querySelector('#bao-actor-target');
     selector.value = target === 'host' ? 'host' : 'player';

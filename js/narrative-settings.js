@@ -527,6 +527,7 @@
     </section>`;
     wrap.__baoReturnTo = returnTo;
     document.body.appendChild(wrap);
+    window.BAOBackNavigation?.track(wrap, close);
     const initialValues = new Map([...wrap.querySelectorAll('[data-pref]')].map(el => [el, el.value]));
     const initialChecks = new Map([...wrap.querySelectorAll('[data-pref-check]')].map(el => [el, el.checked]));
     const initialTexts = new Map([...wrap.querySelectorAll('[data-pref-text]')].map(el => [el, el.value]));

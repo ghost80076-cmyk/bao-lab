@@ -5,7 +5,12 @@
   const core = window.BAOStoryExtensionsCore;
   const esc = value => App.escapeHTML(String(value ?? ""));
   const AUTHOR_PREFIX = "bao-lab:author-regex:v1:";
-  const close = () => document.querySelector(".story-extensions-backdrop")?.remove();
+  const close = (restore = true) => {
+    const root = document.querySelector(".story-extensions-backdrop");
+    const returnTo = root?.__baoReturnTo;
+    root?.remove();
+    if (restore !== false) returnTo?.();
+  };
 
   const ensureStyles = () => {
     if (document.querySelector('link[href^="css/story-extensions-center.css"]')) return;
@@ -306,7 +311,7 @@
       window.BAOFeedback?.notify?.("先進入一個故事，再查看故事擴充。", "error");
       return;
     }
-    close();
+    close(false);
     ensureStyles();
     const data = snapshot();
     const wrap = document.createElement("div");
@@ -341,7 +346,9 @@
           <small>設定包只搬移玩家可攜設定；不包含故事內容、世界狀態、API Key、作品 Regex 或作者授權。</small>
         </footer>
       </section>`;
+    wrap.__baoReturnTo = window.BAOChatToolNavigation?.claimParent?.();
     document.body.appendChild(wrap);
+    window.BAOBackNavigation?.track(wrap, close);
 
     // Presentation only: keep sources, storage, scope and permissions
     // accessible, but out of the initial card density for casual readers.
@@ -362,7 +369,7 @@
       button.addEventListener("click", () => {
         const action = ACTIONS[button.dataset.extensionAction];
         if (!action) return;
-        close();
+        close(false);
         window.setTimeout(action, 0);
       });
     });

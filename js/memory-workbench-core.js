@@ -250,6 +250,11 @@
     dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label','記憶工作台');
     wrap.__baoReturnTo = window.BAOChatToolNavigation?.claimParent?.();
     document.body.appendChild(wrap); render(wrap);
+    window.BAOBackNavigation?.track(wrap, () => {
+      const tab = wrap.querySelector('.memory-desk-tab.active')?.dataset.tab;
+      if (tab && tab !== 'context') return switchPane(wrap, 'context');
+      close();
+    });
     for (const node of document.body.children) {
       if (node === wrap) continue;
       backgroundInert.set(node,node.inert);node.inert = true;

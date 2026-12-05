@@ -268,6 +268,10 @@
     screen = $('div', 'bp-screen');
     const dismiss=button('×','close','bp-close');dismiss.setAttribute('aria-label','關閉手機');
     add(frame, screen, dismiss); add(overlay, frame); document.body.append(overlay); root = overlay;
+    window.BAOBackNavigation?.track(overlay, () => {
+      if (root !== overlay || document.querySelector('[data-image-dialog],.yoru-voice-dialog[open]')) return;
+      if (page === 'home' || page === 'lock') close(); else goBack();
+    });
     for (const node of document.body.children) {
       if (node === overlay) continue;
       backgroundInert.set(node, node.inert);

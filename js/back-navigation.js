@@ -75,10 +75,10 @@
       requestAnimationFrame(() => { if (current === id && activeView() === entry.view) window.scrollTo(0, entry.scroll); });
     } finally { replaying = false; schedule(); }
   };
-  const keepCurrent = () => {
+  const keepCurrent = (replace = false) => {
     const view = activeView();
     if (!view) return;
-    current = ++seq; views.set(current, capture(view)); write('view', current);
+    current = ++seq; views.set(current, capture(view)); write('view', current, replace);
   };
   App.wrapShowView('back-navigation:views', function(next, view, ...args) {
     init();
@@ -108,19 +108,26 @@
     }
     if (exiting) { keepCurrent(); return; }
     const entry = views.get(state.id);
-    if (!valid(entry)) { keepCurrent(); schedule(); return; }
+    if (!valid(entry)) {
+      // Do not replay a stale character, builder or story. Consume that old
+      // history record instead of repeatedly pushing a new trap entry.
+      keepCurrent(true); schedule(); return;
+    }
     if (activeView() === 'chat' && entry.view !== 'chat') {
       // Never bypass the existing durable-save exit gate. A draft must remain
       // in the current story rather than being discarded by hardware back.
       if (live() || document.getElementById('user-input')?.value.trim()) {
+        window.BAOFeedback?.notify?.('目前故事仍有未完成的操作，請先關閉工具或處理輸入草稿。', 'info');
         keepCurrent(); schedule(); return;
       }
       exiting = true; replaying = true;
       let ok = false;
       try { ok = await App.exitChat(); }
+      catch (_) { ok = false; }
       finally { exiting = false; replaying = false; }
       if (!ok) { keepCurrent(); schedule(); return; }
     }
+    if (state.kind === 'layer') write('view', state.id, true);
     restore(entry, state.id);
   });
   window.BAOBackNavigation = Object.freeze({track});
