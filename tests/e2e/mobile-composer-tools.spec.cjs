@@ -93,9 +93,9 @@ test('mobile composer keeps tools, input, AI assist and send in one row', async 
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole('button', { name: '目前設定', exact:true })).toBeVisible();
   await expect(drawer.locator('.bao-mobile-more > summary')).toBeVisible();
-  await expect(drawer.getByRole('button', { name: '◔ 上下文狀態' })).toBeHidden();
+  await expect(drawer.getByRole('button', { name: '上下文狀態' })).toBeHidden();
   await drawer.locator('.bao-mobile-more > summary').click();
-  await expect(drawer.getByRole('button', { name: '◔ 上下文狀態' })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: '上下文狀態' })).toBeVisible();
   const toolSearch = drawer.getByRole('searchbox', { name: '搜尋故事工具' });
   await expect(toolSearch).toBeVisible();
   await toolSearch.fill('快捷指令');
@@ -107,7 +107,7 @@ test('mobile composer keeps tools, input, AI assist and send in one row', async 
   await toolSearch.fill('');
   await expect(drawer.getByRole('button', { name: '目前設定', exact:true })).toBeVisible();
   await expect(drawer.locator('.bao-mobile-quick .bao-mobile-go-top')).toBeVisible();
-  await expect(drawer.getByRole('button', { name: '◔ 上下文狀態' })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: '上下文狀態' })).toBeVisible();
   await drawer.getByRole('button', { name: '關閉 ×', exact: true }).click();
 
   await inspire.click();
