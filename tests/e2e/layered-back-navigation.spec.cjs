@@ -182,12 +182,13 @@ test('world module closes back to extensions and then control center', async ({ 
   await page.evaluate(()=>BAOStoryControlCenter.open());
   const drawer=page.locator('#bao-chat-tool-drawer');
   await expect(drawer).toBeVisible();
-  await drawer.locator('.story-control-more > summary').click();
+  const more = drawer.locator('.story-control-more');
+  if (!await more.getAttribute('open') && !await more.evaluate(node=>node.open)) await more.locator('summary').click();
   await drawer.locator('[data-story-control-action="extensions"]').click();
   const extensions=page.locator('.story-extensions-backdrop');
   await expect(extensions).toBeVisible();
-  const inventory=extensions.locator('[data-extension-card="world"] .story-extension-inventory');
-  await inventory.locator('summary').click();
+  const inventory=extensions.locator('[data-extension-card="world"] [data-extension-meta]');
+  if (!await inventory.evaluate(node=>node.open)) await inventory.locator('summary').click();
   await extensions.locator('[data-extension-action="world"]').click();
   const manager=page.locator('.world-manager-backdrop');
   await expect(manager).toBeVisible();
