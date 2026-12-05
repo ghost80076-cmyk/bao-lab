@@ -34,6 +34,9 @@
       },
       "source": "author_default",
       "default_revision": 0
+    },
+    "discovery": {
+      "category": "female"
     }
   },
   "content": {
