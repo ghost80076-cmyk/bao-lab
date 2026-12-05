@@ -110,7 +110,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
     await expect(page.locator('#game-ui')).toBeHidden();
 
     await composerTools.click();
-    await page.getByRole('button', { name: '🧠 記憶' }).click();
+    await toolDialog.getByRole('button', { name: '記憶預覽', exact: true }).click();
     await expect(page.locator('#game-ui')).toBeVisible();
     await expect(page.locator('#chat-view .ui-tab[data-panel="memory"]')).toHaveClass(/active/);
 
