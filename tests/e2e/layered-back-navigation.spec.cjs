@@ -35,7 +35,7 @@ async function startMockStory(page, width) {
 for (const width of [390, 1280]) {
   test(`story management returns to its originating tool drawer at ${width}px`, async ({ page }) => {
     await startMockStory(page, width);
-    await page.waitForFunction(() => window.BAOStoryTools && document.querySelector('[data-bao-open="story-tools"]'));
+    await page.waitForFunction(() => window.BAOStoryTools && document.querySelector('#bao-chat-tool-groups [data-chat-tool-body="story"] [data-bao-open="story-tools"]')?.textContent.trim() === '故事庫與完整備份');
     await page.evaluate(() => {
       window.__backStory = GameState.current;
       window.__backMessages = JSON.stringify(Chat.messages);
@@ -43,15 +43,17 @@ for (const width of [390, 1280]) {
       BAOChatToolNavigation.openDrawer();
     });
     const drawer = page.locator('#bao-chat-tool-drawer');
-    await drawer.locator('#bao-tool-search').fill('故事管理');
-    await drawer.locator('.bao-chat-tool-proxy').filter({hasText:'故事管理'}).click();
+    await drawer.locator('#bao-tool-search').fill('故事庫與完整備份');
+    const entry = drawer.locator('details[data-chat-tool-group="story"] .bao-chat-tool-proxy').filter({hasText:'故事庫與完整備份'});
+    await expect(entry).toBeVisible();
+    await entry.click();
     const desk = page.locator('.story-tools-backdrop');
     await expect(desk).toBeVisible();
     await expect(drawer).toHaveCount(0);
     await desk.locator('.story-tools-close').click();
     await expect(desk).toHaveCount(0);
     await expect(drawer).toBeVisible();
-    await expect(drawer.locator('#bao-tool-search')).toHaveValue('故事管理');
+    await expect(drawer.locator('#bao-tool-search')).toHaveValue('故事庫與完整備份');
     await expect(drawer.locator('details[data-chat-tool-group="story"]')).toHaveAttribute('open','');
     await drawer.getByRole('button',{name:'關閉 ×',exact:true}).click();
     await expect(drawer).toHaveCount(0);
