@@ -167,16 +167,15 @@
     actions.dataset.creationRoutes = "1";
     actions.setAttribute("aria-label", "創作入口");
 
-    newCharacter.textContent = "＋ 角色作品";
+    newCharacter.textContent = "新增角色作品";
     newCharacter.dataset.creationRoute = "character";
     newCharacter.title = "建立以單一角色互動為主的新作品";
-    newCharacter.addEventListener("click", () => go("basic", true));
 
     const newWorld = document.createElement("button");
     newWorld.type = "button";
     newWorld.className = "secondary";
     newWorld.dataset.creationRoute = "world";
-    newWorld.textContent = "＋ 世界作品";
+    newWorld.textContent = "新增世界作品";
     newWorld.title = "建立多人物或持續運作世界的新作品";
     newWorld.addEventListener("click", async () => {
       const button = newWorld;
@@ -195,7 +194,7 @@
     opening.dataset.creationRoute = "opening";
     opening.textContent = "故事開場";
     opening.title = "編輯目前作品的第一幕";
-    opening.addEventListener("click", () => go("opening", true));
+    opening.addEventListener("click", () => { closeDraftLibrary(); go("opening", true); });
 
     const lore = document.createElement("button");
     lore.type = "button";
@@ -204,6 +203,7 @@
     lore.textContent = "世界書";
     lore.title = "編輯目前作品的背景資料與按需世界書";
     lore.addEventListener("click", () => {
+      closeDraftLibrary();
       if (!go("world")) return;
       const input = field("lore");
       input?.closest("details")?.setAttribute("open", "");
@@ -478,17 +478,22 @@
   installCreationRoutes();
   installEditDone();
 
-  // Native focus + scrolling, no hash changes (the fragment can identify a rehearsal draft).
-  const jumpTo = (buttonId, headingId) => {
-    document.getElementById(buttonId)?.addEventListener("click", () => {
-      const heading = document.getElementById(headingId);
-      if (!heading) return;
-      heading.focus({ preventScroll: true });
-      heading.scrollIntoView({ block: "start", behavior: "instant" });
-    });
-  };
-  jumpTo("studio-jump-library", "studio-library-heading");
-  jumpTo("studio-jump-editor", "studio-editor-heading");
+  // Keep the original draft nodes and action listeners; only presentation changes.
+  const libraryDialog = document.getElementById("studio-draft-library");
+  const libraryTrigger = document.getElementById("studio-jump-library");
+  function closeDraftLibrary() {
+    if (libraryDialog?.open) libraryDialog.close();
+  }
+  libraryTrigger?.addEventListener("click", () => {
+    if (!libraryDialog || libraryDialog.open) return;
+    const message = document.getElementById("studio-library-status");
+    if (message) message.textContent = document.getElementById("studio-status")?.textContent || "";
+    libraryDialog.showModal();
+    document.getElementById("studio-library-heading")?.focus({preventScroll:true});
+    window.BAOStudioBackNavigation?.track(libraryDialog,closeDraftLibrary);
+  });
+  document.getElementById("studio-jump-editor")?.addEventListener("click", closeDraftLibrary);
+  libraryDialog?.addEventListener("cancel", event => { event.preventDefault(); closeDraftLibrary(); });
 
   form.addEventListener("input", update);
   form.addEventListener("change", update);
