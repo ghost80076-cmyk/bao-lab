@@ -426,7 +426,8 @@ test.describe('YoruOS personal connection editor', () => {
       const dialog = page.locator('#bao-chat-api-backdrop[data-personal="1"]');
       const field = name => dialog.locator(`[name="${name}"]`);
       const open = async () => {
-        await launcher.click();
+        if (!await center.isVisible()) await launcher.click();
+        await expect(center).toBeVisible();
         await center.locator('[data-bao-personal-api]').click();
         await expect(dialog).toBeVisible();
       };
@@ -455,7 +456,8 @@ test.describe('YoruOS personal connection editor', () => {
       await expect(field('key')).toHaveValue('');
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
-      await expect(launcher).toBeFocused();
+      await expect(center).toBeVisible();
+      await expect(center.locator('[data-bao-services-close]')).toBeFocused();
       expect(await page.evaluate(() => JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
       expect(await page.evaluate(() => [JSON.stringify(localStorage),JSON.stringify(sessionStorage),document.body.innerHTML].some(s=>s.includes('SYNTHETIC_PERSONAL_YORUOS_KEY')))).toBe(false);
       await open();
@@ -475,7 +477,8 @@ test('personal image settings without a story: save, cancel, clear, navigation a
   const before=await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}));
   const posts=[];page.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
   const launcher=page.locator('#me-view [data-bao-player-action="services"]'),dialog=page.locator('#bao-personal-image-settings');
-  const open=async()=>{await launcher.click();await page.locator('[data-bao-personal-image]').click();await expect(dialog).toBeVisible();};
+  const hub=page.locator('#bao-personal-services');
+  const open=async()=>{if(!await hub.isVisible())await launcher.click();await expect(hub).toBeVisible();await page.locator('[data-bao-personal-image]').click();await expect(dialog).toBeVisible();};
   await open();await expect(dialog.locator('select').first()).toBeFocused();
   const bounds=await dialog.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(321);
   await dialog.getByLabel('圖片 API Key（只留在本頁，重載後需重填）').fill('SYNTHETIC_IMAGE_PERSONAL');
@@ -483,7 +486,7 @@ test('personal image settings without a story: save, cancel, clear, navigation a
   expect(await page.evaluate(()=>BAOImageGeneration.hasPersonal())).toBe(true);
   await open();await expect(dialog.locator('input[type=password]')).toHaveValue('');
   await dialog.getByLabel('圖片供應商',{exact:true}).selectOption('gemini');
-  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);
+  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(hub).toBeVisible();
   expect(await page.evaluate(()=>BAOImageGeneration.hasPersonal())).toBe(true);
   await open();await expect(dialog.getByLabel('圖片供應商',{exact:true})).toHaveValue('openai');
   await page.evaluate(()=>App.showView('home'));await expect(dialog).toHaveCount(0);
@@ -502,7 +505,8 @@ test('personal STT settings without a story preserve existing voice profiles and
   const before=await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}));
   const posts=[];page.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
   const launcher=page.locator('#me-view [data-bao-player-action="services"]'),d=page.locator('#bao-personal-stt');
-  const open=async()=>{await launcher.click();await page.locator('[data-bao-personal-stt]').click();await expect(d).toBeVisible();};
+  const hub=page.locator('#bao-personal-services');
+  const open=async()=>{if(!await hub.isVisible())await launcher.click();await expect(hub).toBeVisible();await page.locator('[data-bao-personal-stt]').click();await expect(d).toBeVisible();};
   await open();await expect(d.getByLabel('STT 接口網址')).toBeFocused();
   const bounds=await d.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(321);
   await d.getByLabel('STT 接口網址').fill('https://stt.example.invalid/v1/audio/transcriptions');
@@ -511,7 +515,7 @@ test('personal STT settings without a story preserve existing voice profiles and
   await d.getByRole('button',{name:'保存 STT 接口設定'}).click();await expect(d).toHaveCount(0);await expect(launcher).toBeFocused();
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay-custom-voice-v1')).stt)).toEqual({endpoint:'https://stt.example.invalid/v1/audio/transcriptions',model:'fixture-stt',language:'ja-JP'});
   await open();await expect(d.getByLabel('STT API Key（選填）')).toHaveValue('');
-  await d.getByLabel('STT 模型 ID').fill('unsaved');await page.keyboard.press('Escape');await expect(d).toHaveCount(0);
+  await d.getByLabel('STT 模型 ID').fill('unsaved');await page.keyboard.press('Escape');await expect(d).toHaveCount(0);await expect(hub).toBeVisible();
   await open();await expect(d.getByLabel('STT 模型 ID')).toHaveValue('fixture-stt');
   await page.evaluate(()=>App.showView('home'));await expect(d).toHaveCount(0);
   await page.evaluate(()=>App.showView('me'));await open();
@@ -531,7 +535,8 @@ test('personal TTS service without story does not replace role mappings or STT',
  const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay-custom-voice-v1')));
  const posts=[];page.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
  const launcher=page.locator('#me-view [data-bao-player-action="services"]'),d=page.locator('#bao-personal-tts');
- const open=async()=>{await launcher.click();await page.locator('[data-bao-personal-tts]').click();await expect(d).toBeVisible();};
+ const hub=page.locator('#bao-personal-services');
+  const open=async()=>{if(!await hub.isVisible())await launcher.click();await expect(hub).toBeVisible();await page.locator('[data-bao-personal-tts]').click();await expect(d).toBeVisible();};
  await open();await expect(d.getByLabel('TTS 接口網址')).toBeFocused();
  const bounds=await d.boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(321);
  await d.getByLabel('TTS 接口網址').fill('https://tts.example.invalid/v1/audio/speech');await d.getByLabel('TTS 模型 ID').fill('fixture');
@@ -539,7 +544,7 @@ test('personal TTS service without story does not replace role mappings or STT',
  await d.getByRole('button',{name:'保存 TTS 接口設定'}).click();await expect(d).toHaveCount(0);await expect(launcher).toBeFocused();
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay-custom-voice-v1')))).toEqual({...before,ttsService:{endpoint:'https://tts.example.invalid/v1/audio/speech',model:'fixture'}});
  await open();await expect(d.getByLabel('TTS API Key（選填）')).toHaveValue('');
- await d.getByLabel('TTS 模型 ID').fill('unsaved');await page.keyboard.press('Escape');await expect(d).toHaveCount(0);
+ await d.getByLabel('TTS 模型 ID').fill('unsaved');await page.keyboard.press('Escape');await expect(d).toHaveCount(0);await expect(hub).toBeVisible();
  await open();await expect(d.getByLabel('TTS 模型 ID')).toHaveValue('fixture');
  await page.evaluate(()=>App.showView('home'));await expect(d).toHaveCount(0);
  await page.evaluate(()=>App.showView('me'));await open();
@@ -597,6 +602,8 @@ test('personal media capability guidance never starts media, probes a provider o
  await expect(back).toBeFocused();
  await page.keyboard.press('Enter');
  await expect(shelf).toHaveCount(0);
+ await expect(center).toBeVisible();
+ await center.locator('[data-bao-services-close]').click();
  await expect(launcher).toBeFocused();
  expect(await page.evaluate(()=>JSON.stringify({game:GameState.current,config:App.config,messages:Chat.messages}))).toBe(before);
  expect(await page.evaluate(()=>window.__mediaRequests)).toBe(0);expect(requests).toEqual([]);
@@ -627,12 +634,13 @@ test('YoruOS P3e: personal service owners stay isolated across clear and reload'
   const stt=page.locator('#bao-personal-stt');
   const tts=page.locator('#bao-personal-tts');
   const open=async(kind,dialog)=>{
-    await launcher.click();
+    if (!await center.isVisible()) await launcher.click();
+    await expect(center).toBeVisible();
     await center.locator('[data-bao-personal-'+kind+']').click();
     await expect(dialog).toBeVisible();
   };
   const close=async dialog=>{
-    await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(launcher).toBeFocused();
+    await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(center).toBeVisible();await expect(center.locator('[data-bao-services-close]')).toBeFocused();
   };
   const owners=()=>page.evaluate(()=>({
     text:BAOChatAPISettings.hasPersonal(),image:BAOImageGeneration.hasPersonal(),
@@ -747,7 +755,9 @@ test('YoruOS P3e: personal text settings preserve independent story helpers', as
   const launcher=page.locator('#me-view [data-bao-player-action="services"]');
   const editor=page.locator('#bao-personal-api-form');
   const open=async()=>{
-    await launcher.click();
+    const hub=page.locator('#bao-personal-services');
+    if (!await hub.isVisible()) await launcher.click();
+    await expect(hub).toBeVisible();
     await page.locator('#bao-personal-services [data-bao-personal-api]').click();
     await expect(editor).toBeVisible();
   };
