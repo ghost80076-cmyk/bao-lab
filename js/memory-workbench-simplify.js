@@ -143,7 +143,7 @@
     pane.querySelector(".memory-pill")?.remove();
     pane.querySelectorAll(".memory-note-meta span:first-child").forEach(node => node.textContent = "只屬於目前故事");
     const add = pane.querySelector("[data-add-note]");
-    if (add) add.textContent = "＋ 新增必記事項";
+    if (add) add.textContent = "新增必記事項";
     if (add && !pane.querySelector("[data-memory-ai-helper]")) {
       const button = document.createElement("button");
       button.type = "button";
