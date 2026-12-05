@@ -478,7 +478,7 @@
       copyButton.title = "複製";
       copyButton.onclick = async () => {
         await clipboard(text);
-        copyButton.textContent = "✓";
+        copyButton.textContent = "已複製";
         setTimeout(() => { copyButton.textContent = "複製"; }, 900);
       };
       row.append(fill, copyButton);
