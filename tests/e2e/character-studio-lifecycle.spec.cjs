@@ -94,6 +94,7 @@ test('draft archive is reversible and does not delete the draft immediately', as
   await page.locator('[name="greeting"]').fill('港口的燈亮了。');
   await page.locator('#studio-save-draft').click();
 
+  await page.locator('#studio-jump-library').click();
   const archive = page.getByRole('button', { name: '封存草稿 封存測試作品' });
   page.once('dialog', dialog => dialog.accept());
   await archive.click();
@@ -157,6 +158,7 @@ for (const width of [320, 390]) {
     expect((await next.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await page.locator('#studio-save-draft').click();
     await expect(page.locator('#studio-status')).toContainText('草稿已儲存');
+    await page.locator('#studio-jump-library').click();
     const archive = page.getByRole('button', { name:'封存草稿 手機草稿操作驗收' });
     await expect(archive).toBeVisible();
     expect((await archive.boundingBox()).height).toBeGreaterThanOrEqual(44);
