@@ -173,13 +173,14 @@
     dialog.innerHTML = '<div class="explore-work-preview-panel">'
       + '<div class="explore-work-preview-media"><img data-explore-preview-image alt=""><span data-explore-preview-rating></span></div>'
       + '<div class="explore-work-preview-copy">'
+      + '<div class="explore-work-preview-scroll" role="region" aria-label="作品資訊" tabindex="0">'
       + '<div class="explore-work-preview-head"><div><h3 id="explore-work-preview-title" data-explore-preview-title></h3></div>'
-      + '<button type="button" class="text-button" data-explore-preview-close aria-label="關閉作品預覽">關閉</button></div>'
+      + '<button type="button" class="text-button" data-explore-preview-close aria-label="關閉作品預覽" autofocus>關閉</button></div>'
       + '<div class="explore-work-preview-meta" data-explore-preview-meta></div>'
       + '<button type="button" class="secondary explore-work-favorite" data-explore-work-favorite="" hidden></button>'
       + '<p class="explore-work-preview-description" data-explore-preview-description></p>'
       + '<div class="explore-work-preview-capabilities" data-explore-preview-capabilities></div>'
-      + '<div class="tags explore-work-preview-tags" data-explore-preview-tags></div>'
+      + '<div class="tags explore-work-preview-tags" data-explore-preview-tags></div></div>'
       + '<div class="explore-work-preview-actions"><button type="button" class="secondary" data-explore-preview-close>繼續瀏覽</button>'
       + '<a class="secondary" href="character-studio.html" data-explore-rehearsal-back hidden>返回創作室</a>'
       + '<button type="button" class="secondary" data-explore-preview-open>查看作品</button>'
@@ -314,6 +315,7 @@
       if (typeof dialog.showModal === "function") dialog.showModal();
       else dialog.setAttribute("open", "");
     }
+    dialog.querySelector(".explore-work-preview-scroll").scrollTop = 0;
     return true;
   };
 
