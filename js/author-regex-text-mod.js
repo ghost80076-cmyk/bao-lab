@@ -77,7 +77,7 @@
 
     const add = document.createElement('button');
     add.type = 'button';
-    add.textContent = '＋ 新增文字替換';
+    add.textContent = '新增文字替換';
 
     const commit = document.createElement('button');
     commit.type = 'button';

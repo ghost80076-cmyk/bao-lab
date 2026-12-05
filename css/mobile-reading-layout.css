@@ -760,3 +760,6 @@
     white-space:nowrap;
   }
 }
+
+/* Keep the compact composer footprint while showing explicit action names. */
+#chat-view.active .composer :is(#bao-mobile-composer-tools,#bao-mobile-composer-inspire,#bao-desktop-composer-tools,#bao-desktop-composer-inspire){font-size:13px!important;line-height:1.15!important;white-space:normal;overflow-wrap:anywhere;padding-inline:2px!important}

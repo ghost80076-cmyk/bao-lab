@@ -22,7 +22,7 @@ assert.equal(catalog.TEMPLATES.three_realms.fields.find(f=>f.key==='affinity_des
 assert(!asset('js/character-status-ui.js').includes('const TEMPLATES = {'), 'player must not retain a second catalog');
 assert(!asset('js/character-studio-status-templates-core.js').includes('const PRESETS = '), 'author must not retain old presets');
 const main = asset('js/site-ui.js');
-assert(main.indexOf('js/character-status-templates.js?v=1') < main.indexOf('js/character-status-ui.js?v=13'), 'player must load the shared catalog first');
+assert(main.indexOf('js/character-status-templates.js?v=1') < main.indexOf('js/character-status-ui.js?v=14'), 'player must load the shared catalog first');
 const studio = asset('character-studio.html');
 assert(studio.indexOf('js/character-status-templates.js?v=1') < studio.indexOf('js/character-studio-status-templates-core.js?v=2'), 'author must load the shared catalog first');
 

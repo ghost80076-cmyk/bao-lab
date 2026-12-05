@@ -123,7 +123,7 @@ test('mobile world module manager puts active story modules before presets and g
     technicalIdHidden: true
   });
 
-  await dialog.getByRole('button', { name:'＋ 自訂模組' }).click();
+  await dialog.getByRole('button', { name:'新增自訂模組' }).click();
   await expect(dialog.locator('[data-custom-id]')).toHaveCount(1);
   await expect(dialog.locator('[data-custom-id] [data-custom-prop="label"]')).toBeVisible();
 });
@@ -370,7 +370,7 @@ for (const width of [390, 1280]) {
     await page.evaluate(() => BAOChatToolNavigation.openDrawer());
     const drawer = page.getByRole('dialog',{name:'故事功能選單'});
     await expect(drawer).toBeVisible();
-    const group = drawer.locator('.bao-chat-tool-dialog-body > details').filter({hasText:'◇ 人物與世界'});
+    const group = drawer.locator('.bao-chat-tool-dialog-body > details').filter({hasText:'人物與世界'});
     await expect(group).toHaveCount(1);
     await group.locator('summary').click();
     const worldbook = group.getByRole('button',{name:/世界書/});

@@ -169,7 +169,7 @@
     if (card.querySelector('.bao-mod-fields')) return;
     const panel = document.createElement('section');
     panel.className = 'bao-mod-fields';
-    panel.innerHTML = '<div class="bao-mod-title"><b>自訂欄位</b><button type="button" class="secondary" data-mod-add>＋ 新增欄位</button></div><p class="note">欄位 ID 用英文；數值範圍和初始值可選填。清單模組的欄位屬於每一筆項目。</p><div data-mod-fields></div>';
+    panel.innerHTML = '<div class="bao-mod-title"><b>自訂欄位</b><button type="button" class="secondary" data-mod-add>新增欄位</button></div><p class="note">欄位 ID 用英文；數值範圍和初始值可選填。清單模組的欄位屬於每一筆項目。</p><div data-mod-fields></div>';
     card.appendChild(panel);
     renderRows(card, panel);
     panel.querySelector('[data-mod-add]').addEventListener('click', () => {

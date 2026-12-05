@@ -42,20 +42,20 @@ test('story quick commands fill the composer without sending and persist custom 
   await expect(drawer).toBeVisible();
   const common = drawer.locator('.bao-mobile-quick');
   await expect(drawer.locator('.bao-mobile-more')).not.toHaveAttribute('open', '');
-  await expect(common.getByRole('button', { name: '⌁ 快捷指令', exact: true })).toBeVisible();
-  await expect(common.getByRole('button', { name: '✦ 敘事設定', exact: true })).toBeVisible();
+  await expect(common.getByRole('button', { name: '快捷指令', exact: true })).toBeVisible();
+  await expect(common.getByRole('button', { name: '敘事設定', exact: true })).toBeVisible();
   await expect(drawer.locator('[data-tool-route="quick-commands"]')).toHaveCount(1);
   await expect(drawer.locator('[data-tool-route="narrative"]')).toHaveCount(1);
   const toolSearch = drawer.getByRole('searchbox', { name: '搜尋故事工具' });
   await toolSearch.fill('人設校正');
-  await expect(common.getByRole('button', { name: '⌁ 快捷指令', exact: true })).toBeVisible();
-  await expect(common.getByRole('button', { name: '✦ 敘事設定', exact: true })).toBeHidden();
+  await expect(common.getByRole('button', { name: '快捷指令', exact: true })).toBeVisible();
+  await expect(common.getByRole('button', { name: '敘事設定', exact: true })).toBeHidden();
   await toolSearch.fill('文風');
-  await expect(common.getByRole('button', { name: '✦ 敘事設定', exact: true })).toBeVisible();
-  await expect(common.getByRole('button', { name: '⌁ 快捷指令', exact: true })).toBeHidden();
+  await expect(common.getByRole('button', { name: '敘事設定', exact: true })).toBeVisible();
+  await expect(common.getByRole('button', { name: '快捷指令', exact: true })).toBeHidden();
   await toolSearch.fill('');
-  await expect(drawer.getByRole('button', { name: '⌁ 快捷指令' })).toBeVisible();
-  await drawer.getByRole('button', { name: '⌁ 快捷指令' }).click();
+  await expect(drawer.getByRole('button', { name: '快捷指令' })).toBeVisible();
+  await drawer.getByRole('button', { name: '快捷指令' }).click();
 
   let dialog = page.getByRole('dialog', { name: '快捷指令' });
   await expect(dialog).toBeVisible();
@@ -93,7 +93,7 @@ test('story quick commands fill the composer without sending and persist custom 
   await page.evaluate(() => { document.getElementById('user-input').value = ''; });
   await page.evaluate(() => window.BAOStoryQuickCommands.open());
   dialog = page.getByRole('dialog', { name: '快捷指令' });
-  await dialog.getByText('＋ 新增我的快捷指令').click();
+  await dialog.getByText('新增我的快捷指令').click();
   await dialog.locator('input[name="label"]').fill('慢慢推進');
   await dialog.locator('textarea[name="text"]').fill('放慢節奏，多寫人物反應，不替我做決定。');
   await dialog.getByRole('button', { name: '儲存快捷指令' }).click();
@@ -112,7 +112,7 @@ test('story quick commands fill the composer without sending and persist custom 
   await page.evaluate(() => window.BAOStoryQuickCommands.open());
   dialog = page.getByRole('dialog', { name: '快捷指令' });
   await expect(dialog.getByRole('button', { name: /校正角色演繹/ })).toBeVisible();
-  await dialog.getByText('＋ 新增我的快捷指令').click();
+  await dialog.getByText('新增我的快捷指令').click();
   await dialog.locator('[data-quick-scope="library"]').click();
   await dialog.locator('input[name="label"]').fill('跨故事測試');
   await dialog.locator('textarea[name="text"]').fill('依照人物自身語氣說話。');

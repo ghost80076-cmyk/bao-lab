@@ -14,7 +14,7 @@
     '<summary>初始 NPC 編輯器 · 人物／目標／關係（選填）</summary>',
     '<p class="note">直接編輯角色卡的初始 NPC 名冊，不建立另一份人物資料。世界書、人物狀態與頭像仍是各自獨立的設定。</p>',
     '<div class="studio-npc-list" data-npc-list></div>',
-    '<button type="button" class="secondary" data-npc-add>＋ 新增初始 NPC</button>',
+    '<button type="button" class="secondary" data-npc-add>新增初始 NPC</button>',
     '<section data-npc-fields hidden aria-label="編輯初始 NPC">',
     '<div class="studio-npc-grid">',
     '<label>人物姓名 *<input data-npc-field="name" maxlength="100" placeholder="例如：林曼"></label>',
