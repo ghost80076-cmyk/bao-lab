@@ -1175,7 +1175,8 @@
     const banner=$('div','bp-x-banner');
     const profile=$('div','bp-x-profile');
     const multiAccount=items.some(tweet=>tweet.authorId || tweet.authorName || tweet.authorHandle || tweet.replyTo);
-    if(multiAccount || (!ownerName() && !config.twitterHandle.trim())){
+    const explicitOwner=window.BAOPhonePlayerCore?.explicitOwner(App.activeCharacter?.phone_ui,ownerState)||ownerState?.modules?.phone_ui?.userName;
+    if(multiAccount || (!explicitOwner && !config.twitterHandle.trim())){
       add(profile,$('h2','','世界動態'),$('div','bp-muted','故事中的公開貼文與討論'));
     }else{
       add(profile,image(ownerAvatar(),'bp-profile-avatar',ownerName().slice(0,1)||'X'),
