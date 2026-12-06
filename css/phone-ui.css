@@ -356,11 +356,11 @@
 .bp-chat-page .bp-contact-presence{background:var(--bp-chat-panel);color:var(--bp-chat-secondary);font-size:11px;text-align:center;padding:4px 12px}
 .bp-chat-page .bp-thread{flex:1;min-height:0;height:auto;margin:0;padding:16px 10px;background:var(--bp-chat-bg);overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#524c60 transparent}
 .bp-chat-page .bp-chat-row[data-phone-message-index]{display:flex;align-items:flex-end;gap:6px;min-width:0;margin-bottom:13px}
-.bp-chat-page .bp-message-avatar{flex:0 0 34px;width:34px;height:34px;align-self:flex-start;margin-top:19px;border-radius:12px;object-fit:cover;font-size:14px}
-.bp-chat-page .bp-message-body{display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:calc(100% - 90px);min-width:0}
-.bp-chat-page .bp-sender{max-width:100%;font-size:11px;line-height:16px;color:var(--bp-chat-secondary)}
-.bp-chat-page .bp-message-time{flex:none;color:var(--bp-chat-secondary);font-size:10px;font-variant-numeric:tabular-nums;line-height:15px}
-.bp-chat-page .bp-chat-row[data-phone-message-index] .bp-bubble{display:block;width:fit-content;max-width:100%;padding:10px 12px;background:var(--bp-chat-received);border-radius:4px 15px 15px 15px;color:var(--bp-chat-text);font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.bp-chat-page .bp-message-avatar{flex:0 0 39px;width:39px;height:39px;align-self:flex-start;margin-top:20px;border-radius:12px;object-fit:cover;font-size:15px}
+.bp-chat-page .bp-message-body{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:calc(100% - 96px);min-width:0}
+.bp-chat-page .bp-sender{max-width:100%;font-size:12px;line-height:16px;color:var(--bp-chat-secondary)}
+.bp-chat-page .bp-message-time{flex:none;color:var(--bp-chat-secondary);font-size:11px;font-variant-numeric:tabular-nums;line-height:16px}
+.bp-chat-page .bp-chat-row[data-phone-message-index] .bp-bubble{display:block;width:fit-content;max-width:100%;padding:10px 12px;background:var(--bp-chat-received);border-radius:4px 15px 15px 15px;color:var(--bp-chat-text);font-size:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .bp-chat-page .bp-mine[data-phone-message-index]{flex-direction:row-reverse}
 .bp-chat-page .bp-mine[data-phone-message-index] .bp-message-body{align-items:flex-end;max-width:calc(100% - 52px)}
 .bp-chat-page .bp-mine[data-phone-message-index] .bp-bubble{background:var(--bp-chat-sent);border-radius:15px 4px 15px 15px}
@@ -380,6 +380,7 @@
 .bp-chat-page .bp-voice-bubble-title,.bp-chat-page .bp-voice-bubble-hint{grid-column:2;overflow-wrap:anywhere}
 .bp-chat-page .bp-voice-bubble-hint{color:var(--bp-chat-secondary);font-size:11px}
 .bp-chat-page .bp-voice-bubble>.bp-voice-transcript{grid-column:1 / -1}
+.bp-chat-page .bp-voice-source-note{display:block;margin-top:6px;font-size:11px;color:var(--bp-chat-secondary)}
 .bp-chat-page .bp-composer{position:static;margin:0;padding:6px;display:flex;align-items:center;gap:3px;flex:none;background:var(--bp-chat-panel);border-top:1px solid var(--bp-chat-line)}
 .bp-chat-page .bp-composer input[name=text]{flex:1;min-width:0;height:42px;border:1px solid #464355;border-radius:23px;background:#292936;color:var(--bp-chat-text);-webkit-text-fill-color:var(--bp-chat-text);caret-color:#d4c2f6;padding:0 12px;font-size:16px}
 .bp-chat-page .bp-composer input[name=text]::placeholder{color:var(--bp-chat-secondary);-webkit-text-fill-color:var(--bp-chat-secondary)}
@@ -397,4 +398,4 @@
 .bp-chat-page .bp-dm-photo{color:var(--bp-chat-text)}
 .bp-chat-page .bp-dm-photo .bp-muted{color:var(--bp-chat-secondary)}
 .bp-chat-page [hidden]{display:none!important}
-@media(max-width:350px){.bp-chat-page .bp-message-avatar{flex-basis:30px;width:30px;height:30px}.bp-chat-page .bp-thread{padding-inline:7px}.bp-chat-page .bp-message-body{max-width:calc(100% - 77px)}.bp-chat-page .bp-composer{gap:0;padding-inline:4px}}
+@media(max-width:350px){.bp-chat-page .bp-message-avatar{flex-basis:34px;width:34px;height:34px}.bp-chat-page .bp-thread{padding-inline:7px}.bp-chat-page .bp-message-body{max-width:calc(100% - 85px)}.bp-chat-page .bp-composer{gap:0;padding-inline:4px}}
