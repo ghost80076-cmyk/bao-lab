@@ -86,6 +86,8 @@ test('X, video call and Spotify remain purely optional interactive surfaces',asy
   await page.locator('[data-phone-action="accept"]').click();
   await expect(page.locator('[data-phone-duration]')).toBeVisible();
   await page.locator('[data-phone-action="hangup"]').click();
+  await expect(page.locator('.bp-ig-home')).toBeVisible();
+  await page.locator('.bp-home-handle').click();
   await expect(page.locator('.bp-apps')).toBeVisible();
   await page.locator('.bp-apps .bp-icon-spotify').click();
   await expect(page.locator('.bp-track')).toHaveCount(1);
