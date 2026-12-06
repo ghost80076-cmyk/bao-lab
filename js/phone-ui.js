@@ -66,7 +66,8 @@
     if(!name || name!==String(persona?.name||'').trim() ||
       config.contacts.some(contact=>contact.name.trim()===name) ||
       config.contactName.trim()===name || config.instagram.callerName.trim()===name)return '';
-    return Core.media(persona?.avatar);
+    const actor=(window.BAOAvatarChat?.people?.()||[]).find(item=>item.id==='player'&&item.name===name);
+    return Core.media(actor?.avatar||persona?.avatar);
   }
   function contactAvatar() {
     const name=displayName().trim();
@@ -1072,8 +1073,9 @@
     const ids=new Set(items.map(item=>item.id));
     const lookup=id=>items.find(item=>item.id===id);
     const opened=subpage.startsWith('post:') ? lookup(subpage.slice(5)) : null;
-    const postLabel=tweet=>tweet.authorName || config.contacts.find(c=>c.id===tweet.authorId)?.name || tweet.authorId || config.userName || '使用者';
-    const postHandle=tweet=>tweet.authorHandle || (tweet.authorId ? '@'+tweet.authorId : config.twitterHandle || '@user');
+    const postLabel=tweet=>tweet.authorName || config.contacts.find(c=>c.id===tweet.authorId)?.name || tweet.authorId || ((tweet.from==='me'||config.twitterHandle.trim())?ownerName():'') || '使用者';
+    const postHandle=tweet=>tweet.authorHandle || (!tweet.authorId&&(tweet.from==='me'||(!tweet.authorName&&config.twitterHandle.trim()))?config.twitterHandle:'');
+    const postByline=tweet=>[postHandle(tweet),tweet.date].filter(Boolean).join(' · ');
     const repliesFor=tweet=>items.filter(item=>item.replyTo===tweet.id);
     const countFor=tweet=>{
       const actual=repliesFor(tweet).length;
@@ -1123,9 +1125,9 @@
       if(account && !subpage.startsWith('account:')){
         const profile=button('','x-account:'+tweet.id,'bp-x-account-link');
         profile.setAttribute('aria-label','查看 '+account.authorHandle+' 的帳號');
-        add(profile,$('strong','',name),$('small','bp-muted',postHandle(tweet)+' · '+(tweet.date || '')));
+        add(profile,$('strong','',name),$('small','bp-muted',postByline(tweet)));
         byline.append(profile);
-      }else add(byline,$('strong','',name),$('small','bp-muted',postHandle(tweet)+' · '+(tweet.date || '')));
+      }else add(byline,$('strong','',name),$('small','bp-muted',postByline(tweet)));
       const head=$('div','bp-x-post-header');
       add(head,image(tweet.avatar || (tweet.authorId && config.contacts.find(c=>c.id===tweet.authorId)?.avatar),'bp-x-avatar',name.slice(0,1)||'X'),byline);
       row.append(head);
@@ -1175,8 +1177,7 @@
     const banner=$('div','bp-x-banner');
     const profile=$('div','bp-x-profile');
     const multiAccount=items.some(tweet=>tweet.authorId || tweet.authorName || tweet.authorHandle || tweet.replyTo);
-    const explicitOwner=window.BAOPhonePlayerCore?.explicitOwner(App.activeCharacter?.phone_ui,ownerState)||ownerState?.modules?.phone_ui?.userName;
-    if(multiAccount || (!explicitOwner && !config.twitterHandle.trim())){
+    if(multiAccount || !config.twitterHandle.trim()){
       add(profile,$('h2','','世界動態'),$('div','bp-muted','故事中的公開貼文與討論'));
     }else{
       add(profile,image(ownerAvatar(),'bp-profile-avatar',ownerName().slice(0,1)||'X'),
@@ -1196,8 +1197,8 @@
     const area=$('div','bp-insta');
     if(!subpage){
       const home=$('div','bp-ig-home');
-      add(home,appHeader('Instagram',true),image(config.instagram.avatar,'bp-ig-profile',config.instagram.callerName.slice(0,1)||'●'),$('h2','',config.instagram.callerName||displayName()));
-      if(config.instagram.video||config.instagram.selfVideo||config.instagram.messages.length){const call=button('視訊通話','ig-call','bp-ig-call-entry');home.append(call);}
+      add(home,appHeader('Instagram',true),image(ownerAvatar(),'bp-ig-profile',ownerName().slice(0,1)||'●'),$('h2','',ownerName()||'手機主人未指定'));
+      if(config.instagram.video||config.instagram.selfVideo||config.instagram.messages.length){const call=button('視訊通話','ig-call','bp-ig-call-entry');add(home,$('p','bp-muted',config.instagram.callerName||displayName()),call);}
       home.append($('p','bp-muted','目前沒有新的動態'));add(screen,home);return;
     }
     if (subpage !== 'video') {
