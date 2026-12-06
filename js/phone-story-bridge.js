@@ -75,7 +75,8 @@
     },source.twitterHandle) : Core.xPlayerIntent(user)?.authorHandle
       ? Core.withXPlayerPost(parsed.patch,user,[],()=>false)
       : parsed.patch;
-    const patch=retainDM(scopedActivity(candidate,user,parsed.text,voiceScope),user);
+    const scoped=scopedActivity(candidate,user,parsed.text,voiceScope);
+    const patch=voiceScope?scoped:retainDM(scoped,user);
     const message = originalAdd(role, parsed.text);
     if (patch) {
       message.phonePatch = patch;
@@ -145,6 +146,8 @@
     const parsed=Core.extract(content);
     const preceding=user===undefined?Chat.messages.slice().reverse().find(m=>m.role==='user'):user;
     const candidate=Core.retainXPlayerPost(callPatch(parsed.patch,preceding),preceding,originalPatch);
-    return {...parsed,patch:retainDM(scopedActivity(candidate,preceding,parsed.text,window.BAOStoryNativeTurn?.phoneReplyScope?.()),preceding,originalPatch)};
+    const voiceScope=window.BAOStoryNativeTurn?.phoneReplyScope?.();
+    const scoped=scopedActivity(candidate,preceding,parsed.text,voiceScope);
+    return {...parsed,patch:voiceScope?scoped:retainDM(scoped,preceding,originalPatch)};
   }});
 })();
