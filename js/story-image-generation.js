@@ -6,7 +6,7 @@
   const client=Core.createClient();
   const defaults=()=>({provider:'openai',model:Core.OPENAI[0],key:'',endpoint:''});
   const settings=defaults(); // Single page-only image settings owner.
-  let settingsRevision=0;
+  let settingsRevision=0,settingsExplicit=false;
   const hasPersonal=()=>Boolean(settings.key || (settings.provider==='lantern' && window.BAOCreditsPilot?.hostedImageModels?.().some(m=>m.model===settings.model)));
   const validKey=key=>Boolean(typeof key==='string'&&key.trim()&&!/[\r\n]/.test(key)&&
     key!=='__YORUBAY_ACCOUNT__'&&key!=='BAO_LOCAL_NO_AUTH'&&!/^yb_s_/.test(key));
@@ -59,10 +59,10 @@
     };
     const invalidate=()=>{allowSaved=false;key.input.value='';customConsent.input.checked=false;hint();};
     provider.input.addEventListener('change',()=>{providerEpoch++;invalidate();refresh();});
-    model.input.addEventListener('change',onChange);
-    for(const input of [endpoint.input,customModel.input])input.addEventListener('input',()=>{invalidate();onChange();});
+    model.input.addEventListener('change',()=>{providerEpoch++;onChange();});
+    for(const input of [endpoint.input,customModel.input])input.addEventListener('input',()=>{providerEpoch++;invalidate();onChange();});
     customConsent.input.addEventListener('change',onChange);
-    key.input.addEventListener('input',onChange);
+    key.input.addEventListener('input',()=>{providerEpoch++;onChange();});
     const discover=button('讀取 OpenRouter 生圖目錄',async()=>{
       if(discovery||dead)return;
       discover.disabled=true;status.textContent='正在讀取公開模型能力目錄（不生成圖片）…';
@@ -85,7 +85,7 @@
     });
     const commit=chosen=>{
       Object.assign(settings,{provider:chosen.hosted?'lantern':chosen.provider,model:chosen.model,key:chosen.hosted?'':chosen.key,endpoint:chosen.provider==='custom'?chosen.endpoint:''});
-      revision=++settingsRevision;allowSaved=true;key.input.value='';hint();
+      settingsExplicit=true;revision=++settingsRevision;allowSaved=true;key.input.value='';hint();
     };
     const dispose=()=>{dead=true;discovery?.abort();key.input.value='';};
     // A read-only account lookup on opening the existing panel; never sends a
@@ -93,10 +93,11 @@
     const refreshHosted=async()=>{
       await pilot?.refreshMediaAccess?.();if(dead)return;
       const next=pilot?.hostedImageModels?.()||[];
-      if(JSON.stringify(next)===JSON.stringify(hosted))return;
+      const preferLantern=next.length&&providerEpoch===0&&(settings.provider==='lantern'||(!settingsExplicit&&!settings.key));
+      if(JSON.stringify(next)===JSON.stringify(hosted)&&(!preferLantern||provider.input.value==='lantern'))return;
       hosted=next;const previous=provider.input.value;
       options(provider.input,providerOptions());provider.input.value=previous==='lantern'&&!hosted.length?'openai':previous;
-      if(settings.provider==='lantern'&&hosted.length&&providerEpoch===0)provider.input.value='lantern';
+      if(preferLantern)provider.input.value='lantern';
       if(provider.input.value==='lantern'||previous==='lantern')refresh();
     };
     return {provider,model,customModel,endpoint,customConsent,key,discover,config,refresh,commit,dispose,refreshHosted};
@@ -121,7 +122,7 @@
     const {provider,model,customModel,endpoint,customConsent,key,discover}=connection;
     const form=el('form');form.autocomplete='off';form.className='image-personal-form';
     const save=el('button','保存本頁設定');save.type='submit';
-    const clear=button('清除本頁設定',()=>{Object.assign(settings,defaults());settingsRevision++;closePersonal();});
+    const clear=button('清除本頁設定',()=>{Object.assign(settings,defaults());settingsExplicit=false;settingsRevision++;closePersonal();});
     form.append(provider.wrap,model.wrap,discover,customModel.wrap,endpoint.wrap,customConsent.wrap,key.wrap,status,save,clear,button('取消',()=>closePersonal(true)));
     form.addEventListener('submit',event=>{
       event.preventDefault();
@@ -254,7 +255,8 @@
     kind.input.addEventListener('change',kindChanged);
     refreshPerson();character.input.addEventListener('change',refreshPerson);
     const photo=field('拍攝場景、服裝、表情、構圖與風格','textarea');photo.input.rows=2;photo.input.placeholder='例如：窗邊、微笑、半身自拍、自然光';
-    const connection=connectionFields(status,()=>updateCaps());
+    let syncDmSummary=()=>{};
+    const connection=connectionFields(status,()=>{updateCaps();syncDmSummary();});
     const {provider,model,customModel,endpoint,customConsent,key,discover}=connection;
     const ratio=field('圖片比例','select'),quality=field('品質／解析度','select');
     const reference=field('選用已授權的角色參考圖');reference.input.type='file';reference.input.accept='image/png,image/jpeg,image/webp';
@@ -368,10 +370,19 @@
       provider.wrap,model.wrap,discover,customModel.wrap,endpoint.wrap,customConsent.wrap,key.wrap,ratio.wrap,quality.wrap,
       reference.wrap,authorized.wrap,consistency];
     if(dm&&!dm.x){
-      const advanced=el('details');advanced.open=!(connection.config().hosted||validKey(connection.config().key));advanced.append(el('summary','圖片服務與完整提示詞（可修改）'),...controls);
-      const summary=el('p');const updateSummary=()=>{const c=config();summary.textContent=`圖片模型：${c.model||'未選擇'} ｜ 比例：${c.ratio||'預設'} ｜ 品質：${c.quality||'預設'}`;};
-      advanced.addEventListener('change',updateSummary);advanced.addEventListener('input',updateSummary);discover.addEventListener('click',()=>{advanced.open=true;});updateSummary();
-      section.append(summary,advanced,price,links,consent.wrap,generate,cancel,busyStatus,result);
+      const advanced=el('details');advanced.open=!(connection.config().hosted||validKey(connection.config().key));
+      const advancedTitle=el('summary','圖片服務與進階設定');
+      const summary=el('p');let interacted=false;
+      advancedTitle.addEventListener('click',()=>{interacted=true;});
+      for(const event of ['input','change'])advanced.addEventListener(event,()=>{interacted=true;syncDmSummary();});
+      advanced.append(advancedTitle,...controls,price,links);
+      syncDmSummary=()=>{
+        const c=config();
+        summary.textContent=c.hosted?'使用夜灣圖片，確認燈火費用後即可查看照片。':validKey(c.key)?'使用自己的圖片服務，確認後生成。':'請選擇圖片服務後查看照片。';
+        if(c.hosted&&!interacted)advanced.open=false;
+      };
+      syncDmSummary();
+      section.append(summary,advanced,consent.wrap,generate,cancel,busyStatus,result);
     }else section.append(...controls,price,links,consent.wrap,generate,cancel,busyStatus,result);
     const gallery=el('details');gallery.append(el('summary','生成圖集與完整備份'));const body=el('div');gallery.append(body);
     const cleanupCollection=mountCollection(body,{scene});

@@ -972,7 +972,7 @@
                   const label=$('strong','bp-voice-bubble-title','語音訊息');
                   const hint=$('small','bp-muted bp-voice-bubble-hint','點按播放');
                   const transcript=$('details','bp-voice-transcript');
-                  transcript.append($('summary','','查看文字'),$('div','',item.text),$('small','bp-voice-source-note','播放時依目前聲線生成語音。'));
+                  transcript.append($('summary','','查看文字'),$('div','',item.text),$('small','bp-voice-source-note','尚未生成的語音可能消耗燈火，確認後才會播放。'));
                   bubble.replaceChildren(label,hint,transcript);
                   bubble.classList.add('bp-voice-bubble');
                   row.dataset.voiceMessage='1';
@@ -983,7 +983,7 @@
                   playing=state;play.dataset.voicePhonePlaying=state?'1':'0';
                   play.replaceChildren(storyHomeIcon(state?'stop':voiceMessage?'play':'speaker'));
                   if(!voiceMessage)play.append($('span','',state?'停止朗讀':'朗讀訊息'));
-                  play.setAttribute('aria-label',state?'停止朗讀':play.dataset.voicePhoneLabel+'（'+window.BAOStoryVoice.playbackSource()+'）');
+                  play.setAttribute('aria-label',state?'停止朗讀':play.dataset.voicePhoneLabel+'（'+(voiceMessage&&window.BAOCreditsPilot?.hasAccountSession?.()&&window.BAOStoryVoice.playbackSource()==='裝置'?'夜灣語音或裝置聲音':window.BAOStoryVoice.playbackSource())+'）');
                   play.title=state?'停止朗讀':play.dataset.voicePhoneLabel;
                 };
                 playbackState(false);
@@ -995,7 +995,7 @@
                 };
                 play.onclick=()=>{
                   if(playing){window.BAOStoryVoice.stopPlayback();voiceStatus.textContent='已停止播放。';return;}
-                  window.BAOStoryVoice.playPhoneMessage({senderId,senderName:item.senderName||config.contacts.find(c=>c.id===senderId)?.name||senderId,text:item.text,target,active:valid,replayIdentity:['message',index,item.from,item.senderId,item.senderName,item.text,item.time,item.kind],status:t=>{voiceStatus.textContent=t;},onPlaybackState:playbackState});
+                  window.BAOStoryVoice.playPhoneMessage({senderId,senderName:item.senderName||config.contacts.find(c=>c.id===senderId)?.name||senderId,text:item.text,target,active:valid,voiceMessage,replayIdentity:['message',index,item.from,item.senderId,item.senderName,item.text,item.time,item.kind],status:t=>{voiceStatus.textContent=t;},onPlaybackState:playbackState});
                 };
                 if(voiceMessage)row.querySelector('.bp-bubble').prepend(play);
                 else{

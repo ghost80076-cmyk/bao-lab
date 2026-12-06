@@ -3,7 +3,28 @@
  'use strict';
  const Core=window.BAOStoryVoiceCore;
  if(!Core||typeof App==='undefined'||typeof Chat==='undefined'||window.BAOStoryVoice)return;
- const STORE='yorubay-device-voice-v1',CUSTOM_STORE='yorubay-custom-voice-v1';
+ const STORE='yorubay-device-voice-v1',CUSTOM_STORE='yorubay-custom-voice-v1',HOSTED_ROLE_STORE='yorubay-hosted-role-voice-v1';
+ const hostedCatalog=pilot=>(pilot?.hostedSpeechModels?.()||[]).filter(m=>m?.provider==='openrouter'&&typeof m.model==='string'&&Array.isArray(m.voices)&&m.voices.length&&m.voices.every(x=>typeof x==='string'&&x));
+ const hostedRoleKey=(cardId,actorId)=>Core.profileKey(cardId,actorId);
+ function hostedRoleChoices(){
+   try{const data=JSON.parse(localStorage.getItem(HOSTED_ROLE_STORE)||'{}');return data&&typeof data==='object'&&!Array.isArray(data)?data:{};}catch(_){return {};}
+ }
+ function rememberHostedRole(cardId,actorId,model,voice){
+   if(!actorId||!model?.voices.includes(voice))return;
+   try{const data=hostedRoleChoices(),key=hostedRoleKey(cardId,actorId);delete data[key];data[key]={model:model.model,voice};localStorage.setItem(HOSTED_ROLE_STORE,JSON.stringify(Object.fromEntries(Object.entries(data).slice(-100))));}catch(_){}
+ }
+ function hostedRoleSelection(models,cardId,actorId,modelId){
+   const key=hostedRoleKey(cardId,actorId),stored=hostedRoleChoices()[key];
+   const model=models.find(m=>m.model===modelId)||models.find(m=>m.model===stored?.model)||models[0];
+   if(!model)return null;
+   if(stored?.model===model.model&&model.voices.includes(stored.voice))return {model,voice:stored.voice};
+   // The server catalog has IDs, not verified style/gender metadata. A stable
+   // role-specific default is preferable to inventing a semantic match.
+   let hash=2166136261;
+   for(const char of key)hash=Math.imul(hash^char.charCodeAt(0),16777619);
+   const voices=[...new Set(model.voices)].sort();
+   return {model,voice:voices[(hash>>>0)%voices.length]};
+ }
  function readCustom(){
    try{
      const o=JSON.parse(localStorage.getItem(CUSTOM_STORE)||'{}'),out=Object.create(null);
@@ -623,29 +644,41 @@
    const hostedConsent=field('我同意將確認的台詞送至夜灣及 OpenRouter 取得語音，實際費用由燈火支付','input');
    hostedConsent.input.type='checkbox';
    const hostedHint=el('p','生成前確認最高費用；播放已生成的語音不會再次扣除燈火。');
-   hostedPanel.append(hostedModel.wrap,hostedVoice.wrap,hostedConsent.wrap,hostedHint);
-   let hostedModels=[];
+   const hostedAdvanced=el('details');
+   hostedAdvanced.append(el('summary','調整語音模型與聲線'),hostedModel.wrap,hostedVoice.wrap);
+   hostedPanel.append(el('p','夜灣會為角色選擇可用聲線，也可以自行調整。'),hostedConsent.wrap,hostedHint,hostedAdvanced);
+   let hostedModels=[],ttsSourceTouched=false;
    const hostedSelection=()=>hostedModels.find(m=>m.model===hostedModel.input.value);
-   function syncHostedVoices(){
-     const selected=hostedVoice.input.value;
+   const hostedCardId=String(current.card.id||current.card.name);
+   function syncHostedVoices(modelId){
+     const chosen=hostedRoleSelection(hostedModels,hostedCardId,speaker.input.value,modelId);
+     if(chosen)hostedModel.input.value=chosen.model.model;
      options(hostedVoice.input,[['','選擇聲線'],...(hostedSelection()?.voices||[]).map(id=>[id,id])]);
-     if(hostedSelection()?.voices.includes(selected))hostedVoice.input.value=selected;
+     if(chosen&&speaker.input.value)hostedVoice.input.value=chosen.voice;
    }
-   hostedModel.input.addEventListener('change',()=>{hostedConsent.input.checked=false;cancelTTS();syncHostedVoices();});
+   hostedModel.input.addEventListener('change',()=>{hostedConsent.input.checked=false;cancelTTS();syncHostedVoices(hostedModel.input.value);});
    hostedVoice.input.addEventListener('change',()=>{hostedConsent.input.checked=false;cancelTTS();});
+   speaker.input.addEventListener('change',()=>{hostedConsent.input.checked=false;cancelTTS();syncHostedVoices();});
+   ttsProvider.input.addEventListener('change',()=>{ttsSourceTouched=true;});
+   for(const node of [lang.input,voice.input,...sliders.map(s=>s.input)])node.addEventListener('input',()=>{ttsSourceTouched=true;});
    for(const node of [speaker.input,text.input,source.input,quotes.input])node.addEventListener('input',()=>{hostedConsent.input.checked=false;});
    async function refreshHostedSpeech(){
      const pilot=window.BAOCreditsPilot;
      if(!pilot?.refreshMediaAccess||!pilot?.hostedSpeechModels)return;
      await pilot.refreshMediaAccess();
      if(!valid())return;
-     hostedModels=pilot.hostedSpeechModels().filter(m=>m?.provider==='openrouter'&&typeof m.model==='string'&&Array.isArray(m.voices)&&m.voices.length&&m.voices.every(x=>typeof x==='string'));
+     hostedModels=hostedCatalog(pilot);
      if(!hostedModels.length)return;
      if(![...ttsProvider.input.options].some(o=>o.value==='lantern')){
        const opt=el('option','夜灣語音 · 會員專屬');opt.value='lantern';ttsProvider.input.append(opt);
      }
      options(hostedModel.input,[['','選擇語音模型'],...hostedModels.map(m=>[m.model,m.model])]);
+     if(!speaker.input.value){const id=castFor(current).defaultId;if(id&&people.has(id)){speaker.input.value=id;load();}}
      syncHostedVoices();
+     // Keep an explicit BYOK or device selection; selection never sends audio.
+     if(!ttsSourceTouched&&quick!=='custom'&&!storedTTS&&!hasPersonalTTS()&&!sharedSession()){
+       ttsProvider.input.value='lantern';syncTTS();
+     }
    }
    const referenceMode=()=>customTTS()&&refMode.input.checked;
    // Temporary per-character voice selection; credentials and endpoint stay
@@ -801,6 +834,7 @@
        if(!currentJob()){if(ttsJob===job)cancelTTS();return;}
        if(!pilot.confirmMedia(quote)){cancelTTS();setStatus('已取消，未生成語音。');return;}
        if(!currentJob()){if(ttsJob===job)cancelTTS();return;}
+       rememberHostedRole(hostedCardId,actor?.id,model,voiceId);
        setStatus('正在生成角色語音…');
        const result=await pilot.mediaExecute('speech_generation',request,quote,job.controller.signal);
        if(!currentJob()){if(ttsJob===job)cancelTTS();return;}
@@ -1571,7 +1605,75 @@
    watch=setInterval(()=>{if(!valid()){finish();return;}if(speechTurn&&!speechValid(speechTurn)){cancelMic();report('通話範圍已變更，未送出。');}if(reply&&!replyCurrent()&&!busy&&!speechTurn){reply=null;answer.textContent='';stopSequence();report('回覆已變更，請重新確認。');}sync();},250);sync();
    try{modal.showModal();}catch(_){finish();}
  }
- function playPhoneMessage({senderId,senderName,text,target,active:valid,status,replayIdentity,deviceOnly=false,onPlaybackState}){
+ let hostedPhoneCacheScope=null;
+ const hostedPhoneCache=new Map(),hostedPhoneUncertain=new Set();
+ function clearHostedPhoneCache(){hostedPhoneCache.clear();hostedPhoneUncertain.clear();hostedPhoneCacheScope=null;}
+ function playHostedPhoneMessage({current,actor,line,target,replayIdentity,valid,report,onPlaybackState,playLocal}){
+   const pilot=window.BAOCreditsPilot;
+   if(!pilot?.hasAccountSession?.()||!replayIdentity||!current.storyId||!current.chapterId)return playLocal();
+   const cacheScope=JSON.stringify([current.storyId,current.chapterId,String(current.card.id||current.card.name)]);
+   if(hostedPhoneCacheScope!==cacheScope){clearHostedPhoneCache();hostedPhoneCacheScope=cacheScope;}
+   const key=JSON.stringify([target.threadId||'',target.group?[...target.members].sort():target.senderId,actor.id,replayIdentity]);
+   stopSequence();
+   const seq={utterance:null,watch:null,timeout:null,controller:new AbortController(),audio:null,url:null,onPlaybackState};
+   sequence=seq;onPlaybackState?.(true);
+   const live=()=>sequence===seq&&same(current)&&inStory()&&!App.__requestPending&&valid()&&pilot.hasAccountSession();
+   const finish=(message)=>{if(sequence===seq){stopSequence();if(valid())report(message);}};
+   const fallback=()=>{if(live()){stopSequence();playLocal();}};
+   seq.watch=setInterval(()=>{if(!live())stopSequence();},250);
+   seq.timeout=setTimeout(()=>finish('語音請求已停止等待，請先核對燈火紀錄，不要重複生成。'),80000);
+   const play=async blob=>{
+     if(!live())return;
+     clearTimeout(seq.timeout);seq.controller=null;
+     seq.url=URL.createObjectURL(blob);const audio=new Audio(seq.url);seq.audio=audio;
+     audio.onended=()=>finish('播放完成。');
+     audio.onerror=()=>finish('無法播放已生成的語音；請核對燈火紀錄。');
+     seq.timeout=setTimeout(()=>finish('播放已停止。'),180000);
+     await audio.play();
+     if(live())report('正在播放角色語音。');
+   };
+   void (async()=>{
+     try{
+       const cached=hostedPhoneCache.get(key);
+       if(cached){await play(cached);return;}
+       if(hostedPhoneUncertain.has(key)){finish('此語音已送出但結果未確認，請先核對燈火紀錄。');return;}
+       report('正在確認可用的會員語音服務…');
+       await pilot.refreshMediaAccess(seq.controller.signal);
+       if(!live())return;
+       const cardId=String(current.card.id||current.card.name),chosen=hostedRoleSelection(hostedCatalog(pilot),cardId,actor.id);
+       if(!chosen){fallback();return;}
+       if(!window.confirm('使用夜灣語音？\n這則訊息會送至夜灣查詢費用；確認燈火費用後才交給語音服務生成。取消則使用裝置聲音。')){fallback();return;}
+       if(!live())return;
+       const request={provider:chosen.model.provider,model:chosen.model.model,voice:chosen.voice,input:line};
+       report('正在確認本次語音費用…');
+       const quote=await pilot.mediaQuote('speech_generation',request,seq.controller.signal);
+       if(!live())return;
+       if(!pilot.confirmMedia(quote)){finish('已取消，未生成語音。');return;}
+       if(!live())return;
+       if(hostedPhoneUncertain.size>=32){finish('請先核對尚未確認的語音費用。');return;}
+       rememberHostedRole(cardId,actor.id,chosen.model,chosen.voice);
+       hostedPhoneUncertain.add(key);
+       report('正在生成角色語音…');
+       const result=await pilot.mediaExecute('speech_generation',request,quote,seq.controller.signal);
+       if(!live())return;
+       const a=result.audio;
+       if(a?.mime!=='audio/mpeg'||typeof a.data!=='string'||a.data.length>Math.ceil(Core.TTS_MAX_BYTES/3)*4)throw Error('語音格式不符，請核對燈火紀錄。');
+       const raw=atob(a.data);
+       if(!raw.length||raw.length>Core.TTS_MAX_BYTES)throw Error('語音大小不符，請核對燈火紀錄。');
+       const blob=new Blob([Uint8Array.from(raw,c=>c.charCodeAt(0))],{type:'audio/mpeg'});
+       // Bounded local page cache; a replay never issues another paid request.
+       if(blob.size>16*1024*1024)throw Error('音檔超出暫存限制，請核對燈火紀錄。');
+       hostedPhoneCache.set(key,blob);hostedPhoneUncertain.delete(key);
+       let bytes=[...hostedPhoneCache.values()].reduce((n,b)=>n+b.size,0);
+       while(hostedPhoneCache.size>8||bytes>16*1024*1024){const oldest=hostedPhoneCache.keys().next().value;bytes-=hostedPhoneCache.get(oldest).size;hostedPhoneCache.delete(oldest);}
+       const fee=result.usage?.charged_microusd;
+       if(Number.isSafeInteger(fee))report('語音已生成，已消耗 '+(fee/1000).toLocaleString('zh-TW')+' 點燈火。');
+       await play(blob);
+     }catch(e){finish(e?.message||'語音未完成，請先核對燈火紀錄，不要重複生成。');}
+   })();
+   return ()=>{if(sequence===seq)stopSequence();};
+ }
+ function playPhoneMessage({senderId,senderName,text,target,active:valid,status,replayIdentity,deviceOnly=false,voiceMessage=false,onPlaybackState}){
    if(!inStory()||App.__requestPending||!valid?.())return;
    const current=scope(),cast=castFor(current),session=deviceOnly?current:sharedSession()||current;
    const report=t=>{if(valid())status?.(t);};
@@ -1586,11 +1688,17 @@
    if(deviceOnly&&actor&&actor.name!==senderName)actor=null;
    if(!actor){report('找不到此角色的聲線設定。');window.BAOFeedback?.notify?.('找不到此角色的聲線設定。','error');return;}
    let line;try{line=Core.script(text);}catch(_){window.BAOFeedback?.notify?.('此訊息不適合直接朗讀。','error');return;}
-   const profile=Core.profile(read()[Core.profileKey(cast.cardId,actor.id)]);
-   if(session.shared&&!session.custom.voices.has(actor.id)){report('此角色未設定自訂聲線；請調整設定或切換裝置聲線。');return;}
-   if(!session.shared&&Core.selectVoice(window.speechSynthesis?.getVoices?.()||[],profile)?.localService!==true){report('此角色沒有可用的本地聲線，請在角色語音設定中調整。');return;}
-   const identity=replayIdentity?['phone',target.threadId,[...allowed].sort(),replayIdentity,Chat.messages.length,Core.storyVoiceSource(Chat.messages.at(-1))]:null;
-   return playLines(session,[{speakerId:actor.id,text:line}],()=>same(current)&&inStory()&&!App.__requestPending&&valid()&&(!session.shared||(automatic===session&&sharedConfigCurrent(session))),report,identity,onPlaybackState);
+   const playLocal=()=>{
+     const profile=Core.profile(read()[Core.profileKey(cast.cardId,actor.id)]);
+     if(session.shared&&!session.custom.voices.has(actor.id)){report('此角色未設定自訂聲線；請調整設定或切換裝置聲線。');return;}
+     if(!session.shared&&Core.selectVoice(window.speechSynthesis?.getVoices?.()||[],profile)?.localService!==true){report('此角色沒有可用的本地聲線，請在角色語音設定中調整。');return;}
+     const identity=replayIdentity?['phone',target.threadId,[...allowed].sort(),replayIdentity,Chat.messages.length,Core.storyVoiceSource(Chat.messages.at(-1))]:null;
+     return playLines(session,[{speakerId:actor.id,text:line}],()=>same(current)&&inStory()&&!App.__requestPending&&valid()&&(!session.shared||(automatic===session&&sharedConfigCurrent(session))),report,identity,onPlaybackState);
+   };
+   if(voiceMessage&&!deviceOnly&&!session.shared&&!readCustom()[customStoreId(current)]&&!hasPersonalTTS()){
+     return playHostedPhoneMessage({current,actor,line,target,replayIdentity,valid,report,onPlaybackState,playLocal});
+   }
+   return playLocal();
  }
  // Private device playback reuses the existing actor profiles and speech
  // lifecycle, but never inherits an external TTS grant for normal chats.
@@ -1604,7 +1712,9 @@
      target:{group:false,senderId:row.ownerId},active:valid,status,deviceOnly:true});
  }
  document.getElementById('chat-view')?.addEventListener('bao:phone-stage-visibility',()=>{cancelQuickInput();stopSequence();});
- window.addEventListener('storage',event=>{if(event.key===CUSTOM_STORE){
+ window.addEventListener('storage',event=>{
+   if(event.key===null||event.key==='yorubay:session'||event.key==='yorubay:session:active'){clearHostedPhoneCache();stopSequence();}
+   if(event.key===CUSTOM_STORE){
    if(personalTTSKey&&!personalTTSMatches(readCustom().ttsService))revokePersonalTTS();
    if(automatic?.shared&&!sharedConfigCurrent(automatic))disableAutomatic();
  }});

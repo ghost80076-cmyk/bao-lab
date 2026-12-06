@@ -600,3 +600,22 @@ test('acquired NPC album uses the existing image service and keeps generated pho
  await expect(page.getByRole('button',{name:'A 的手機',exact:true})).toHaveCount(0);
  expect(calls).toHaveLength(1);
 });
+
+test('verified member catalog is default without a billable image request',async({page})=>{
+ const calls=await setup(page);await page.waitForFunction(()=>window.BAOCreditsPilot);
+ await page.evaluate(()=>{
+   let catalog=[];window.__memberImageQuotes=0;
+   window.BAOCreditsPilot={...window.BAOCreditsPilot,hostedImageModels:()=>catalog,
+     refreshMediaAccess:async()=>{catalog=[{provider:'openai',model:'gpt-image-2.6-flare',modes:['1:1|medium|text']}];return {};},
+     mediaQuote:async()=>{window.__memberImageQuotes++;throw Error('unexpected quote');}};
+ });
+ await open(page);
+ await expect(page.getByLabel('圖片供應商',{exact:true})).toHaveValue('lantern');
+ await expect(page.getByLabel('圖片模型',{exact:true})).toHaveValue('gpt-image-2.6-flare');
+ await expect(page.getByLabel('圖片 API Key（只留在本頁，重載後需重填）')).toBeHidden();
+ await page.getByRole('button',{name:'確認並生成 1 張圖片'}).click();
+ expect(await page.evaluate(()=>window.__memberImageQuotes)).toBe(0);
+ expect(calls).toHaveLength(0);
+ await page.getByLabel('圖片供應商',{exact:true}).selectOption('openai');
+ await expect(page.getByLabel('圖片 API Key（只留在本頁，重載後需重填）')).toBeVisible();
+});
