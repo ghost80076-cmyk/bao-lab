@@ -363,7 +363,7 @@
 .bp-native-app:not(.bp-chat-page)>.bp-app-header{position:sticky;top:-44px;z-index:3;background:var(--bp-native-panel);margin:0 -16px 12px;padding:0 8px;min-height:52px;border-bottom:1px solid var(--bp-native-line)}
 .bp-native-app:not(.bp-chat-page)>.bp-app-header>strong{flex:1;min-width:0;text-align:center;margin-right:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
 .bp-native-app .bp-back{display:grid;place-items:center;width:44px;min-width:44px;height:44px;padding:0;color:var(--bp-native-text)}
-.bp-native-app .bp-back svg{width:22px;height:22px}
+.bp-app-header .bp-back svg{display:block;width:22px;height:22px}
 .bp-native-app .bp-muted,.bp-native-app .bp-group-heading{color:var(--bp-native-secondary)}
 .bp-native-app .bp-notifications{margin:0;padding:0;background:transparent;border-radius:0;max-height:none;overflow:visible;gap:8px}
 .bp-notification-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:50dvh;color:var(--bp-native-secondary);text-align:center}
