@@ -343,3 +343,24 @@
 .bp-x-account-link small{text-decoration:underline;text-underline-offset:3px}
 .bp-x-account-link:focus-visible{outline:2px solid #c1b3ff;outline-offset:3px;border-radius:4px}
 .bp-x-account-profile h2,.bp-x-account-profile .bp-muted{overflow-wrap:anywhere}
+
+
+/* Story Phone: message actions remain secondary to the conversation. */
+.bp-status-icons{display:flex;align-items:center;gap:4px;flex:none}
+.bp-status-icons svg{display:block;width:17px;height:17px;stroke-width:1.8}
+.bp-chat-page .bp-chat-row{min-width:0;gap:4px}
+.bp-chat-page .bp-bubble{min-width:0}
+.bp-chat-page .bp-message-playback,.bp-chat-page .bp-message-send{display:inline-grid;place-items:center;flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:50%;box-shadow:none;touch-action:manipulation}
+.bp-chat-page .bp-message-playback{background:transparent;color:#354b60;align-self:flex-end}
+.bp-chat-page .bp-message-playback svg,.bp-chat-page .bp-message-send svg{display:block;width:18px;height:18px;stroke-width:1.8}
+.bp-chat-page .bp-message-playback[data-voice-phone-playing="1"]{background:#e5edf4;color:#223a50}
+.bp-chat-page .bp-voice-bubble{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:8px;align-items:center;min-width:min(150px,70%);white-space:normal}
+.bp-chat-page .bp-voice-bubble>.bp-message-playback{grid-column:1;grid-row:1 / span 2;align-self:center;background:#e5edf4}
+.bp-chat-page .bp-voice-bubble-title,.bp-chat-page .bp-voice-bubble-hint{grid-column:2;overflow-wrap:anywhere}
+.bp-chat-page .bp-voice-bubble>.bp-voice-transcript{grid-column:1 / -1}
+.bp-chat-page .bp-message-send{background:#ffe500;color:#222}
+.bp-chat-page .bp-voice-status:not(:empty){color:#354b60;font-size:12px}
+@media(hover:hover) and (pointer:fine){
+  .bp-chat-page .bp-chat-row>.bp-message-playback{opacity:0}
+  .bp-chat-page .bp-chat-row:hover>.bp-message-playback,.bp-chat-page .bp-chat-row:focus-within>.bp-message-playback,.bp-chat-page .bp-chat-row>.bp-message-playback[data-voice-phone-playing="1"]{opacity:1}
+}
