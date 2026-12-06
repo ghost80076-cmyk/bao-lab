@@ -630,10 +630,10 @@ for(const width of [320,360,390,430,1440])test('phone conversation keeps message
   await page.setViewportSize({width,height:844});
   await story(page,true);
   await page.evaluate(()=>{
-    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'A',apps:['kakao'],chat:[
-      {from:'them',senderId:'A',text:'一般文字訊息'},
-      {from:'me',text:'收到'},
-      {from:'them',senderId:'A',kind:'voice',text:'角色語音訊息'}
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'林澄',apps:['kakao'],chat:[
+      {from:'them',time:'22:41',text:'你到家了嗎？剛剛下雨，我還在想你有沒有帶傘。看到訊息記得跟我說一聲。'},
+      {from:'me',time:'22:43',text:'剛到家，別擔心。'},
+      {from:'them',time:'22:44',kind:'voice',text:'那就好。早點休息，明天再聊。'}
     ]});
     BAOStoryLibrary.beginStory('手機介面測試');
     Chat.add('assistant','開場');
@@ -675,6 +675,10 @@ for(const width of [320,360,390,430,1440])test('phone conversation keeps message
   await thread.locator('[data-phone-message-index="0"] .bp-message-summary').click();
   await expect(textAction).toBeHidden();
   await expect(thread.locator('[data-phone-message-index="0"] .bp-message-avatar')).toBeVisible();
+  await expect(thread.locator('[data-phone-message-index="0"] .bp-message-time')).toHaveText('22:41');
+  await expect(thread.locator('[data-phone-message-index="0"] .bp-sender')).toHaveText('林澄');
+  await expect(thread.locator('[data-phone-message-index="0"] .bp-bubble')).toContainText('看到訊息記得跟我說一聲');
+  await expect(page.locator('.bp-composer input[name=text]')).toBeVisible();
   await expect(thread.locator('[data-phone-message-index="1"] .bp-message-avatar')).toHaveCount(0);
   await page.screenshot({path:'test-results/phone-message-controls-'+width+'.png'});
 });
