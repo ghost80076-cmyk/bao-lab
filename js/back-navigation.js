@@ -88,6 +88,15 @@
     if (!view) return;
     current = ++seq; views.set(current, capture(view)); write('view', current, replace);
   };
+  let replacingInitialWorkView = false;
+  const openInitialWorkView = () => {
+    init();
+    // A direct work URL has no real home visit in this document. Replace the
+    // initial home entry only; subsequent navigation retains normal history.
+    replacingInitialWorkView = current === 1 && activeView() === 'home';
+    try { return App.showView('explore'); }
+    finally { replacingInitialWorkView = false; }
+  };
   App.wrapShowView('back-navigation:views', function(next, view, ...args) {
     init();
     const previous = activeView(), oldId = current;
@@ -98,7 +107,7 @@
     if (!replaying && after && previous !== after) {
       const state = marker(history.state);
       current = ++seq; views.set(current, capture(after));
-      write('view', current, state?.kind === 'layer' && state.id === oldId);
+      write('view', current, (replacingInitialWorkView && previous === 'home' && after === 'explore') || (state?.kind === 'layer' && state.id === oldId));
       schedule();
     }
     return result;
@@ -146,5 +155,5 @@
     if (state.kind === 'layer') write('view', state.id, true);
     restore(entry, state.id);
   });
-  window.BAOBackNavigation = Object.freeze({track});
+  window.BAOBackNavigation = Object.freeze({track, openInitialWorkView});
 })();

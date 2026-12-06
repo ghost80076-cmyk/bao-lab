@@ -185,6 +185,53 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
   });
 }
 
+for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+  test(`author work click stays in the work journey during catalog failure and retry (${viewport.width}px)`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await authorRoutes(page);
+    await page.goto('./author.html?id=journey-writer');
+    const link = page.locator('.author-work-card').getByRole('link', { name: '旅程公開作品', exact: true });
+    await expect(link).toBeVisible();
+    let requests = 0;
+    await page.route('**/data/characters.json', async route => {
+      requests++;
+      if (requests === 1) return route.fulfill({ status: 503, body: 'temporary failure' });
+      return jsonRoute(route, [publicWork]);
+    });
+    await link.click();
+    const status = page.locator('#explore-linked-work-status');
+    await expect(page.locator('#explore-view')).toHaveClass(/active/);
+    await expect(page.locator('#home-view')).not.toHaveClass(/active/);
+    await expect(status).toContainText('作品暫時無法載入');
+    await status.getByRole('button', { name: '重新載入指定作品' }).click();
+    await expect(page.locator('#explore-work-preview')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#explore-work-preview-title')).toContainText('旅程公開作品');
+    await expect(status).toHaveCount(0);
+    expect(requests).toBeGreaterThanOrEqual(2);
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: '旅程作者', exact: true })).toBeVisible();
+  });
+}
+
+test('work deep link shows loading before the initial catalog resolves', async ({ page }) => {
+  await authorRoutes(page);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/data/characters.json', async route => {
+    await gate;
+    return jsonRoute(route, [publicWork]);
+  });
+  try {
+    await page.goto('./?work=night-sky-magic-academy', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#explore-linked-work-status')).toContainText('正在載入指定作品');
+    await expect(page.locator('#home-view')).not.toHaveClass(/active/);
+  } finally {
+    release();
+  }
+  await expect(page.locator('#explore-work-preview')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#explore-work-preview-title')).toContainText('旅程公開作品');
+});
+
 test('author registry failure is retryable and never reports a missing author', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await authorRoutes(page);

@@ -1087,34 +1087,91 @@
   ensureTools();
   scheduleApply();
 
-  const openDeepLinkedWork = async () => {
-    const id = String(new URLSearchParams(location.search).get("work") || "").trim();
-    if (!id) return;
-
-    for (let attempt = 0; attempt < 50; attempt += 1) {
-      let exists = (App.characters || []).some(item => String(item?.id || "") === id)
-        || (App.characterManifest || []).some(item => String(item?.id || "") === id);
-      if (!exists && App.hasMoreCharacterCatalog?.()) {
-        try {
-          const added = await App.loadMoreCharacters();
-          if (added) App.renderCharacters("all");
-        } catch {}
-        exists = (App.characters || []).some(item => String(item?.id || "") === id)
-          || (App.characterManifest || []).some(item => String(item?.id || "") === id);
+  // The work URL is a navigation intent, not an optional enhancement of home.
+  // Start independently of images and wait for the initial catalog before paging.
+  const linkedWorkId = String(new URLSearchParams(location.search).get("work") || "").trim();
+  let linkedWorkPending = false;
+  let linkedWorkStatus = null;
+  const showLinkedWorkStatus = (message, retry = false) => {
+    if (!linkedWorkStatus?.isConnected) {
+      linkedWorkStatus = document.createElement("section");
+      linkedWorkStatus.id = "explore-linked-work-status";
+      linkedWorkStatus.className = "note";
+      linkedWorkStatus.setAttribute("role", "status");
+      root.prepend(linkedWorkStatus);
+    }
+    const copy = document.createElement("p");
+    copy.textContent = message;
+    linkedWorkStatus.replaceChildren(copy);
+    if (retry) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "secondary";
+      button.textContent = "重新載入指定作品";
+      button.addEventListener("click", () => void openDeepLinkedWork(true));
+      linkedWorkStatus.append(button);
+    }
+  };
+  const clearLinkedWorkStatus = () => {
+    linkedWorkStatus?.remove();
+    linkedWorkStatus = null;
+  };
+  const openDeepLinkedWork = async (retry = false) => {
+    if (!linkedWorkId || linkedWorkPending) return;
+    linkedWorkPending = true;
+    if (!retry && window.BAOBackNavigation?.openInitialWorkView) window.BAOBackNavigation.openInitialWorkView();
+    else App.showView("explore");
+    showLinkedWorkStatus("正在載入指定作品…");
+    const stillExploring = () => root.classList.contains("active");
+    const findWork = () => (App.characters || []).find(item => String(item?.id || "") === linkedWorkId);
+    try {
+      // Explicit retry may refresh an unsuccessful or exhausted catalog, but
+      // never race the initial catalog load or restart an existing page task.
+      if (retry && (App.characterCatalogError || (App.characterCatalogReady && !findWork() && !App.hasMoreCharacterCatalog?.()))) {
+        await App.loadCharacters();
       }
-      if (exists) {
-        App.showView("explore");
-        scheduleApply();
-        window.setTimeout(() => openPreview(id), 40);
+      const deadline = Date.now() + 30000;
+      while (!App.characterCatalogReady && !App.characterCatalogError) {
+        if (!stillExploring()) return;
+        if (Date.now() >= deadline) throw new Error("catalog initialization timeout");
+        await new Promise(resolve => window.setTimeout(resolve, 100));
+      }
+      if (App.characterCatalogError) throw App.characterCatalogError;
+      let character = findWork();
+      while (!character && App.hasMoreCharacterCatalog?.()) {
+        if (!stillExploring()) return;
+        if (Date.now() >= deadline) throw new Error("catalog lookup timeout");
+        await App.loadMoreCharacters();
+        character = findWork();
+      }
+      if (!stillExploring()) return;
+      if (!character) {
+        showLinkedWorkStatus("目前找不到指定作品，可能已下架或目錄尚未更新。", true);
         return;
       }
-      await new Promise(resolve => window.setTimeout(resolve, 100));
+      // Keep the existing adult-content guard and preview behavior intact.
+      if (window.BAOContentPreferences?.isDiscoveryAdult?.(character) && !adultEnabled()) {
+        window.BAOContentPreferences?.guard?.(character);
+        showLinkedWorkStatus("這個作品目前依你的內容顯示設定隱藏。可到「我的 → 內容顯示」調整。", true);
+        return;
+      }
+      App.renderCharacters("all");
+      scheduleApply();
+      if (!openPreview(linkedWorkId)) throw new Error("work preview unavailable");
+      clearLinkedWorkStatus();
+    } catch (error) {
+      if (stillExploring()) showLinkedWorkStatus("作品暫時無法載入，請確認網路連線後重試。", true);
+    } finally {
+      if (!stillExploring()) clearLinkedWorkStatus();
+      linkedWorkPending = false;
     }
   };
 
-  window.addEventListener("load", () => {
-    window.setTimeout(openDeepLinkedWork, 0);
-  }, { once: true });
+  const startLinkedWork = () => window.setTimeout(() => void openDeepLinkedWork(), 0);
+  if (linkedWorkId) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startLinkedWork, { once: true });
+    else startLinkedWork();
+  }
 
   window.BAOExploreDiscovery = Object.freeze({
     state,
