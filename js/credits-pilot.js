@@ -202,15 +202,23 @@
   // Authenticated media requests use the same account session; no BYOK key.
   // Never automatically retry a billable request or fall back to another model.
   let mediaAccess=null;
-  const refreshMediaAccess=async()=>{
-    mediaAccess=null;
-    if(!validAccountSession())return null;
+  // Read-only account profile; the server remains the authority for entitlement.
+  const readAccountProfile=async(signal)=>{
     try{
-      const token=accountToken(),legacy=/^yb_s_[A-Za-z0-9_-]{30,}$/.test(token);
+      if(!validAccountSession())return null;
+      const token=accountToken(),hint=accountCookieHint(),legacy=/^yb_s_[A-Za-z0-9_-]{30,}$/.test(token);
       const response=await fetch(BASE+"/me",{credentials:legacy?"omit":"include",
-        headers:legacy?{Authorization:"Bearer "+token}:{},redirect:"error"});
+        headers:legacy?{Authorization:"Bearer "+token}:{},redirect:"error",signal});
       if(!response.ok)return null;
       const profile=await response.json();
+      if(signal?.aborted||token!==accountToken()||hint!==accountCookieHint()||!validAccountSession())return null;
+      return profile&&typeof profile==="object"&&!Array.isArray(profile)?profile:null;
+    }catch{return null;}
+  };
+  const refreshMediaAccess=async(signal)=>{
+    mediaAccess=null;
+    try{
+      const profile=await readAccountProfile(signal);
       if(profile?.membership?.active!==true || profile.hosted_media_available!==true)return null;
       mediaAccess={visionModels:Array.isArray(profile.hosted_vision_models)?profile.hosted_vision_models:[],
         imageModels:Array.isArray(profile.hosted_image_models)?profile.hosted_image_models:[],
@@ -771,7 +779,7 @@
     isAccountConnection,
     isAccountReady,
     prepareAccountConfig,
-    mediaQuote,confirmMedia,mediaExecute,refreshMediaAccess,hostedVisionAvailable,hostedImageModels,hostedSpeechModels,
+    mediaQuote,confirmMedia,mediaExecute,readAccountProfile,hasAccountSession:validAccountSession,refreshMediaAccess,hostedVisionAvailable,hostedImageModels,hostedSpeechModels,
     contextBudget: () => lastContextBudget ? { ...lastContextBudget } : null
   });
 })();
