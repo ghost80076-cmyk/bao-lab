@@ -174,6 +174,7 @@
      seq.utterance.onend=seq.utterance.onerror=null;
      window.speechSynthesis?.cancel();
    }
+   seq.onPlaybackState?.(false);
  }
  // Recording pauses the playback queue, not the saved shared TTS authorization.
  function pauseForInput(){if(sharedSession())stopSequence();else disableAutomatic();}
@@ -225,15 +226,16 @@
      (manual?Chat.messages.some(m=>m.id===message.id&&Core.storyVoiceSource(m)===version):automatic===session&&Core.storyVoiceSource(Chat.messages.at(-1))===version);
    playLines(session,replyDialogue(session,message,cast),current,undefined,['story',message.id,version]);
  }
- function playLines(session,lines,current,report,replayIdentity=null){
+ function playLines(session,lines,current,report,replayIdentity=null,onPlaybackState=null){
    const say=t=>{tell(t);report?.(t);};
    stopSequence();
    if(!current())return;
    const {cardId}=castFor(session);
    if(!lines.length){say('這則回覆沒有可辨識的角色台詞。'+(session.custom?' 自訂配音仍啟用。':''));return;}
    if(!session.custom&&(!window.speechSynthesis||typeof window.SpeechSynthesisUtterance!=='function')){say('此裝置不支援語音播放。');return;}
-   const seq={utterance:null,watch:null,timeout:null,controller:null,audio:null,url:null};
+   const seq={utterance:null,watch:null,timeout:null,controller:null,audio:null,url:null,onPlaybackState};
    sequence=seq;
+   onPlaybackState?.(true);
    const synth=window.speechSynthesis;
    const available=synth?.getVoices?.()||[],profiles=read();
    let index=0,skipped=0;
@@ -1258,7 +1260,11 @@
  App.wrapRenderChatShell('story-voice:optional-tools',function(next,...args){const result=next(...args);if(automatic&&!same(automatic))disableAutomatic();if(quickInputConsent&&!same(quickInputConsent.scope))quickInputConsent=null;if(quickInputJob&&!quickInputValid(quickInputJob))cancelQuickInput();mount();return result;});
  function syncQuick(){
    const source=playbackSource();
-   document.querySelectorAll('[data-voice-phone-play]').forEach(b=>{b.setAttribute('aria-label',(b.dataset.voicePhoneLabel||'朗讀角色訊息')+'（'+source+'）');b.title='使用目前共用角色聲線（'+source+'）';});
+   document.querySelectorAll('[data-voice-phone-play]').forEach(b=>{
+     const playing=b.dataset.voicePhonePlaying==='1';
+     b.setAttribute('aria-label',playing?'停止朗讀':(b.dataset.voicePhoneLabel||'朗讀角色訊息')+'（'+source+'）');
+     b.title=playing?'停止朗讀':'使用目前共用角色聲線（'+source+'）';
+   });
    const bar=document.getElementById('yoru-voice-quick-reply');
    if(!bar)return;
    const toggle=bar.querySelector('[data-voice-auto]'),status=bar.querySelector('[role="status"]'),play=bar.querySelector('[data-voice-play]');
@@ -1565,7 +1571,7 @@
    watch=setInterval(()=>{if(!valid()){finish();return;}if(speechTurn&&!speechValid(speechTurn)){cancelMic();report('通話範圍已變更，未送出。');}if(reply&&!replyCurrent()&&!busy&&!speechTurn){reply=null;answer.textContent='';stopSequence();report('回覆已變更，請重新確認。');}sync();},250);sync();
    try{modal.showModal();}catch(_){finish();}
  }
- function playPhoneMessage({senderId,senderName,text,target,active:valid,status,replayIdentity,deviceOnly=false}){
+ function playPhoneMessage({senderId,senderName,text,target,active:valid,status,replayIdentity,deviceOnly=false,onPlaybackState}){
    if(!inStory()||App.__requestPending||!valid?.())return;
    const current=scope(),cast=castFor(current),session=deviceOnly?current:sharedSession()||current;
    const report=t=>{if(valid())status?.(t);};
@@ -1584,7 +1590,7 @@
    if(session.shared&&!session.custom.voices.has(actor.id)){report('此角色未設定自訂聲線；請調整設定或切換裝置聲線。');return;}
    if(!session.shared&&Core.selectVoice(window.speechSynthesis?.getVoices?.()||[],profile)?.localService!==true){report('此角色沒有可用的本地聲線，請在角色語音設定中調整。');return;}
    const identity=replayIdentity?['phone',target.threadId,[...allowed].sort(),replayIdentity,Chat.messages.length,Core.storyVoiceSource(Chat.messages.at(-1))]:null;
-   return playLines(session,[{speakerId:actor.id,text:line}],()=>same(current)&&inStory()&&!App.__requestPending&&valid()&&(!session.shared||(automatic===session&&sharedConfigCurrent(session))),report,identity);
+   return playLines(session,[{speakerId:actor.id,text:line}],()=>same(current)&&inStory()&&!App.__requestPending&&valid()&&(!session.shared||(automatic===session&&sharedConfigCurrent(session))),report,identity,onPlaybackState);
  }
  // Private device playback reuses the existing actor profiles and speech
  // lifecycle, but never inherits an external TTS grant for normal chats.
