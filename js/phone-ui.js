@@ -138,7 +138,7 @@
     (page==='notifications'?items:items.slice(-6)).slice().reverse().forEach(item=>{
       const locked=item.targetId && accessFor({app:item.app,id:item.targetId}).locked;
       const entry=button('','notice:'+item.id,'bp-notification');
-      const icon=$('span','bp-notification-icon');icon.append(storyHomeIcon(locked?'lock':homeIconPaths[item.app]?item.app:'bell'));
+      const icon=$('span','bp-notification-icon');icon.append(storyHomeIcon(locked?'lock':Object.hasOwn(homeIconPaths,item.app)?item.app:'bell'));
       add(entry,icon,$('span','bp-notification-copy',locked?'有一項鎖定內容更新':item.label));section.append(entry);
     });
     parent.append(section);
@@ -1009,7 +1009,7 @@
           const friend=button('', 'thread:'+index,'bp-friend');
           const contact=thread.participants.length===1?config.contacts.find(item=>item.id===thread.participants[0]):null;
           const last=locked?null:thread.messages.at(-1);
-          add(friend,image(contact?.avatar,'bp-friend-avatar',thread.participants.length>1?'群':threadName(thread).slice(0,1)),
+          add(friend,image(locked?'':contact?.avatar,'bp-friend-avatar',thread.participants.length>1?'群':threadName(thread).slice(0,1)),
             add($('span','bp-track-meta'),$('strong','',threadName(thread)),
               $('small','bp-muted',locked?'已鎖定':last?.kind==='voice'?'語音訊息':last?.text||'尚無訊息')),$('small','bp-list-time',last?.time||''));
           area.append(friend);
