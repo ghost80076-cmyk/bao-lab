@@ -1190,6 +1190,7 @@ test('Instagram photo stories require explicit generation and retain the selecte
   await page.locator('.bp-notification').filter({hasText:'有新的限時動態'}).click();
   const action=page.getByRole('button',{name:'生成限動照片'});
   await expect(action).toBeVisible();
+  await expect(page.locator('.bp-ig-photo-description')).toHaveText('雨夜街景');
   await expect(page.locator('.bp-ig-story-text')).toHaveText('夜景');
   expect(await page.evaluate(()=>window.__igPhotoAttach)).toBe(0);
   await page.screenshot({path:'test-results/phone-ig-photo-offer-390.png'});
@@ -1197,4 +1198,44 @@ test('Instagram photo stories require explicit generation and retain the selecte
   const info=await page.evaluate(()=>({count:window.__igPhotoAttach,ig:window.__igPhotoOptions.dm.ig,valid:window.__igPhotoOptions.dm.valid(),prompt:window.__igPhotoOptions.output().image_prompt,key:window.__igPhotoOptions.dm.key}));
   expect(info).toEqual({count:1,ig:true,valid:true,prompt:'雨夜街景',key:'["ig-story-photo","林曼","ig-photo"]'});
   expect(await page.evaluate(()=>{window.__igPhotoScope={...window.__igPhotoScope,chapterId:'other'};return window.__igPhotoOptions.dm.valid();})).toBe(false);
+});
+
+test('saved Instagram photo loads locally without generating again and respects chapter scope',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await ready(page);
+  await page.evaluate(async({OPEN,CLOSE})=>{
+    Chat.add('user','繼續走路');
+    const quote='林曼公開發布照片限時動態。';
+    Chat.add('assistant',quote+OPEN+JSON.stringify({igStories:[{id:'ig-local',authorId:'林曼',authorName:'林曼',visibility:'public',text:'街景',quote,photoDescription:'遠處的一盞街燈'}]})+CLOSE);
+    App.saveStory(false);
+    const row=GameState.current.phoneUI.igStories[0];
+    const ref=BAOPhoneStoryCore.igPhotoRef(row,Chat.messages);
+    const assets=window.BAOImageAssets;
+    window.__igLocalScope={storyId:'ig-local-test',chapterId:'chapter-a',messageIds:[ref.messageId]};
+    window.BAOImageAssets={...assets,scope:()=>window.__igLocalScope};
+    const canvas=document.createElement('canvas');canvas.width=32;canvas.height=48;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#353044';ctx.fillRect(0,0,32,48);ctx.fillStyle='#edbc77';ctx.fillRect(12,8,8,12);
+    const asset=await assets.prepare(await new Promise(resolve=>canvas.toBlob(resolve,'image/png')));
+    window.__igLocalAsset=asset;
+    window.__igLocalLink={...window.__igLocalScope,messageId:ref.messageId,dmKey:ref.key,dmOffer:ref.signature,title:'合成測試圖片',createdAt:'2026-12-07T00:00:00Z',inStory:false,inPhone:false};
+    await assets.save(asset,{...window.__igLocalLink,chapterId:'chapter-b'});
+    window.__igLocalGenerate=0;
+    const gen=window.BAOImageGeneration;
+    window.BAOImageGeneration={...gen,attach:()=>{window.__igLocalGenerate++;}};
+  },{OPEN,CLOSE});
+  await page.locator('#bao-phone-launch').click();
+  await page.locator('.bp-notification').filter({hasText:'有新的限時動態'}).click();
+  await expect(page.locator('.bp-ig-photo-description')).toHaveText('遠處的一盞街燈');
+  await expect(page.getByRole('button',{name:'生成限動照片'})).toBeVisible();
+  await expect(page.locator('.bp-ig-photo-image')).toHaveCount(0);
+  await page.evaluate(async()=>{await BAOImageAssets.save(window.__igLocalAsset,window.__igLocalLink);});
+  await page.getByRole('button',{name:'返回動態'}).click();
+  await page.getByRole('button',{name:'林曼的限時動態',exact:true}).click();
+  await expect(page.locator('.bp-ig-photo-image.bp-ig-photo-ready')).toBeVisible();
+  await expect(page.locator('.bp-ig-photo-description')).toBeHidden();
+  await expect(page.getByRole('button',{name:'生成限動照片'})).toHaveCount(0);
+  expect(await page.evaluate(()=>window.__igLocalGenerate)).toBe(0);
+  expect(await page.locator('.bp-ig-photo-image').evaluate(img=>({width:img.naturalWidth,height:img.naturalHeight,local:img.src.startsWith('blob:')}))).toEqual({width:32,height:48,local:true});
+  await page.screenshot({path:'test-results/phone-ig-photo-saved-390.png'});
+  await expect(page.getByRole('textbox',{name:'限動私人回覆'})).toBeVisible();
 });
