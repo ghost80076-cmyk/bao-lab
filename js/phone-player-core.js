@@ -176,7 +176,8 @@
   };
 
   // Read-only projection of story time. Relative minutes are not a wall clock;
-  // explicit phone time/date remain authoritative for authored/custom calendars.
+  // An explicit world clock is shared with the main story. Authored phone time
+  // remains a fallback, and custom calendar labels remain intact.
   const clockDisplay = (config,story) => {
     const time=snapshotText(config?.storyTime,30),date=snapshotText(config?.storyDate,80);
     const world=snapshotText(story?.time,80);
@@ -186,7 +187,7 @@
     if(!time&&!date&&!known&&!relative)return null;
     const match=known?/(?:^|[^0-9])([01]?[0-9]|2[0-3]):([0-5][0-9])(?:$|[^0-9])/.exec(world):null;
     const worldTime=match?match[1].padStart(2,'0')+':'+match[2]:'';
-    return {time:time||worldTime||'—',date:date||(known&&world!==worldTime?world:relative?'故事已過 '+tick+' 分鐘':'故事時間'),source:time||date?'phone':known?'world':'relative'};
+    return {time:worldTime||time||'—',date:date||(known&&world!==worldTime?world:relative?'故事已過 '+tick+' 分鐘':'故事時間'),source:worldTime?'world':time||date?'phone':known?'world':'relative'};
   };
   const ownerDescription = (story,author,display) => {
     const raw=display || resolve(author,story);
