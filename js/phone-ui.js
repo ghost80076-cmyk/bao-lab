@@ -370,7 +370,9 @@
   function statusbar(dark = false) {
     const bar = $('div', 'bp-statusbar' + (dark ? ' bp-status-dark' : ''));
     const time = $('span', '', ''); time.dataset.phoneClock = '';
-    add(bar, time, $('span', '', '▂▄▆  ▰')); return bar;
+    const icons=$('span','bp-status-icons');
+    add(icons,storyHomeIcon('signal'),storyHomeIcon('battery'));
+    add(bar,time,icons);return bar;
   }
   function handle() { const node=button('', 'home', 'bp-home-handle');node.setAttribute('aria-label',page==='lock'?'解鎖手機':'返回手機桌面');return node; }
   function render() {
@@ -411,6 +413,12 @@
   // The story phone is a desktop, not a world-state dashboard. Reuse the
   // existing author-controlled apps, clock and access-filtered notification list.
   const homeIconPaths = Object.freeze({
+    signal:['M4 20v-3 M9 20v-7 M14 20V9 M19 20V5'],
+    battery:['M3 7h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z','M23 10v4 M4 10h14 M4 12h14 M4 14h14'],
+    speaker:['M3 9h4l5-4v14l-5-4H3z','M16 9a5 5 0 0 1 0 6 M19 6a9 9 0 0 1 0 12'],
+    play:['M8 5l12 7-12 7z'],
+    stop:['M6 6h12v12H6z'],
+    send:['M22 2 9 15 M22 2l-7 20-6-7-7-6z'],
     phone:['M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.7 3a2 2 0 0 1-.5 2L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2-.5l3 .7a2 2 0 0 1 1.7 2z'],
     kakao:['M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3-.5L4 21l1.5-5a8.5 8.5 0 1 1 15-4.5z','M8 11.5h.01 M12 11.5h.01 M16 11.5h.01'],
     x:['M5 4h4l10 16h-4L5 4z','M19 4 5 20'],
@@ -852,7 +860,7 @@
         };
         const form = $('form','bp-composer'); form.dataset.phoneForm = 'message';
         const input = $('input'); input.name='text'; input.maxLength=1600; input.placeholder='傳給 '+threadName(selectedThread())+'…'; input.setAttribute('aria-label','手機訊息'); input.required=true;
-        const send = $('button','', '傳送至故事'); send.type='submit';
+        const send = $('button','bp-message-send');send.type='submit';send.setAttribute('aria-label','傳送訊息');send.append(storyHomeIcon('send'));
         add(form,input,send); area.append(form);
         const selected=selectedThread();
         if(window.BAOPhoneDMPhotos || window.BAOStoryVoiceMessages){
@@ -873,7 +881,7 @@
                 if(item.from==='me'||!item.text?.trim())return;
                 const senderId=item.senderId||(!target.group?target.senderId:'');
                 if(!senderId||!(target.group?target.members:[target.senderId]).includes(senderId))return;
-                const play=$('button','bp-voice-read-button','▶');
+                const play=$('button','bp-message-playback');
                 const voiceMessage=item.kind==='voice';
                 if(voiceMessage){
                   const bubble=row.querySelector('.bp-bubble');
@@ -885,17 +893,26 @@
                   bubble.classList.add('bp-voice-bubble');
                   row.dataset.voiceMessage='1';
                 }
-                play.type='button';play.dataset.voicePhonePlay='1';play.dataset.voicePhoneLabel=voiceMessage?'播放語音訊息':'朗讀角色訊息';play.setAttribute('aria-label',play.dataset.voicePhoneLabel+'（'+window.BAOStoryVoice.playbackSource()+'）');
-                const stop=$('button','bp-voice-read-button','■');stop.type='button';stop.setAttribute('aria-label','停止朗讀');
+                play.type='button';play.dataset.voicePhonePlay='1';play.dataset.voicePhoneLabel=voiceMessage?'播放語音訊息':'朗讀角色訊息';
+                let playing=false;
+                const playbackState=state=>{
+                  playing=state;play.dataset.voicePhonePlaying=state?'1':'0';
+                  play.replaceChildren(storyHomeIcon(state?'stop':voiceMessage?'play':'speaker'));
+                  play.setAttribute('aria-label',state?'停止朗讀':play.dataset.voicePhoneLabel+'（'+window.BAOStoryVoice.playbackSource()+'）');
+                  play.title=state?'停止朗讀':play.dataset.voicePhoneLabel;
+                };
+                playbackState(false);
                 const valid=()=>{
                   if(!active()||!row.isConnected)return false;
                   const live=phoneSource(),messages=threadId?live?.threads.find(t=>t.id===threadId)?.messages:live?.chat;
                   const current=messages?.[index];
                   return !!current&&current.from===item.from&&current.senderId===item.senderId&&current.senderName===item.senderName&&current.text===item.text&&current.time===item.time&&current.kind===item.kind;
                 };
-                play.onclick=()=>window.BAOStoryVoice.playPhoneMessage({senderId,senderName:item.senderName||config.contacts.find(c=>c.id===senderId)?.name||senderId,text:item.text,target,active:valid,replayIdentity:['message',index,item.from,item.senderId,item.senderName,item.text,item.time,item.kind],status:t=>{voiceStatus.textContent=t;}});
-                stop.onclick=()=>{window.BAOStoryVoice.stopPlayback();voiceStatus.textContent='已停止播放。';};
-                const controls=$('div','bp-voice-read-controls');controls.append(play,stop);if(voiceMessage)row.querySelector('.bp-bubble').append(controls);else row.append(controls);
+                play.onclick=()=>{
+                  if(playing){window.BAOStoryVoice.stopPlayback();voiceStatus.textContent='已停止播放。';return;}
+                  window.BAOStoryVoice.playPhoneMessage({senderId,senderName:item.senderName||config.contacts.find(c=>c.id===senderId)?.name||senderId,text:item.text,target,active:valid,replayIdentity:['message',index,item.from,item.senderId,item.senderName,item.text,item.time,item.kind],status:t=>{voiceStatus.textContent=t;},onPlaybackState:playbackState});
+                };
+                if(voiceMessage)row.querySelector('.bp-bubble').prepend(play);else row.append(play);
               };
               rows().forEach(row=>{const index=Number(row.dataset.phoneMessageIndex);decorateRow(row,phoneRows[index],index);});
             }
