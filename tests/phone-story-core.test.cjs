@@ -604,3 +604,29 @@ test('a refused anonymous publication cannot acquire dependent NPC replies in ei
   assert.equal(Core.withXPlayerPost(onlyDependent,user,[root],()=>false),null);
   assert.equal(Core.retainXPlayerPost(onlyDependent,user,null),null);
 });
+
+
+test('accepted player text is retained once, including when the model omitted it, and all eight replies survive',()=>{
+  const display=require('../js/phone-ui-core.js').normalize({enabled:true,contactName:'A',apps:['kakao']});
+  const user={role:'user',content:'【KakaoTalk｜對 A 發送訊息】第一行\n第二行'};
+  const reply=Core.extract('story'+Core.OPEN+JSON.stringify({chat:[{from:'me',text:'invented copy'},...Array.from({length:8},(_,i)=>({from:'them',text:'reply '+i}))]})+Core.CLOSE);
+  const patch=Core.withDMPlayerMessage(reply.patch,user,display,()=>true,'23:44');
+  assert.equal(patch.chat.length,9);
+  assert.equal(patch.chat[0].text,'第一行\n第二行');
+  assert.equal(patch.chat.filter(m=>m.from==='me').length,1);
+  const state={};assert.equal(Core.apply(state,patch,'reply-id'),true);
+  assert.equal(Core.mergeDisplay(display,state.phoneUI).chat.at(-1).text,'reply 7');
+  assert.equal(Core.apply(state,patch,'reply-id'),false);
+  const revision=Core.withDMPlayerMessage(null,user,display,()=>true,'23:59',patch);
+  assert.equal(revision.chat.length,1);assert.equal(revision.chat[0].time,'23:44');
+  assert.equal(Core.withDMPlayerMessage(null,{role:'user',content:'普通故事文字'},display,()=>true),null);
+});
+test('group outgoing text requires the original visible recipient set',()=>{
+  const display=require('../js/phone-ui-core.js').normalize({enabled:true,apps:['kakao'],contacts:[{id:'a',name:'A'},{id:'b',name:'B'}],threads:[{id:'ab',name:'AB',participants:['a','b']}]});
+  const target=Core.groupPhotoTarget(display.threads[0],'AB',display.contacts);
+  const user={role:'user',content:target.prefix+'群組訊息'};
+  assert.equal(Core.withDMPlayerMessage(null,user,display,()=>false),null);
+  const patch=Core.withDMPlayerMessage(null,user,display,()=>true);
+  assert.equal(patch.threads[0].id,'ab');assert.equal(patch.threads[0].messages[0].from,'me');
+  assert.equal(Core.withDMPlayerMessage(null,user,{...display,threads:[{...display.threads[0],participants:['a','c']}]},()=>true),null);
+});

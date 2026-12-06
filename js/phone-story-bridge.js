@@ -52,6 +52,13 @@
     if(!candidate?.scheduledMessages)return candidate;
     return Core.visibleScheduled(candidate,ordinary?scheduleTargets():[],prose);
   };
+  const retainDM=(patch,user,originalPatch=null)=>{
+    const state=GameState.current,display=Core.mergeDisplay(activePhone(),state?.phoneUI);
+    return Core.withDMPlayerMessage(patch,user,display,id=>{
+      const access=window.BAOPhoneInteractionCore?.access(display,state?.phoneInteractions,{app:'kakao',id});
+      return !access||(access.exists&&!access.locked&&!access.hidden);
+    },window.BAOPhonePlayerCore?.clockDisplay(display,state)?.time||'',originalPatch);
+  };
   const originalAdd = Chat.add.bind(Chat);
   // Called by App only AFTER its in-flight story / message-signature guard.
   // Invalid, empty or non-phone updates leave the original prose untouched.
@@ -68,7 +75,8 @@
     },source.twitterHandle) : Core.xPlayerIntent(user)?.authorHandle
       ? Core.withXPlayerPost(parsed.patch,user,[],()=>false)
       : parsed.patch;
-    const patch=scopedActivity(candidate,user,parsed.text,voiceScope);
+    const scoped=scopedActivity(candidate,user,parsed.text,voiceScope);
+    const patch=voiceScope?scoped:retainDM(scoped,user);
     const message = originalAdd(role, parsed.text);
     if (patch) {
       message.phonePatch = patch;
@@ -138,6 +146,8 @@
     const parsed=Core.extract(content);
     const preceding=user===undefined?Chat.messages.slice().reverse().find(m=>m.role==='user'):user;
     const candidate=Core.retainXPlayerPost(callPatch(parsed.patch,preceding),preceding,originalPatch);
-    return {...parsed,patch:scopedActivity(candidate,preceding,parsed.text,window.BAOStoryNativeTurn?.phoneReplyScope?.())};
+    const voiceScope=window.BAOStoryNativeTurn?.phoneReplyScope?.();
+    const scoped=scopedActivity(candidate,preceding,parsed.text,voiceScope);
+    return {...parsed,patch:voiceScope?scoped:retainDM(scoped,preceding,originalPatch)};
   }});
 })();
