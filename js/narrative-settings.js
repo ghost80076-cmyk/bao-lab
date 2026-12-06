@@ -116,8 +116,12 @@
   const STORY_EXPECTATION_LIMIT = 240;
   const normalizeExpectation = value => String(value ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, STORY_EXPECTATION_LIMIT);
 
-  const CUSTOM_INSTRUCTION_LIMIT = 10;
-  const CUSTOM_INSTRUCTION_CHARS = 200;
+  const CUSTOM_INSTRUCTION_LIMIT = 5;
+  const CUSTOM_INSTRUCTION_CHARS = 3000;
+  const LEGACY_INSTRUCTION_LIMIT = 10;
+  const LEGACY_INSTRUCTION_CHARS = 200;
+  // Retain existing valid short-rule lists; never silently discard saved instructions.
+  const instructionLimit = items => items.length > CUSTOM_INSTRUCTION_LIMIT && items.length <= LEGACY_INSTRUCTION_LIMIT && items.every(item => item.text.length <= LEGACY_INSTRUCTION_CHARS) ? LEGACY_INSTRUCTION_LIMIT : CUSTOM_INSTRUCTION_LIMIT;
   const cleanInstructionText = value => String(value ?? "").trim().slice(0, CUSTOM_INSTRUCTION_CHARS);
   const instructionFingerprint = value => cleanInstructionText(value)
     .toLocaleLowerCase()
@@ -125,11 +129,12 @@
 
   const normalizeCustomInstructions = value => {
     const source = Array.isArray(value) ? value : [];
-    return source.map(item => {
+    const items = source.map(item => {
       const raw = typeof item === "string" ? { text: item, enabled: true } : (item && typeof item === "object" ? item : {});
       const text = cleanInstructionText(raw.text);
       return text ? { text, enabled: raw.enabled !== false } : null;
-    }).filter(Boolean).slice(0, CUSTOM_INSTRUCTION_LIMIT);
+    }).filter(Boolean);
+    return items.slice(0, instructionLimit(items));
   };
 
   const classifyInstruction = (value, prefs = {}) => {
@@ -316,7 +321,7 @@
     const enabled = item?.enabled !== false;
     return `<article class="narrative-instruction-card" data-instruction-item>
       <div class="narrative-instruction-top"><label><input type="checkbox" data-instruction-enabled ${enabled ? "checked" : ""}> 啟用</label><button type="button" class="text-button" data-instruction-delete>刪除</button></div>
-      <textarea data-instruction-text maxlength="${CUSTOM_INSTRUCTION_CHARS}" rows="3" placeholder="例如：重要對話不要急著總結，留給角色自然沉默或停頓。">${App.escapeHTML(text)}</textarea>
+      <textarea data-instruction-text maxlength="${CUSTOM_INSTRUCTION_CHARS}" rows="6" placeholder="例如：重要對話不要急著總結，留給角色自然沉默或停頓。">${App.escapeHTML(text)}</textarea>
       <div class="narrative-instruction-meta"><span data-instruction-hint></span><span data-instruction-count>${text.length} / ${CUSTOM_INSTRUCTION_CHARS}</span></div>
     </article>`;
   };
@@ -346,6 +351,16 @@
     if (add) add.disabled = cards.length >= CUSTOM_INSTRUCTION_LIMIT;
     const total = wrap.querySelector("[data-instruction-total]");
     if (total) total.textContent = `${cards.length} / ${CUSTOM_INSTRUCTION_LIMIT}`;
+    const legacy = cards.length > CUSTOM_INSTRUCTION_LIMIT;
+    const legacyNote = wrap.querySelector("[data-instruction-legacy]");
+    if (legacyNote) legacyNote.hidden = !legacy;
+    cards.forEach(card => {
+      const area = card.querySelector("[data-instruction-text]");
+      const count = card.querySelector("[data-instruction-count]");
+      const limit = legacy ? LEGACY_INSTRUCTION_CHARS : CUSTOM_INSTRUCTION_CHARS;
+      if (area) area.maxLength = limit;
+      if (count) count.textContent = `${String(area?.value || "").length} / ${limit}`;
+    });
   };
 
   const bindInstructionCard = (wrap, card) => {
@@ -475,7 +490,8 @@
         </div>
 
         <div class="bao-setting-section" id="bao-narrative-instructions">
-          <div class="narrative-instruction-heading"><div><h3>自訂長期指令</h3><p>只放「AI 應該怎麼寫」；這是每輪生效的長期偏好。只想這一輪使用的內容請放快捷指令；劇情事實、NPC 資料與關係請放記憶／Canon。每條最多 ${CUSTOM_INSTRUCTION_CHARS} 字，${storyLocal ? "只修改目前故事" : "會成為新故事的起始偏好"}。</p></div><span class="chip" data-instruction-total>0 / ${CUSTOM_INSTRUCTION_LIMIT}</span></div>
+          <div class="narrative-instruction-heading"><div><h3>自訂長期指令</h3><p>只放「AI 應該怎麼寫」；這是每輪生效的長期偏好。只想這一輪使用的內容請放快捷指令；劇情事實、NPC 資料與關係請放記憶／Canon。每條最多 ${CUSTOM_INSTRUCTION_CHARS} 字，最多 ${CUSTOM_INSTRUCTION_LIMIT} 條；啟用越多，每輪輸入 Token 越多。${storyLocal ? "只修改目前故事" : "會成為新故事的起始偏好"}。</p></div><span class="chip" data-instruction-total>0 / ${CUSTOM_INSTRUCTION_LIMIT}</span></div>
+          <p class="note" data-instruction-legacy hidden>已保留舊版超過五條的指令及原有啟用狀態；暫維持每條 200 字，請自行整理至五條以內，即可使用每條 3000 字的新上限。</p>
           <div class="narrative-instruction-list" data-instruction-list>${prefs.customInstructions.map(instructionCardHTML).join("")}</div>
           <button type="button" class="secondary narrative-instruction-add" data-add-instruction>新增長期指令</button>
           <div class="narrative-token-note"><strong>自動去重：</strong>夜灣依上方授權保護玩家控制權，並維持角色資訊隔離。主控模式的重複規則會提示並省略；想覆蓋平台硬規則或破壞資訊邊界的指令不會送出。其餘自訂內容會留在穩定的故事偏好層，只有修改偏好時才改變。</div>
