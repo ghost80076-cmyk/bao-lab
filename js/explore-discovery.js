@@ -1119,7 +1119,8 @@
   const openDeepLinkedWork = async (retry = false) => {
     if (!linkedWorkId || linkedWorkPending) return;
     linkedWorkPending = true;
-    App.showView("explore");
+    if (!retry && window.BAOBackNavigation?.openInitialWorkView) window.BAOBackNavigation.openInitialWorkView();
+    else App.showView("explore");
     showLinkedWorkStatus("正在載入指定作品…");
     const stillExploring = () => root.classList.contains("active");
     const findWork = () => (App.characters || []).find(item => String(item?.id || "") === linkedWorkId);
