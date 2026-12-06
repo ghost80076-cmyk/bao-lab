@@ -1120,7 +1120,7 @@ test('public Instagram story notifies on the lock screen and only explicit viewi
   expect(await page.evaluate(()=>GameState.current.phoneUI.notifications[0].read)).toBe(true);
   expect(await page.evaluate(()=>App.buildSystemPrompt())).toContain('雨夜的測試限動');
   await expect(page.locator('.bp-ig-story-progress span')).toHaveCount(1);
-  await expect(page.getByRole('button',{name:'關閉限動'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'返回動態'})).toBeVisible();
   await expect(page.getByRole('button',{name:'傳送回覆'})).toBeVisible();
   for(const [width,height] of [[320,568],[390,844],[1280,800]]){
     await page.setViewportSize({width,height});
@@ -1131,7 +1131,7 @@ test('public Instagram story notifies on the lock screen and only explicit viewi
     expect(geometry.fits).toBe(true);
     await page.screenshot({path:'test-results/phone-ig-story-'+width+'.png'});
   }
-  await page.getByRole('button',{name:'關閉限動'}).click();
+  await page.getByRole('button',{name:'返回動態'}).click();
   await expect(page.getByRole('button',{name:'林曼的限時動態',exact:true})).toBeVisible();
   await page.screenshot({path:'test-results/phone-ig-home-1280.png'});
   await page.getByRole('button',{name:'林曼的限時動態',exact:true}).click();
@@ -1152,14 +1152,20 @@ test('Instagram story navigation preserves unread state until each story is open
   await page.locator('#bao-phone-launch').click();
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-instagram').click();
-  await expect(page.locator('.bp-ig-unread')).toHaveCount(2);
+  await expect(page.locator('.bp-ig-story-entry')).toHaveCount(1);
+  await expect(page.locator('.bp-ig-unread')).toHaveCount(1);
   await page.locator('.bp-ig-story-entry').first().click();
-  await expect(page.locator('.bp-ig-story-text')).toHaveText('second');
-  expect(await page.evaluate(()=>GameState.current.phoneUI.notifications.filter(n=>!n.read).map(n=>n.targetId))).toEqual(['first']);
-  await page.getByRole('button',{name:'下一則限動'}).click();
   await expect(page.locator('.bp-ig-story-text')).toHaveText('first');
-  await page.getByRole('button',{name:'上一則限動'}).click();
+  await expect(page.locator('.bp-ig-story-progress span')).toHaveCount(2);
+  expect(await page.evaluate(()=>GameState.current.phoneUI.notifications.filter(n=>!n.read).map(n=>n.targetId))).toEqual(['second']);
+  await page.getByRole('button',{name:'返回動態'}).click();
+  await expect(page.locator('.bp-ig-unread')).toHaveCount(1);
+  await page.locator('.bp-ig-story-entry').click();
   await expect(page.locator('.bp-ig-story-text')).toHaveText('second');
-  await page.getByRole('button',{name:'關閉限動'}).click();
+  await page.getByRole('button',{name:'上一則限動'}).click();
+  await expect(page.locator('.bp-ig-story-text')).toHaveText('first');
+  await page.getByRole('button',{name:'下一則限動'}).click();
+  await expect(page.locator('.bp-ig-story-text')).toHaveText('second');
+  await page.getByRole('button',{name:'返回動態'}).click();
   await expect(page.locator('.bp-ig-unread')).toHaveCount(0);
 });
