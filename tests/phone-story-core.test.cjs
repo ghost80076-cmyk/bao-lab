@@ -651,3 +651,25 @@ test('public IG story requires known publisher and public story evidence; replay
   Core.apply(state,{chat:[{text:'next'}]},'next-turn');
   assert.equal(state.phoneUI.igStories.length,1);
 });
+
+test('IG photo visualization is bound to exact public publication and selected reply',()=>{
+  const UI=require('../js/phone-ui-core.js');
+  const display=UI.normalize({contactName:'林曼',userName:'玩家',apps:['instagram']});
+  const quote='林曼公開發布照片限時動態。';
+  const row={id:'ig-photo',authorId:'林曼',authorName:'林曼',visibility:'public',text:'雨夜',quote,time:'21:10',photoDescription:'窗外雨夜，路燈照亮街道',src:'https://invalid.example/never-fetch.png'};
+  const patch=Core.scopedIgStories(Core.normalizePatch({igStories:[row]}),display,quote,true);
+  assert.equal(patch.igStories[0].photoDescription,row.photoDescription);
+  assert.equal(patch.igStories[0].src,undefined);
+  assert.equal(Core.scopedIgStories(Core.normalizePatch({igStories:[row]}),display,'沒發布',true),null);
+  assert.equal(Core.normalizePatch({igStories:[{...row,quote:'林曼公開發布限時動態。'}]}).igStories[0].photoDescription,undefined);
+  assert.equal(Core.normalizePatch({igStories:[{...row,visibility:'private'}]}),null);
+  const state={};Core.apply(state,patch,'photo-turn');
+  const saved=Core.mergeDisplay(display,state.phoneUI).igStories[0];
+  const source={role:'assistant',id:'photo-turn',phonePatch:patch};
+  const ref=Core.igPhotoRef(saved,[source]);
+  assert.equal(ref.messageId,'photo-turn');
+  assert.equal(ref.key,JSON.stringify(['ig-story-photo','林曼','ig-photo']));
+  assert.equal(Core.igPhotoRef({...saved,photoDescription:'不同照片'},[source]),null);
+  assert.equal(Core.igPhotoRef(saved,[{...source,variants:[{phonePatch:patch},{phonePatch:null}],activeVariant:1}]),null);
+  assert.equal(Core.igPhotoRef(saved,[{...source,role:'user'}]),null);
+});
