@@ -471,6 +471,7 @@
     signal:['M4 20v-3 M9 20v-7 M14 20V9 M19 20V5'],
     wifi:['M2 8a15 15 0 0 1 20 0 M5 12a10 10 0 0 1 14 0 M8.5 16a5 5 0 0 1 7 0 M12 20h.01'],
     back:['M15 5l-7 7 7 7'],
+    close:['M6 6l12 12 M18 6 6 18'],
     bell:['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9','M10 21h4'],
     lock:['M5 10h14v11H5z','M8 10V7a4 4 0 0 1 8 0v3'],
     menu:['M4 6h16 M4 12h16 M4 18h16'],
@@ -1248,41 +1249,71 @@
     page='instagram';subpage='story:'+id;render();
   }
   function renderInstagram() {
+    const stories=igStoriesFor(config,ownerState).slice().reverse();
+    const index=stories.findIndex(row=>subpage==='story:'+row.id);
+    if(subpage.startsWith('story:')&&index<0)subpage='';
     add(screen,statusbar(true));
     const area=$('div','bp-insta');
-    const stories=igStoriesFor(config,ownerState);
     if(subpage.startsWith('story:')){
-      const index=stories.findIndex(row=>row.id===subpage.slice(6)),row=stories[index];
-      if(!row){subpage='';return renderInstagram();}
-      const detail=$('section','bp-ig-home bp-ig-story-view');
+      const row=stories[index];
+      screen.classList.add('bp-ig-story-screen');
+      const detail=$('section','bp-ig-story-view');
+      detail.setAttribute('aria-label','限時動態');
+      const progress=$('div','bp-ig-story-progress');
+      progress.setAttribute('role','img');
+      progress.setAttribute('aria-label','第 '+(index+1)+' 則，共 '+stories.length+' 則');
+      stories.forEach((item,i)=>{const segment=$('span',i<index?'bp-ig-progress-past':i===index?'bp-ig-progress-current':'');segment.setAttribute('aria-hidden','true');progress.append(segment);});
       const author=config.contacts.find(c=>c.id===row.authorId);
-      add(detail,appHeader('限時動態',true),$('div','bp-ig-story-progress',(index+1)+' / '+stories.length),
-        image(author?.avatar,'bp-ig-story-avatar',row.authorName.slice(0,1)), $('h2','',row.authorName),
-        $('small','',row.time||''),$('p','bp-ig-story-text',row.text));
+      const portrait=author?.avatar||(row.authorName===config.contactName?contactAvatar():'');
+      const heading=$('header','bp-ig-story-heading');
+      const identity=$('div','bp-ig-story-identity');
+      add(identity,$('strong','',row.authorName),row.time?$('small','',row.time):null);
+      const dismiss=button('','back','bp-ig-icon-button bp-ig-story-close');dismiss.setAttribute('aria-label','關閉限動');dismiss.append(storyHomeIcon('close'));
+      add(heading,image(portrait,'bp-ig-story-avatar',row.authorName.slice(0,1)),identity,dismiss);
+      const body=$('div','bp-ig-story-body');
+      const navButton=(offset,label)=>{
+        const target=stories[index+offset];if(!target)return $('span','bp-ig-story-spacer');
+        const control=button('','ig-story:'+target.id,'bp-ig-icon-button bp-ig-story-arrow'+(offset>0?' bp-ig-next':''));
+        control.setAttribute('aria-label',label);control.append(storyHomeIcon('back'));return control;
+      };
+      const copy=$('div','bp-ig-story-copy');copy.tabIndex=0;copy.setAttribute('aria-label','限動內容');
+      copy.append($('p','bp-ig-story-text',row.text));
+      add(body,navButton(-1,'上一則限動'),copy,navButton(1,'下一則限動'));
       const form=$('form','bp-ig-story-reply');form.dataset.phoneForm='ig-story-reply';
-      const input=$('textarea');input.name='text';input.required=true;input.maxLength=1000;input.rows=2;input.placeholder='回覆 '+row.authorName;input.setAttribute('aria-label','限動私人回覆');
-      const submit=$('button','','傳送');submit.type='submit';add(form,input,submit);detail.append(form);
-      const nav=$('div','bp-ig-story-nav');
-      if(index>0)nav.append(button('上一則','ig-story:'+stories[index-1].id));
-      if(index+1<stories.length)nav.append(button('下一則','ig-story:'+stories[index+1].id));
-      nav.append(button('返回動態','back'));detail.append(nav);add(area,detail);add(screen,area);return;
+      const input=$('textarea');input.name='text';input.required=true;input.maxLength=1000;input.rows=1;input.placeholder='回覆 '+row.authorName+'…';input.setAttribute('aria-label','限動私人回覆');
+      const submit=$('button','bp-ig-icon-button');submit.type='submit';submit.setAttribute('aria-label','傳送回覆');submit.append(storyHomeIcon('send'));
+      const resizeReply=()=>{input.style.height='auto';input.style.height=Math.min(88,Math.max(44,input.scrollHeight))+'px';};
+      input.addEventListener('input',resizeReply);add(form,input,submit);
+      add(detail,progress,heading,body,form);add(area,detail);add(screen,area);
+      dismiss.focus({preventScroll:true});return;
     }
     if(!subpage){
       const home=$('div','bp-ig-home');
-      add(home,appHeader('Instagram',true),image(ownerAvatar(),'bp-ig-profile',ownerName().slice(0,1)||'●'),$('h2','',ownerName()||'手機主人未指定'));
-      if(config.instagram.video||config.instagram.selfVideo||config.instagram.messages.length){const call=button('視訊通話','ig-call','bp-ig-call-entry');add(home,$('p','bp-muted',config.instagram.callerName||displayName()),call);}
+      const header=appHeader('Instagram',true);
+      const profile=$('div','bp-ig-owner');
+      add(profile,image(ownerAvatar(),'bp-ig-profile',ownerName().slice(0,1)||'●'),$('h2','',ownerName()||'手機主人未指定'));
+      add(home,header,profile);
       if(stories.length){
         const list=$('div','bp-ig-story-list');
         list.setAttribute('aria-label','限時動態');
-        stories.slice().reverse().forEach(row=>{
-          const entry=button('','ig-story:'+row.id,'bp-ig-story-entry');
+        stories.forEach(row=>{
           const unread=currentNotices().some(item=>item.app==='instagram'&&item.targetId===row.id&&!item.read);
+          const entry=button('','ig-story:'+row.id,'bp-ig-story-entry'+(unread?' bp-ig-unread':''));
+          entry.setAttribute('aria-label',row.authorName+'的限時動態'+(unread?'，未讀':''));
           const actor=config.contacts.find(c=>c.id===row.authorId);
-          add(entry,image(actor?.avatar,'bp-ig-story-avatar',row.authorName.slice(0,1)), $('span','',row.authorName),unread?$('small','','新動態'):null);
+          const portrait=actor?.avatar||(row.authorName===config.contactName?contactAvatar():'');
+          const ring=$('span','bp-ig-story-ring');
+          ring.append(image(portrait,'bp-ig-story-avatar',row.authorName.slice(0,1)));
+          add(entry,ring,$('span','bp-ig-story-name',row.authorName));
           list.append(entry);
         });
         home.append(list);
-      }else home.append($('p','bp-muted','目前沒有新的動態'));
+      }else home.append($('p','bp-muted bp-ig-empty','目前沒有新的動態'));
+      if(config.instagram.video||config.instagram.selfVideo||config.instagram.messages.length){
+        const call=button('視訊通話','ig-call','bp-ig-call-entry');
+        const callRow=$('div','bp-ig-call-row');
+        add(callRow,$('span','',config.instagram.callerName||displayName()),call);home.append(callRow);
+      }
       add(screen,home);return;
     }
     if (subpage !== 'video') {
