@@ -141,7 +141,18 @@
     owner.phoneUI = shadow.phoneUI;
     return { applied: true, unconfirmed: false };
   };
-  window.BAOPhoneStoryBridge = Object.freeze({enabled, inspectionOwners, rebuildFromHistory, extractRevision: (content,user,originalPatch) => {
+  // The cache assembler supplies exactly the history it is about to send.
+  // Replace only our complete, uniquely identified snapshot, not author prose.
+  const deduplicateContext=(section,context)=>{
+    if(!enabled()||!section||!Array.isArray(context))return section;
+    const state=GameState.current,display=Core.mergeDisplay(activePhone(),state.phoneUI);
+    const Player=window.BAOPhonePlayerCore;
+    const original=Player.contextSnapshot(state,App.activeCharacter?.phone_ui,display);
+    if(!original||section.split(original).length!==2)return section;
+    const reduced=Player.contextSnapshot(state,App.activeCharacter?.phone_ui,display,context);
+    return section.replace(original,()=>reduced);
+  };
+  window.BAOPhoneStoryBridge = Object.freeze({enabled, inspectionOwners, rebuildFromHistory, deduplicateContext, extractRevision: (content,user,originalPatch) => {
     if(!enabled())return {text:String(content||''),patch:null};
     const parsed=Core.extract(content);
     const preceding=user===undefined?Chat.messages.slice().reverse().find(m=>m.role==='user'):user;
