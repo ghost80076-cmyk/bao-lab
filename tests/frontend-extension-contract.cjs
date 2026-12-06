@@ -13,8 +13,8 @@ assert(adminHTML.includes('src="js/admin-character-publish.js?v=4"'));
 assert(memoryWorkbenchSource.includes('data-summary-mode-notice'));
 assert(siteUI.includes('js/world-state-cost.js?v=14'));
 assert(siteUI.includes('js/provider-policy-guard.js?v=1'), 'policy circuit must load before hosted transport');
-assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=12'));
-assert(index.includes('src="js/site-ui.js?v=275"'), 'story lifecycle loader must use refreshed site UI');
+assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=13'));
+assert(index.includes('src="js/site-ui.js?v=276"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/google-drive-sync.js?v=7'), 'Drive reconnect identity guard must use refreshed sync script');
 assert(siteUI.includes('js/chat-tool-navigation.js?v=24'), 'tool search must use refreshed navigation');
 assert(siteUI.includes('js/mobile-reading-layout.js?v=33'), 'mobile tools must use refreshed shortcuts');
@@ -73,7 +73,7 @@ increasing(index, [
 
 // World-state chain: the bridge must install its guards before world modules.
 increasing(siteUI, [
-  'loadBAOScript("js/global-bridge.js?v=11")',
+  'loadBAOScript("js/global-bridge.js?v=12")',
   'loadBAOScript("js/world-state.js?v=7")',
   'loadBAOScript("js/character-status.js?v=5")',
   'loadBAOScript("js/three-realms-cultivation-core.js?v=1")',
@@ -105,7 +105,7 @@ increasing(siteUI, [
   'loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"])',
   'loadBAOScript("js/reader-context.js?v=7")',
   'loadBAOScript("js/bao-visual-ui.js?v=23")',
-  'loadBAOScript("js/player-shell-v2.js?v=35")'
+  'loadBAOScript("js/player-shell-v2.js?v=36")'
 ], "stage capability extension");
 
 // Builder progressive disclosure must be active before readiness decorates the same surface.
