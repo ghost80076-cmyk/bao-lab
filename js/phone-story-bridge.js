@@ -91,15 +91,52 @@
       ? Core.extract(content).text : content;
     return oldRender(clean, role, greeting, ...rest);
   };
+  // The prompt builder selects the actual history before building the system
+  // prompt. Scope this evidence to its synchronous build only, not all saves.
+  let promptHistory=null;
+  const withRequestContext=(history,build)=>{
+    const prior=promptHistory;
+    promptHistory=Array.isArray(history)?history:null;
+    try{return build();}finally{promptHistory=prior;}
+  };
+  const coveredPhoneRows=(history,display,state)=>{
+    const covered=new Set(),player=window.BAOPhonePlayerCore;
+    if(!player||!display||!Array.isArray(history))return covered;
+    const rows=(patch,id)=>id?(patch?.threads||[]).find(t=>t.id===id)?.messages||[]:patch?.chat||[];
+    const quoteIn=(body,text)=>body===text||body.length>=4&&['「'+body+'」','『'+body+'』','“'+body+'”','"'+body+'"'].some(q=>text.includes(q));
+    let previous=null;
+    for(const message of history){
+      if(message?.role==='user'){previous=message;continue;}
+      if(message?.role!=='assistant')continue;
+      const selected=message.variants?.[message.activeVariant||0];
+      const patch=Core.normalizePatch(selected?selected.phonePatch:message.phonePatch);
+      const outgoing=previous&&patch?Core.withDMPlayerMessage(null,previous,display,()=>true,'',patch):null;
+      previous=null;
+      if(!patch)continue;
+      const ids=['',...(patch.threads||[]).map(t=>t.id)];
+      for(const id of ids){
+        const current=rows(state?.phoneUI,id);
+        const represented=rows(outgoing,id);
+        for(const row of rows(patch,id)){
+          const key=player.messageKey(id,row);
+          if(!current.some(item=>player.messageKey(id,item)===key))continue;
+          if(row.from==='me'){
+            if(represented.some(item=>player.messageKey(id,item)===key))covered.add(key);
+          }else if(row.text&&quoteIn(row.text,String(message.content||'')))covered.add(key);
+        }
+      }
+    }
+    return covered;
+  };
   if (typeof App.wrapBuildSystemPrompt === 'function') {
     App.wrapBuildSystemPrompt('phone-ui:optional-event-contract', function(next,...args) {
       const text=next(...args);
       if (!enabled()) return text;
-      const detail=window.BAOPhonePlayerCore?.ownerDescription(GameState.current,App.activeCharacter?.phone_ui,Core.mergeDisplay(activePhone(),GameState.current.phoneUI)) || '';
+      const state=GameState.current,display=Core.mergeDisplay(activePhone(),state?.phoneUI);
+      const detail=window.BAOPhonePlayerCore?.ownerDescription(state,App.activeCharacter?.phone_ui,display,coveredPhoneRows(promptHistory,display,state)) || '';
       // Phone contract is stable; the story owner's editable identity is a
       // dynamic prompt-cache partition rather than part of the stable prefix.
       const targets=scheduleTargets();
-      const state=GameState.current,display=Core.mergeDisplay(activePhone(),state?.phoneUI);
       const visible=window.BAOPhoneInteractionCore?.forPrompt(display,state?.phoneInteractions);
       const observed=Core.revealedIndex(state?.phoneUI,visible);
       return text + '\n\n' + Core.PROMPT +
@@ -141,7 +178,7 @@
     owner.phoneUI = shadow.phoneUI;
     return { applied: true, unconfirmed: false };
   };
-  window.BAOPhoneStoryBridge = Object.freeze({enabled, inspectionOwners, rebuildFromHistory, extractRevision: (content,user,originalPatch) => {
+  window.BAOPhoneStoryBridge = Object.freeze({enabled, inspectionOwners, withRequestContext, coveredPhoneRows, rebuildFromHistory, extractRevision: (content,user,originalPatch) => {
     if(!enabled())return {text:String(content||''),patch:null};
     const parsed=Core.extract(content);
     const preceding=user===undefined?Chat.messages.slice().reverse().find(m=>m.role==='user'):user;
