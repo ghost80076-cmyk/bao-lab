@@ -150,7 +150,7 @@ test('private photo exchange sends vision once and delivers only on confirmation
  const png=await page.evaluate(()=>document.createElement('canvas').toDataURL('image/png').split(',')[1]);
  await page.locator('.bp-dm-photo-controls input[type=file]').setInputFiles({name:'dinner.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  await expect(page.getByAltText('待傳送私訊照片')).toBeVisible();
- await page.getByRole('button',{name:'傳送至故事',exact:true}).click();
+ await page.locator('.bp-composer').getByRole('button',{name:'傳送訊息',exact:true}).click();
  await expect(page.getByText('看見你的晚餐了。',{exact:true}).last()).toBeVisible();
  expect(vision.filter(body=>body.messages?.some(m=>Array.isArray(m.content) && m.content.some(p=>p.type==='image_url')))).toHaveLength(1);
  await expect(page.getByAltText('你傳給A的照片')).toBeVisible();
@@ -203,7 +203,7 @@ test('group photo exchange isolates recipients and requires explicit delivery',a
  await page.locator('.bp-dm-photo-controls input[type=file]').setInputFiles({name:'group.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  await expect(page.getByAltText('待傳送群聊照片')).toBeVisible();
  await expect(page.locator('.bp-dm-photo-controls')).toContainText('A、B');
- await page.getByRole('button',{name:'傳送至故事',exact:true}).click();
+ await page.locator('.bp-composer').getByRole('button',{name:'傳送訊息',exact:true}).click();
  await expect(page.getByText('B 提議分享照片',{exact:true})).toBeVisible();
  expect(vision.filter(body=>body.messages?.some(m=>Array.isArray(m.content)&&m.content.some(p=>p.type==='image_url')))).toHaveLength(1);
  expect(await page.evaluate(()=>Chat.messages.findLast(m=>m.role==='user').content)).toContain('群聊成員 ID：["a","b"]');
@@ -308,7 +308,7 @@ test('phone photo retry cannot silently change private recipient, public scope o
  const png=await page.evaluate(()=>document.createElement('canvas').toDataURL('image/png').split(',')[1]);
  await page.locator('.bp-dm-photo-controls input[type=file]').setInputFiles({name:'private.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  await expect(page.getByAltText('待傳送私訊照片')).toBeVisible();
- await page.getByRole('button',{name:'傳送至故事',exact:true}).click();
+ await page.locator('.bp-composer').getByRole('button',{name:'傳送訊息',exact:true}).click();
  await expect(page.locator('#bao-phone-stage')).toHaveCount(0);
  await expect(page.locator('#story-image-panel img')).toBeVisible();
  expect(calls).toBe(1);

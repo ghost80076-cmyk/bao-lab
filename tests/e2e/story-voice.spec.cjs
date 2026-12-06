@@ -1074,9 +1074,19 @@ test('Phone device playback shares the story actor profile and excludes player o
  });
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:'AB 群組'}).click();
  const play=page.getByRole('button',{name:'朗讀角色訊息（裝置）'});
- await expect(play).toHaveCount(1);await play.click();
+ await expect(play).toHaveCount(1);
+ await expect(page.locator('.bp-thread [data-voice-phone-play]')).toHaveCount(1);
+ await expect(page.getByRole('button',{name:'停止朗讀',exact:true})).toHaveCount(0);
+ await play.click();
  await expect.poll(()=>page.evaluate(()=>window.__voiceCalls)).toEqual([{text:'おやすみ。',lang:'ja-JP',rate:.9,voice:'ja'}]);
+ await expect(page.locator('.bp-thread [data-voice-phone-play]')).toHaveCount(1);
  await page.getByRole('button',{name:'停止朗讀',exact:true}).click();
+ await expect(play).toBeVisible();
+ await play.click();
+ await expect.poll(()=>page.evaluate(()=>window.__voiceCalls.length)).toBe(2);
+ await page.evaluate(()=>window.__lastUtterance.onend());
+ await expect(play).toBeVisible();
+ await expect(page.getByRole('button',{name:'停止朗讀',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'關閉手機'}).click();
 });
 
@@ -1262,7 +1272,8 @@ for(const cache of [false,true])test('shared BYOK voice is authorized once and u
    await page.evaluate(()=>window.__sharedAudio.at(-1).onended());
  }
  await page.getByRole('button',{name:'關閉手機'}).click();
- await enter('角色群聊');const plays=page.getByRole('button',{name:'朗讀角色訊息（自訂）'});
+ await enter('角色群聊');const plays=page.locator('.bp-thread [data-voice-phone-play]');
+ await expect(page.getByRole('button',{name:'朗讀角色訊息（自訂）'})).toHaveCount(2);
  await expect(plays).toHaveCount(2);await plays.first().click();await expect.poll(()=>calls.length).toBe(4);expect(calls[3].input).toBe(cache?'手機晚安。':'群聊晚安。');
  await plays.nth(1).click();expect(calls).toHaveLength(4);
  await page.locator('#bao-phone-stage').getByRole('button',{name:'角色語音設定',exact:true}).click();
