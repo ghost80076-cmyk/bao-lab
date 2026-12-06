@@ -135,9 +135,11 @@
     if (!items.length) return;
     const section=$('section','bp-notifications');section.setAttribute('aria-label','手機新動態');
     section.append($('strong','','新動態 · '+items.length));
-    items.slice(-6).reverse().forEach(item=>{
+    (page==='notifications'?items:items.slice(-6)).slice().reverse().forEach(item=>{
       const locked=item.targetId && accessFor({app:item.app,id:item.targetId}).locked;
-      section.append(button(locked?'🔒 有一項鎖定內容更新':item.label,'notice:'+item.id,'bp-notification'));
+      const entry=button('','notice:'+item.id,'bp-notification');
+      const icon=$('span','bp-notification-icon');icon.append(storyHomeIcon(locked?'lock':Object.hasOwn(homeIconPaths,item.app)?item.app:'bell'));
+      add(entry,icon,$('span','bp-notification-copy',locked?'有一項鎖定內容更新':item.label));section.append(entry);
     });
     parent.append(section);
   }
@@ -371,7 +373,7 @@
     const bar = $('div', 'bp-statusbar' + (dark ? ' bp-status-dark' : ''));
     const time = $('span', '', ''); time.dataset.phoneClock = '';
     const icons=$('span','bp-status-icons');
-    add(icons,storyHomeIcon('signal'),storyHomeIcon('battery'));
+    add(icons,storyHomeIcon('signal'),storyHomeIcon('wifi'),storyHomeIcon('battery'));
     add(bar,time,icons);return bar;
   }
   function handle() { const node=button('', 'home', 'bp-home-handle');node.setAttribute('aria-label',page==='lock'?'解鎖手機':'返回手機桌面');return node; }
@@ -414,6 +416,13 @@
   // existing author-controlled apps, clock and access-filtered notification list.
   const homeIconPaths = Object.freeze({
     signal:['M4 20v-3 M9 20v-7 M14 20V9 M19 20V5'],
+    wifi:['M2 8a15 15 0 0 1 20 0 M5 12a10 10 0 0 1 14 0 M8.5 16a5 5 0 0 1 7 0 M12 20h.01'],
+    back:['M15 5l-7 7 7 7'],
+    bell:['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9','M10 21h4'],
+    lock:['M5 10h14v11H5z','M8 10V7a4 4 0 0 1 8 0v3'],
+    menu:['M4 6h16 M4 12h16 M4 18h16'],
+    plus:['M12 5v14 M5 12h14'],
+    mic:['M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z','M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8'],
     battery:['M3 7h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z','M23 10v4 M4 10h14 M4 12h14 M4 14h14'],
     speaker:['M3 9h4l5-4v14l-5-4H3z','M16 9a5 5 0 0 1 0 6 M19 6a9 9 0 0 1 0 12'],
     play:['M8 5l12 7-12 7z'],
@@ -443,7 +452,7 @@
     return svg;
   }
   function renderHome() {
-    wallpaper(screen);
+    wallpaper(screen);add(screen,statusbar());
     const content=$('div','bp-home-content');
     const brand=$('div','bp-home-brand','YoruOS');
     const stamp=$('div','bp-home-clock');stamp.dataset.phoneClock='';
@@ -451,13 +460,12 @@
     const clockSource=$('span','bp-home-clock-source');clockSource.dataset.phoneClockSource='';
     const clockGroup=$('div','bp-home-time');
     add(clockGroup,stamp,date,clockSource);
-    add(content,brand,clockGroup);
-
+    const top=$('div','bp-home-top');
     const unread=currentNotices().filter(item=>!item.read).length;
-    if(unread) {
-      const notice=button('查看新動態 · '+unread,'notifications','bp-notification-summary');
-      content.append(notice);
-    }
+    const notice=button('','notifications','bp-notification-entry'+(unread?' bp-notification-summary':''));
+    notice.setAttribute('aria-label',unread?'查看新動態 · '+unread:'通知中心');notice.append(storyHomeIcon('bell'));
+    if(unread)notice.append($('span','bp-notification-badge',String(unread)));
+    add(top,brand,notice);add(content,top,clockGroup);
 
     const grid=$('div','bp-apps');
     const apps=[
@@ -497,7 +505,8 @@
   }
   function appHeader(title, dark=false) {
     const header = $('header','bp-app-header');
-    add(header,button('‹','back','bp-back'),$('strong','',title));
+    const back=button('','back','bp-back');back.setAttribute('aria-label','返回');back.append(storyHomeIcon('back'));
+    add(header,back,$('strong','',title));
     return header;
   }
   const revealedApps=Object.freeze([
@@ -661,38 +670,54 @@
       area.append(button('在故事中再次查看','inspect-owner:'+selected[0],'bp-empty-action'));
   }
   function renderBasicApp() {
-    const dark = page === 'x';
+    const conversation=page==='kakao'&&subpage==='chat';
+    const nativeApp=['notifications','phone','kakao','photos','notes'].includes(page);
+    const dark = page === 'x'||nativeApp;
+    if(dark)screen.classList.add('bp-dark-screen');
+    if(conversation)screen.classList.add('bp-conversation-screen');
     if(page!=='revealed')add(screen,statusbar(dark));
-    const area = $('div','bp-app-page '+(dark?'bp-dark-app':''));
+    const area = $('div','bp-app-page '+(dark?'bp-dark-app':'')+(nativeApp?' bp-native-app':''));
     if (page === 'revealed') {
       renderRevealed(area);
     } else if (page === 'notifications') {
       add(area,appHeader('手機新動態'));
       if(currentNotices().some(item=>!item.read))renderNotices(area);
-      else emptyState(area,'目前沒有未讀動態','故事裡實際收到的新訊息或文件，會在這裡提醒你。');
+      else{const blank=$('div','bp-notification-empty');blank.append(storyHomeIcon('bell'),$('p','','目前沒有未讀通知'));area.append(blank);}
     } else if (page === 'phone') {
-      add(area,appHeader('最近通話'),$('h1','','最近通話'));
-      if(!config.calls.length)emptyState(area,'目前沒有通話紀錄','故事中發生的通話會顯示在這裡，不需要另外設定。');
+      area.classList.add('bp-recent-calls');
+      add(area,appHeader('最近通話'));
+      const calls=$('div','bp-call-list');area.append(calls);
+      if(!config.calls.length)calls.append($('p','bp-muted bp-list-empty','目前沒有通話紀錄'));
       config.calls.forEach(group => {
-        add(area,$('h4','bp-group-heading',group.group));
+        add(calls,$('h4','bp-group-heading',group.group));
         group.items.forEach(call => {
           const row = $('div','bp-list-row');
           const missed = /未接|miss|부재중/.test(call.type);
-          add(row,$('span','bp-call-dot'+(missed?' bp-red':''),missed?'●':'↗'),
-            $('div','bp-flex',call.name || displayName() || '未知'),
-            $('small','bp-muted',(call.count ? '('+call.count+') ' : '') + call.time));
-          area.append(row);
+          const name=call.name||displayName()||'未知';
+          const matches=config.contacts.filter(contact=>contact.name===name);
+          const portrait=image(matches.length===1?matches[0].avatar:'','bp-call-avatar',name.slice(0,1));
+          const info=add($('div','bp-flex bp-call-info'),$('strong','',name),$('small','bp-muted',call.type||'通話'));
+          if(missed)info.classList.add('bp-missed-call');
+          add(row,portrait,info,$('small','bp-muted',(call.count ? '('+call.count+') ' : '') + call.time));
+          calls.append(row);
         });
       });
       const tabs = $('div','bp-phone-tabs');
-      ['常用聯絡人','最近通話','聯絡人','撥號鍵盤'].forEach(x => tabs.append($('span','',x)));
+      const recent=add($('span','bp-current-tab'),storyHomeIcon('phone'),$('span','','最近通話'));recent.setAttribute('aria-current','page');tabs.append(recent);
+      if(config.apps.includes('kakao'))tabs.append(add(button('','app:kakao','bp-phone-tab'),storyHomeIcon('kakao'),$('span','','聯絡人')));
       area.append(tabs);
     } else if (page === 'kakao') {
       const chat = subpage === 'chat', profile = subpage === 'profile';
       if (chat && selectedThread() && renderGate(area,{app:'kakao',id:activeThread})) {
         // Locked threads never mount messages or a composer.
       } else if (chat) {
-        add(area,appHeader(threadName(selectedThread())),$('div','bp-thread'));
+        const header=appHeader(threadName(selectedThread()));
+        const back=header.querySelector('.bp-back');back.replaceChildren(storyHomeIcon('back'));back.setAttribute('aria-label','返回聯絡人');
+        const more=$('details','bp-conversation-more');
+        const moreToggle=$('summary','bp-conversation-icon');moreToggle.setAttribute('aria-label','聊天室選單');moreToggle.append(storyHomeIcon('menu'));
+        const moreActions=$('div','bp-conversation-menu');add(more,moreToggle,moreActions);more.hidden=true;header.append(more);
+        const addMore=control=>{more.hidden=false;moreActions.append(control);};
+        add(area,header,$('div','bp-thread'));
         area.classList.add('bp-chat-page');
         const thread = area.querySelector('.bp-thread');
         const presence=$('small','bp-contact-presence');
@@ -702,7 +727,7 @@
         const readingTarget=chatPhotoTarget(config,selectedThread()?.id||'',ownerState);
         const readingScope=window.BAOStoryLibrary?.refs?.()||{};
         readingThread={node:thread,key:readingTarget?JSON.stringify([readingScope.storyId,readingScope.chapterId,readingTarget.key,readingTarget.prefix]):null};
-        if(!(selectedThread()?.messages || config.chat).length)emptyState(thread,'目前沒有訊息','你可以在下方明確傳送訊息，或回到故事繼續互動。');
+        if(!(selectedThread()?.messages || config.chat).length)emptyState(thread,'目前沒有訊息','傳個訊息，開始聊天吧。');
         const phoneRows=selectedThread()?.messages || config.chat;
         const previous=readingThread.key?readingPositions.get(readingThread.key):null;
         // Plan media against the complete, immutable render snapshot, not
@@ -723,11 +748,19 @@
         let decorateRow=()=>{};
         function makeMessageRow(item,index){
           const row = $('div','bp-chat-row '+(item.from === 'me'?'bp-mine':''));
-          const sender = item.senderName || config.contacts.find(c=>c.id===item.senderId)?.name || item.senderId;
+          const contact=config.contacts.find(c=>c.id===item.senderId);
+          const legacy=!selectedThread()&&(!item.senderId||item.senderId===displayName());
+          const sender=item.senderName||contact?.name||item.senderId||(legacy?displayName():'');
           row.dataset.phoneMessageIndex=String(index);
-          if (item.senderId) row.dataset.photoSenderId=item.senderId;
-          if (item.from !== 'me' && sender) row.append($('small','bp-sender',sender));
-          add(row,$('span','bp-bubble',item.text),$('small','bp-muted',item.time || ''));
+          if(item.senderId)row.dataset.photoSenderId=item.senderId;
+          const body=$('div','bp-message-body');
+          if(item.from!=='me'){
+            const portrait=image(contact?.avatar||(legacy?contactAvatar():''),'bp-message-avatar',sender.slice(0,1)||'●');
+            row.append(portrait);
+            if(sender)body.append($('small','bp-sender',sender));
+          }
+          body.append($('span','bp-bubble',item.text));
+          add(row,body,$('small','bp-message-time',item.time||''));
           decorateRow(row,item,index);
           return row;
         }
@@ -833,7 +866,7 @@
           view.heights=heights;
           thread.dataset.virtualHistory='1';
           thread.append(topSpacer);insertRows(start,end);thread.append(bottomSpacer);spacers();
-          area.querySelector('.bp-app-header')?.append(full);full.onclick=()=>expandHistory(true);
+          addMore(full);full.onclick=()=>{more.open=false;expandHistory(true);};
           thread.addEventListener('scroll',schedule,{passive:true});
           thread.addEventListener('focusin',onFocus);
           thread.addEventListener('pointerdown',onPointer);
@@ -859,7 +892,7 @@
           if(anchor&&Number.isFinite(top))thread.scrollTop+=anchor.getBoundingClientRect().top-top;
         };
         const form = $('form','bp-composer'); form.dataset.phoneForm = 'message';
-        const input = $('input'); input.name='text'; input.maxLength=1600; input.placeholder='傳給 '+threadName(selectedThread())+'…'; input.setAttribute('aria-label','手機訊息'); input.required=true;
+        const input = $('input'); input.name='text'; input.maxLength=1600; input.placeholder='輸入訊息'; input.setAttribute('aria-label','手機訊息'); input.required=true;
         const send = $('button','bp-message-send');send.type='submit';send.setAttribute('aria-label','傳送訊息');send.append(storyHomeIcon('send'));
         add(form,input,send); area.append(form);
         const selected=selectedThread();
@@ -873,9 +906,9 @@
             };
             if(window.BAOStoryVoice?.playPhoneMessage){
               const voiceStatus=$('small','bp-muted');voiceStatus.setAttribute('role','status');voiceStatus.setAttribute('aria-live','polite');voiceStatus.classList.add('bp-voice-status');
-              const settings=$('button','bp-voice-read-button','聲線');settings.type='button';settings.setAttribute('aria-label','角色語音設定');
-              settings.onclick=()=>window.BAOStoryVoice.openSettings({actorId:target.group?null:target.senderId,active});
-              area.querySelector('.bp-app-header')?.append(settings);
+              const settings=$('button','','聲音設定');settings.type='button';settings.setAttribute('aria-label','角色語音設定');
+              settings.onclick=()=>{more.open=false;window.BAOStoryVoice.openSettings({actorId:target.group?null:target.senderId,active});};
+              addMore(settings);
               area.insertBefore(voiceStatus,form);
               decorateRow=(row,item,index)=>{
                 if(item.from==='me'||!item.text?.trim())return;
@@ -886,9 +919,9 @@
                 if(voiceMessage){
                   const bubble=row.querySelector('.bp-bubble');
                   const label=$('strong','bp-voice-bubble-title','語音訊息');
-                  const hint=$('small','bp-muted bp-voice-bubble-hint','依目前聲線合成');
+                  const hint=$('small','bp-muted bp-voice-bubble-hint','點按播放');
                   const transcript=$('details','bp-voice-transcript');
-                  transcript.append($('summary','','查看文字'),$('div','',item.text));
+                  transcript.append($('summary','','查看文字'),$('div','',item.text),$('small','bp-voice-source-note','播放時依目前聲線生成語音。'));
                   bubble.replaceChildren(label,hint,transcript);
                   bubble.classList.add('bp-voice-bubble');
                   row.dataset.voiceMessage='1';
@@ -898,6 +931,7 @@
                 const playbackState=state=>{
                   playing=state;play.dataset.voicePhonePlaying=state?'1':'0';
                   play.replaceChildren(storyHomeIcon(state?'stop':voiceMessage?'play':'speaker'));
+                  if(!voiceMessage)play.append($('span','',state?'停止朗讀':'朗讀訊息'));
                   play.setAttribute('aria-label',state?'停止朗讀':play.dataset.voicePhoneLabel+'（'+window.BAOStoryVoice.playbackSource()+'）');
                   play.title=state?'停止朗讀':play.dataset.voicePhoneLabel;
                 };
@@ -912,11 +946,21 @@
                   if(playing){window.BAOStoryVoice.stopPlayback();voiceStatus.textContent='已停止播放。';return;}
                   window.BAOStoryVoice.playPhoneMessage({senderId,senderName:item.senderName||config.contacts.find(c=>c.id===senderId)?.name||senderId,text:item.text,target,active:valid,replayIdentity:['message',index,item.from,item.senderId,item.senderName,item.text,item.time,item.kind],status:t=>{voiceStatus.textContent=t;},onPlaybackState:playbackState});
                 };
-                if(voiceMessage)row.querySelector('.bp-bubble').prepend(play);else row.append(play);
+                if(voiceMessage)row.querySelector('.bp-bubble').prepend(play);
+                else{
+                  const bubble=row.querySelector('.bp-bubble');
+                  const menu=$('details','bp-message-menu');
+                  const summary=$('summary','bp-message-summary');summary.title='訊息操作';
+                  bubble.replaceWith(menu);summary.append(bubble);
+                  play.classList.add('bp-message-menu-action');
+                  add(menu,summary,play);
+                  summary.addEventListener('contextmenu',e=>{e.preventDefault();menu.open=true;});
+                  menu.addEventListener('toggle',()=>{if(!menu.open&&playing)window.BAOStoryVoice.stopPlayback();});
+                }
               };
               rows().forEach(row=>{const index=Number(row.dataset.phoneMessageIndex);decorateRow(row,phoneRows[index],index);});
             }
-            dmPhotos=window.BAOPhoneDMPhotos?.mount({form,thread,target,active,refresh:render,historyPlan,onHistoryChange:()=>view.layout?.()});
+            dmPhotos=window.BAOPhoneDMPhotos?.mount({form,thread,target,active,refresh:render,historyPlan,onHistoryChange:()=>view.layout?.(),composerIcon:storyHomeIcon('plus')});
             const state=ownerState,card=ownerCharacter,photoDraft=dmPhotos;
             const recipientValid=()=>{
               if(GameState.current!==state||App.activeCharacter!==card)return false;
@@ -925,7 +969,7 @@
             };
             const draftClear=()=>!input.value.trim()&&!photoDraft?.image&&!photoDraft?.busy;
             if(!target.group&&window.BAOStoryVoice?.openCall){
-              const call=$('button','bp-voice-read-button','通話');call.type='button';call.setAttribute('aria-label','開始角色語音通話');
+              const call=$('button','bp-conversation-icon');call.type='button';call.setAttribute('aria-label','開始角色語音通話');call.append(storyHomeIcon('phone'));
               call.onclick=()=>window.BAOStoryVoice.openCall({target,active,draftClear,closePhone:()=>{if(active())close();},
                 realtimeContext:(details=true)=>{
                   if(!active())return null;
@@ -939,9 +983,9 @@
                     worldbookCore:window.YoruWorldbookLibraryCore,
                     canReadActors:(entry,actors)=>window.BAOEpisodicMemory?.canRead(entry,actors,state)===true})||null;
                 },refreshPhone:()=>{if(active()){config=phoneSource();render();}}});
-              area.querySelector('.bp-app-header')?.append(call);
+              header.insertBefore(call,more);
             }
-            voicePanel=window.BAOStoryVoiceMessages?.mountPhone({form,thread,target,active,recipientValid,draftClear,
+            voicePanel=window.BAOStoryVoiceMessages?.mountPhone({form,thread,target,active,recipientValid,draftClear,composerIcon:storyHomeIcon('mic'),
               refreshPhone:()=>{if(active()){config=phoneSource();render();}},closePhone:()=>{if(active())close();}});
 
           }
@@ -952,22 +996,25 @@
         add(area,appHeader('個人檔案'),image(ownerAvatar(),'bp-profile-avatar',ownerName().slice(0,1)||'●'),
           $('h2','bp-centered',ownerName() || '手機主人未指定'));
       } else {
-        add(area,appHeader('聯絡人'),$('h1','','聯絡人'));
+        add(area,appHeader('聯絡人'));
         const mine = button('', 'kakao-profile','bp-friend');
         add(mine,image(ownerAvatar(),'bp-friend-avatar',ownerName().slice(0,1)||'●'),
           $('span','',ownerName() || '手機主人未指定')); area.append(mine);
         add(area,$('h4','bp-group-heading','聯絡人'));
         if (config.chat.length || config.contactName || !config.threads.length) {
           const friend = button('', 'kakao-chat','bp-friend');
-          add(friend,image(contactAvatar(),'bp-friend-avatar',displayName().slice(0,1)||'●'),
-            $('span','',displayName())); area.append(friend);
+          const last=config.chat.at(-1);
+          const meta=add($('span','bp-track-meta'),$('strong','',displayName()),$('small','bp-muted',last?.kind==='voice'?'語音訊息':last?.text||'尚無訊息'));
+          add(friend,image(contactAvatar(),'bp-friend-avatar',displayName().slice(0,1)||'●'),meta,$('small','bp-list-time',last?.time||''));area.append(friend);
         }
         itemsFor('kakao').forEach((thread,index) => {
           const locked=accessFor({app:'kakao',id:thread.id}).locked;
           const friend=button('', 'thread:'+index,'bp-friend');
-          add(friend,$('span','bp-friend-avatar bp-image-fallback',thread.participants.length>2?'群':threadName(thread).slice(0,1)),
+          const contact=thread.participants.length===1?config.contacts.find(item=>item.id===thread.participants[0]):null;
+          const last=locked?null:thread.messages.at(-1);
+          add(friend,image(locked?'':contact?.avatar,'bp-friend-avatar',thread.participants.length>1?'群':threadName(thread).slice(0,1)),
             add($('span','bp-track-meta'),$('strong','',threadName(thread)),
-              $('small','bp-muted',locked?'🔒 已鎖定':thread.messages.at(-1)?.text || '尚無訊息')));
+              $('small','bp-muted',locked?'已鎖定':last?.kind==='voice'?'語音訊息':last?.text||'尚無訊息')),$('small','bp-list-time',last?.time||''));
           area.append(friend);
         });
       }
@@ -990,13 +1037,13 @@
           const locked=accessFor({app:page,id:item.id}).locked;
           if (photos) row.append(locked?$('div','bp-photo-thumb bp-image-fallback','🔒'):image(item.src,'bp-photo-thumb','照片'));
           add(row,$('strong','',item.title || (photos?'照片':'筆記')));
-          if(photos && !locked)row.append($('small','bp-muted',ownerState?.phoneUI?.photos?.some(photo=>photo.id===item.id)?'故事事件取得':'作者預先提供'));
           if (!photos || locked) row.append($('small','bp-muted',locked?'🔒 已鎖定':item.text.slice(0,100)));
           list.append(row);
         });
         area.append(list);
         if(photos && window.BAOImageGeneration){
-          const collection=$('section','image-generation');area.append(collection);
+          const folder=$('details','bp-player-photo-folder');
+          const collection=$('section','image-generation');add(folder,$('summary','','我的收藏'),collection);area.append(folder);
           imageCollectionCleanup=window.BAOImageGeneration.mountCollection(collection,{phone:true});
         }
       }

@@ -159,20 +159,21 @@
     members: target.group ? [...target.members].sort() : [target.senderId]
   });
 
-  function mountPhone({form, thread, target, active: targetIsCurrent, recipientValid, draftClear, refreshPhone, closePhone}) {
+  function mountPhone({form, thread, target, active: targetIsCurrent, recipientValid, draftClear, refreshPhone, closePhone, composerIcon}) {
     const current = scope();
     if (!current.storyId || !current.chapterId || !current.characterId) return null;
     const audience = JSON.stringify(phoneScope(target));
     const button = element('button', '語音訊息');
     button.type = 'button';
     button.className = 'bp-voice-message-button';
-    form.insertAdjacentElement('afterend', button);
+    if(composerIcon){button.setAttribute('aria-label','語音訊息');button.replaceChildren(composerIcon);form.append(button);}
+    else form.insertAdjacentElement('afterend', button);
     const inlineHost = element('div');
     inlineHost.className = 'bp-voice-inline-host';
     inlineHost.id = 'bp-voice-inline-' + crypto.randomUUID();
     button.setAttribute('aria-controls', inlineHost.id);
     button.setAttribute('aria-expanded', 'false');
-    button.insertAdjacentElement('afterend', inlineHost);
+    if(composerIcon)form.before(inlineHost);else button.insertAdjacentElement('afterend', inlineHost);
     let closeInline = null;
     const list = element('div');
     list.className = 'bp-voice-messages';
