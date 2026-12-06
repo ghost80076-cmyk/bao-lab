@@ -345,6 +345,49 @@
 .bp-x-account-profile h2,.bp-x-account-profile .bp-muted{overflow-wrap:anywhere}
 
 
+/* Shared phone surfaces: normal navigation, lists, notifications and photo albums. */
+.bp-screen{--bp-native-bg:#171821;--bp-native-panel:#20212c;--bp-native-text:#f5f1fa;--bp-native-secondary:#b9b2c5;--bp-native-line:#373542}
+.bp-statusbar{padding:8px 60px 0 22px}
+.bp-close{border:0;background:#252333;color:#ece6f5}
+.bp-home .bp-home-content{padding-top:max(48px,calc(40px + env(safe-area-inset-top)));gap:10px}
+.bp-home-top{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.bp-home-top .bp-home-brand{padding:0}
+.bp-home .bp-notification-entry,.bp-home .bp-notification-entry.bp-notification-summary{position:relative;display:grid;place-items:center;flex:0 0 44px;width:44px;min-width:44px;height:44px;padding:0;background:#28253dcc;color:#f6e6c8;border:1px solid #a99cbf55;border-radius:16px;box-shadow:none}
+.bp-notification-entry svg{width:22px;height:22px}
+.bp-notification-badge{position:absolute;right:-4px;top:-4px;min-width:18px;padding:2px 4px;border-radius:12px;background:#e2b66d;color:#21190f;font-size:10px;font-weight:700;line-height:14px}
+.bp-notification{display:flex;gap:10px;align-items:center;border:0;background:#302d3f;border-radius:13px;padding:10px;min-width:0}
+.bp-notification-icon{flex:0 0 34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#484158;color:#e8d9f3}
+.bp-notification-icon svg{width:19px;height:19px}
+.bp-notification-copy{min-width:0;overflow-wrap:anywhere;line-height:1.5}
+.bp-native-app{background:var(--bp-native-bg);color:var(--bp-native-text);padding:44px 16px max(60px,calc(44px + env(safe-area-inset-bottom)));scrollbar-width:thin;overscroll-behavior:contain}
+.bp-native-app:not(.bp-chat-page)>.bp-app-header{position:sticky;top:-44px;z-index:3;background:var(--bp-native-panel);margin:0 -16px 12px;padding:0 8px;min-height:52px;border-bottom:1px solid var(--bp-native-line)}
+.bp-native-app:not(.bp-chat-page)>.bp-app-header>strong{flex:1;min-width:0;text-align:center;margin-right:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
+.bp-native-app .bp-back{display:grid;place-items:center;width:44px;min-width:44px;height:44px;padding:0;color:var(--bp-native-text)}
+.bp-native-app .bp-back svg{width:22px;height:22px}
+.bp-native-app .bp-muted,.bp-native-app .bp-group-heading{color:var(--bp-native-secondary)}
+.bp-native-app .bp-notifications{margin:0;padding:0;background:transparent;border-radius:0;max-height:none;overflow:visible;gap:8px}
+.bp-notification-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:50dvh;color:var(--bp-native-secondary);text-align:center}
+.bp-notification-empty svg{width:40px;height:40px}
+.bp-native-app .bp-friend{min-height:72px;gap:11px;padding:10px 0;border-bottom:1px solid var(--bp-native-line);color:var(--bp-native-text)}
+.bp-native-app .bp-friend-avatar,.bp-native-app .bp-call-avatar{flex:0 0 46px;width:46px;height:46px;object-fit:cover;border-radius:14px}
+.bp-native-app .bp-track-meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.bp-native-app .bp-track-meta strong,.bp-native-app .bp-track-meta small{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bp-native-app .bp-list-time{color:var(--bp-native-secondary);font-size:11px;flex:none}
+.bp-native-app .bp-list-row{border-color:var(--bp-native-line);min-height:68px}
+.bp-call-info{display:flex;flex-direction:column;min-width:0;gap:3px}
+.bp-call-info strong{overflow-wrap:anywhere;font-size:15px}
+.bp-call-info.bp-missed-call strong{color:#ff9aab}
+.bp-native-app .bp-phone-tabs{position:sticky;bottom:-16px;margin:16px -16px 0;padding:8px;display:flex;justify-content:space-evenly;background:var(--bp-native-panel);border-top:1px solid var(--bp-native-line)}
+.bp-native-app .bp-phone-tabs>span,.bp-native-app .bp-phone-tab{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;min-height:44px;min-width:72px;font-size:11px;border:0;background:transparent;color:var(--bp-native-secondary)}
+.bp-native-app .bp-phone-tabs svg{width:22px;height:22px}
+.bp-native-app .bp-phone-tabs .bp-current-tab{color:#e2b66d}
+.bp-native-app .bp-photo-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.bp-native-app .bp-photo-item{display:flex;flex-direction:column;gap:3px;background:transparent;border:0;border-radius:4px;padding:0;color:var(--bp-native-text)}
+.bp-native-app .bp-photo-thumb{width:100%;aspect-ratio:1;object-fit:cover;border-radius:5px;margin:0}
+.bp-native-app .bp-photo-item strong,.bp-native-app .bp-photo-item small{font-size:11px;line-height:1.35;overflow-wrap:anywhere;padding-inline:3px}
+.bp-native-app .bp-note-item{background:var(--bp-native-panel);border:0;border-bottom:1px solid var(--bp-native-line);border-radius:0;color:var(--bp-native-text)}
+.bp-native-app .bp-photo-full{display:block;margin:0 auto;max-width:100%;object-fit:contain}
+
 /* Conversation surface: keep the story visible and media tools in their normal phone locations. */
 .bp-status-icons{display:flex;align-items:center;gap:4px;flex:none}
 .bp-status-icons svg{display:block;width:17px;height:17px;stroke-width:1.8}
