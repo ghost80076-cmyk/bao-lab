@@ -602,3 +602,24 @@
 #me-view .bao-personal-services dd{font-size:13px}
 #me-view .bao-personal-services .bao-player-actions{display:flex;flex-wrap:wrap;gap:8px}
 #me-view .bao-personal-services .bao-player-actions>*{min-height:44px;max-width:100%;white-space:normal}
+
+/* Personal identity is separate from the fictional phone. Reuse the existing
+   launcher and night palette; no new panel, animation, or layout framework. */
+#me-view .bao-player-hub-head>div{min-width:0}
+#me-view .bao-member-summary:not([hidden]){display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 12px;margin-top:10px;max-width:100%;font-size:13px;line-height:1.6;color:var(--yoru-muted,#bcb6c7)}
+#me-view .bao-member-summary>span{min-width:0;overflow-wrap:anywhere}
+#me-view .bao-member-summary [data-bao-member-name]:empty{display:none}
+#me-view .bao-member-summary [data-bao-member-name]{flex:0 0 100%;font-size:16px;font-weight:600;color:var(--yoru-text,#f1eee8)}
+#me-view .bao-member-summary [data-bao-member-founder]{color:var(--yoru-lantern,#d6aa73);font-weight:600}
+#me-view .bao-member-summary [data-bao-member-founder][hidden]{display:none}
+#me-view [data-bao-wallet-summary]{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#me-view .bao-personal-services dl{gap:0}
+#me-view .bao-personal-services dl>div{border:0;border-bottom:1px solid var(--yoru-card-border,rgba(241,232,218,.14));border-radius:0;padding:14px 0}
+#me-view .bao-personal-services dl>div:last-child{border-bottom:0}
+#me-view .bao-personal-services dl>div>button{min-height:44px;margin-top:8px;max-width:100%;white-space:normal}
+#me-view .bao-personal-services dl>div>details{margin-top:10px}
+@media(max-width:820px){
+  #me-view .bao-player-hub-head{gap:12px}
+  #me-view .bao-member-summary:not([hidden]){gap:2px 8px;font-size:12px}
+  #me-view .bao-personal-app small{font-size:11px}
+}
