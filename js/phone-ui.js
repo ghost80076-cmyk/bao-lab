@@ -135,9 +135,11 @@
     if (!items.length) return;
     const section=$('section','bp-notifications');section.setAttribute('aria-label','手機新動態');
     section.append($('strong','','新動態 · '+items.length));
-    items.slice(-6).reverse().forEach(item=>{
+    (page==='notifications'?items:items.slice(-6)).slice().reverse().forEach(item=>{
       const locked=item.targetId && accessFor({app:item.app,id:item.targetId}).locked;
-      section.append(button(locked?'🔒 有一項鎖定內容更新':item.label,'notice:'+item.id,'bp-notification'));
+      const entry=button('','notice:'+item.id,'bp-notification');
+      const icon=$('span','bp-notification-icon');icon.append(storyHomeIcon(locked?'lock':homeIconPaths[item.app]?item.app:'bell'));
+      add(entry,icon,$('span','bp-notification-copy',locked?'有一項鎖定內容更新':item.label));section.append(entry);
     });
     parent.append(section);
   }
@@ -416,6 +418,8 @@
     signal:['M4 20v-3 M9 20v-7 M14 20V9 M19 20V5'],
     wifi:['M2 8a15 15 0 0 1 20 0 M5 12a10 10 0 0 1 14 0 M8.5 16a5 5 0 0 1 7 0 M12 20h.01'],
     back:['M15 5l-7 7 7 7'],
+    bell:['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9','M10 21h4'],
+    lock:['M5 10h14v11H5z','M8 10V7a4 4 0 0 1 8 0v3'],
     menu:['M4 6h16 M4 12h16 M4 18h16'],
     plus:['M12 5v14 M5 12h14'],
     mic:['M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z','M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8'],
@@ -448,7 +452,7 @@
     return svg;
   }
   function renderHome() {
-    wallpaper(screen);
+    wallpaper(screen);add(screen,statusbar());
     const content=$('div','bp-home-content');
     const brand=$('div','bp-home-brand','YoruOS');
     const stamp=$('div','bp-home-clock');stamp.dataset.phoneClock='';
@@ -456,13 +460,12 @@
     const clockSource=$('span','bp-home-clock-source');clockSource.dataset.phoneClockSource='';
     const clockGroup=$('div','bp-home-time');
     add(clockGroup,stamp,date,clockSource);
-    add(content,brand,clockGroup);
-
+    const top=$('div','bp-home-top');
     const unread=currentNotices().filter(item=>!item.read).length;
-    if(unread) {
-      const notice=button('查看新動態 · '+unread,'notifications','bp-notification-summary');
-      content.append(notice);
-    }
+    const notice=button('','notifications','bp-notification-entry'+(unread?' bp-notification-summary':''));
+    notice.setAttribute('aria-label',unread?'查看新動態 · '+unread:'通知中心');notice.append(storyHomeIcon('bell'));
+    if(unread)notice.append($('span','bp-notification-badge',String(unread)));
+    add(top,brand,notice);add(content,top,clockGroup);
 
     const grid=$('div','bp-apps');
     const apps=[
@@ -502,7 +505,8 @@
   }
   function appHeader(title, dark=false) {
     const header = $('header','bp-app-header');
-    add(header,button('‹','back','bp-back'),$('strong','',title));
+    const back=button('','back','bp-back');back.setAttribute('aria-label','返回');back.append(storyHomeIcon('back'));
+    add(header,back,$('strong','',title));
     return header;
   }
   const revealedApps=Object.freeze([
@@ -667,32 +671,37 @@
   }
   function renderBasicApp() {
     const conversation=page==='kakao'&&subpage==='chat';
-    const dark = page === 'x'||conversation;
+    const nativeApp=['notifications','phone','kakao','photos','notes'].includes(page);
+    const dark = page === 'x'||nativeApp;
     if(conversation)screen.classList.add('bp-conversation-screen');
     if(page!=='revealed')add(screen,statusbar(dark));
-    const area = $('div','bp-app-page '+(dark?'bp-dark-app':''));
+    const area = $('div','bp-app-page '+(dark?'bp-dark-app':'')+(nativeApp?' bp-native-app':''));
     if (page === 'revealed') {
       renderRevealed(area);
     } else if (page === 'notifications') {
       add(area,appHeader('手機新動態'));
       if(currentNotices().some(item=>!item.read))renderNotices(area);
-      else emptyState(area,'目前沒有未讀動態','故事裡實際收到的新訊息或文件，會在這裡提醒你。');
+      else{const blank=$('div','bp-notification-empty');blank.append(storyHomeIcon('bell'),$('p','','目前沒有未讀通知'));area.append(blank);}
     } else if (page === 'phone') {
-      add(area,appHeader('最近通話'),$('h1','','最近通話'));
+      add(area,appHeader('最近通話'));
       if(!config.calls.length)emptyState(area,'目前沒有通話紀錄','故事中發生的通話會顯示在這裡，不需要另外設定。');
       config.calls.forEach(group => {
         add(area,$('h4','bp-group-heading',group.group));
         group.items.forEach(call => {
           const row = $('div','bp-list-row');
           const missed = /未接|miss|부재중/.test(call.type);
-          add(row,$('span','bp-call-dot'+(missed?' bp-red':''),missed?'●':'↗'),
-            $('div','bp-flex',call.name || displayName() || '未知'),
-            $('small','bp-muted',(call.count ? '('+call.count+') ' : '') + call.time));
+          const name=call.name||displayName()||'未知';
+          const matches=config.contacts.filter(contact=>contact.name===name);
+          const portrait=image(matches.length===1?matches[0].avatar:'','bp-call-avatar',name.slice(0,1));
+          const info=add($('div','bp-flex bp-call-info'),$('strong','',name),$('small','bp-muted',call.type||'通話'));
+          if(missed)info.classList.add('bp-missed-call');
+          add(row,portrait,info,$('small','bp-muted',(call.count ? '('+call.count+') ' : '') + call.time));
           area.append(row);
         });
       });
       const tabs = $('div','bp-phone-tabs');
-      ['常用聯絡人','最近通話','聯絡人','撥號鍵盤'].forEach(x => tabs.append($('span','',x)));
+      const recent=add($('span','bp-current-tab'),storyHomeIcon('phone'),$('span','','最近通話'));recent.setAttribute('aria-current','page');tabs.append(recent);
+      if(config.apps.includes('kakao'))tabs.append(add(button('','app:kakao','bp-phone-tab'),storyHomeIcon('kakao'),$('span','','聯絡人')));
       area.append(tabs);
     } else if (page === 'kakao') {
       const chat = subpage === 'chat', profile = subpage === 'profile';
@@ -984,22 +993,25 @@
         add(area,appHeader('個人檔案'),image(ownerAvatar(),'bp-profile-avatar',ownerName().slice(0,1)||'●'),
           $('h2','bp-centered',ownerName() || '手機主人未指定'));
       } else {
-        add(area,appHeader('聯絡人'),$('h1','','聯絡人'));
+        add(area,appHeader('聯絡人'));
         const mine = button('', 'kakao-profile','bp-friend');
         add(mine,image(ownerAvatar(),'bp-friend-avatar',ownerName().slice(0,1)||'●'),
           $('span','',ownerName() || '手機主人未指定')); area.append(mine);
         add(area,$('h4','bp-group-heading','聯絡人'));
         if (config.chat.length || config.contactName || !config.threads.length) {
           const friend = button('', 'kakao-chat','bp-friend');
-          add(friend,image(contactAvatar(),'bp-friend-avatar',displayName().slice(0,1)||'●'),
-            $('span','',displayName())); area.append(friend);
+          const last=config.chat.at(-1);
+          const meta=add($('span','bp-track-meta'),$('strong','',displayName()),$('small','bp-muted',last?.kind==='voice'?'語音訊息':last?.text||'尚無訊息'));
+          add(friend,image(contactAvatar(),'bp-friend-avatar',displayName().slice(0,1)||'●'),meta,$('small','bp-list-time',last?.time||''));area.append(friend);
         }
         itemsFor('kakao').forEach((thread,index) => {
           const locked=accessFor({app:'kakao',id:thread.id}).locked;
           const friend=button('', 'thread:'+index,'bp-friend');
-          add(friend,$('span','bp-friend-avatar bp-image-fallback',thread.participants.length>2?'群':threadName(thread).slice(0,1)),
+          const contact=thread.participants.length===1?config.contacts.find(item=>item.id===thread.participants[0]):null;
+          const last=locked?null:thread.messages.at(-1);
+          add(friend,image(contact?.avatar,'bp-friend-avatar',thread.participants.length>1?'群':threadName(thread).slice(0,1)),
             add($('span','bp-track-meta'),$('strong','',threadName(thread)),
-              $('small','bp-muted',locked?'🔒 已鎖定':thread.messages.at(-1)?.text || '尚無訊息')));
+              $('small','bp-muted',locked?'已鎖定':last?.kind==='voice'?'語音訊息':last?.text||'尚無訊息')),$('small','bp-list-time',last?.time||''));
           area.append(friend);
         });
       }
