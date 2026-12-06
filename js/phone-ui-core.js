@@ -28,6 +28,31 @@
     // Voice is an incoming fictional message with a spoken transcript, not a media URL.
     ...(item.kind==='voice' && item.from==='them' && typeof item.senderId==='string' && item.senderId.trim() && item.senderId.trim().length<=80 && typeof item.text==='string' && item.text.trim() && item.text.trim().length<=1200 ? {kind:'voice'} : {})
   }));
+  // Public fictional stories only. No media URLs or private account identity.
+  const storyId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(value);
+  const storyIdentity=value=>typeof value==='string'&&value.trim()===value&&!!value&&value.length<=80&&!/[\x00-\x1f\x7f】]/.test(value);
+  function normalizeIgStories(value,max=40){
+    const out=[];
+    for(const row of arr(value,40)){
+      if(!obj(row)||row.visibility!=='public'||!storyId(row.id)||!storyIdentity(row.authorId)||!storyIdentity(row.authorName)||
+        typeof row.text!=='string'||!row.text.trim()||row.text.length>600||
+        typeof row.quote!=='string'||!row.quote.trim()||row.quote.length>300||
+        out.some(item=>item.id===row.id))continue;
+      out.push({id:row.id,authorId:row.authorId,authorName:row.authorName,visibility:'public',text:row.text.trim(),quote:row.quote,time:txt(row.time,30)});
+      if(out.length>=max)break;
+    }
+    return out;
+  }
+  function visibleIgStories(display){
+    if(!display?.apps?.includes('instagram')||display.interactions?.invalid)return [];
+    return normalizeIgStories(display.igStories).filter(row=>{
+      if(row.authorName===display.userName)return false;
+      const contacts=display.contacts||[],matches=contacts.filter(c=>c.id===row.authorId);
+      const names=contacts.filter(c=>c.name===row.authorName);
+      return matches.length===1&&names.length===1&&matches[0].name===row.authorName||
+        !matches.length&&!names.length&&row.authorId===display.contactName&&row.authorName===display.contactName;
+    });
+  }
   // IDs are compared as values, never used as object properties or HTML.
   function mergeRecords(base, updates, max, thread = false) {
     const result = arr(base, max).map(item => ({...item}));
@@ -103,6 +128,7 @@
           reposts:txt(item.reposts, 20)
         };
       }).filter(item => item && item.text.trim()),
+      ...(Array.isArray(value.igStories)?{igStories:normalizeIgStories(value.igStories)}:{}),
       instagram: {
         callerName: txt(ig.callerName || value.contactName, 80), avatar: media(ig.avatar),
         video: media(ig.video), selfVideo: media(ig.selfVideo),
@@ -126,5 +152,5 @@
         ? [...new Set(arr(value.apps, 12).map(item => txt(item, 30)).filter(item => allowedApps.includes(item)))] : [...allowedApps]
     };
   }
-  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords });
+  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories });
 });

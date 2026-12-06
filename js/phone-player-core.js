@@ -76,7 +76,8 @@
       kakao:new Set((config.threads || []).map(item=>item.id)),
       photos:new Set((config.photos || []).map(item=>item.id)),
       notes:new Set((config.notes || []).map(item=>item.id)),
-      x:new Set((config.tweets || []).map(item=>item.id))
+      x:new Set((config.tweets || []).map(item=>item.id)),
+      instagram:new Set(PhoneCore.visibleIgStories(config).map(item=>item.id))
     };
     return notificationList(story).filter(item => {
       if (!item || !config.apps?.includes(item.app)) return false;
@@ -177,6 +178,8 @@
       const handle=snapshotText(recentTweet.authorHandle,80);
       if(body)lines.push('最近已讀貼文：'+name+(handle&&handle!==name?'（'+handle+'）':'')+'：'+body);
     }
+    const recentIg=PhoneCore.visibleIgStories(config).slice().reverse().find(item=>readNoticeTarget(story,'instagram',item.id));
+    if(recentIg)lines.push('最近已讀公開限動：'+snapshotText(recentIg.authorName,80)+'：'+snapshotText(recentIg.text,180));
     if(readNoticeTarget(story,'phone','') && config.calls?.length){
       const group=config.calls.at(-1),call=group?.items?.at(-1);
       if(call)lines.push('最近已讀通話：'+snapshotText(call.name || '未知',80)+' · '+

@@ -630,3 +630,24 @@ test('group outgoing text requires the original visible recipient set',()=>{
   assert.equal(patch.threads[0].id,'ab');assert.equal(patch.threads[0].messages[0].from,'me');
   assert.equal(Core.withDMPlayerMessage(null,user,{...display,threads:[{...display.threads[0],participants:['a','c']}]},()=>true),null);
 });
+
+test('public IG story requires known publisher and public story evidence; replay deduplicates',()=>{
+  const UI=require('../js/phone-ui-core.js');
+  const display=UI.normalize({contactName:'林曼',userName:'玩家',apps:['instagram']});
+  const quote='林曼公開發布限時動態。';
+  const row={id:'ig-1',authorId:'林曼',authorName:'林曼',visibility:'public',text:'雨夜',quote,time:'21:10'};
+  const patch=Core.normalizePatch({igStories:[row]});
+  assert.equal(Core.scopedIgStories(patch,display,'沒有發布',true),null);
+  assert.equal(Core.scopedIgStories(patch,display,quote,false),null);
+  assert.equal(Core.scopedIgStories(patch,{...display,apps:['x']},quote,true),null);
+  assert.equal(Core.scopedIgStories(Core.normalizePatch({igStories:[{...row,authorId:'unknown'}]}),display,quote,true),null);
+  assert.equal(Core.normalizePatch({igStories:[{...row,visibility:'private'}]}),null);
+  const state={};assert.equal(Core.apply(state,Core.scopedIgStories(patch,display,quote,true),'ig-turn'),true);
+  assert.equal(Core.apply(state,patch,'ig-turn'),false);
+  assert.equal(Core.scopedIgStories(patch,display,quote,true,state.phoneUI),null);
+  assert.equal(Core.notifications(state.phoneUI)[0].targetId,'ig-1');
+  assert.equal(Core.mergeDisplay(display,state.phoneUI).igStories[0].text,'雨夜');
+  assert.equal(Core.mergeDisplay(display,state.phoneUI).instagram.messages.length,0);
+  Core.apply(state,{chat:[{text:'next'}]},'next-turn');
+  assert.equal(state.phoneUI.igStories.length,1);
+});
