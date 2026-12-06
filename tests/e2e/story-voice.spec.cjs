@@ -1632,6 +1632,10 @@ test('member Lantern speech uses existing role voice panel and explicit quote',a
  await d.getByLabel('配音角色').selectOption('a');
  await expect(d.getByLabel('語音模型',{exact:true})).toHaveValue('example/speech');
  await expect(d.getByLabel('角色聲線',{exact:true})).toHaveValue('fixture');
+ await expect(d.getByLabel('語音模型',{exact:true})).toBeHidden();
+ await d.getByText('調整語音模型與聲線',{exact:true}).click();
+ await expect(d.getByLabel('角色聲線',{exact:true})).toBeVisible();
+ await d.getByText('調整語音模型與聲線',{exact:true}).click();
  await d.getByLabel('實際配音台詞（可編輯／貼上翻譯）').fill('晚安。');
  const generate=d.getByRole('button',{name:'確認費用並生成語音'});
  await generate.click();
