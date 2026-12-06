@@ -4,7 +4,7 @@
   const Core = window.BAOPhoneUICore;
   const Puzzles = window.BAOPhoneInteractionCore;
   if (!Core || typeof App === 'undefined' || window.BAOPhoneUI) return;
-  let dmPhotos=null, xPhotosCleanup=()=>{}, voicePanel=null;
+  let dmPhotos=null, xPhotosCleanup=()=>{}, voicePanel=null, phoneSending=false;
   let imageCollectionCleanup = () => {};
   let root = null, screen = null, config = null, page = 'lock', subpage = '';
   let clock = null, callTimer = null, callStart = 0, messageTimers = [], messageFade = null;
@@ -892,7 +892,9 @@
           if(anchor&&Number.isFinite(top))thread.scrollTop+=anchor.getBoundingClientRect().top-top;
         };
         const form = $('form','bp-composer'); form.dataset.phoneForm = 'message';
-        const input = $('input'); input.name='text'; input.maxLength=1600; input.placeholder='輸入訊息'; input.setAttribute('aria-label','手機訊息'); input.required=true;
+        const input = $('textarea'); input.name='text'; input.rows=1; input.maxLength=1600; input.placeholder='輸入訊息'; input.setAttribute('aria-label','手機訊息'); input.required=true;
+        const resizeInput=()=>{input.style.height='auto';input.style.height=Math.min(112,Math.max(42,input.scrollHeight))+'px';};
+        input.addEventListener('input',resizeInput);
         const send = $('button','bp-message-send');send.type='submit';send.setAttribute('aria-label','傳送訊息');send.append(storyHomeIcon('send'));
         add(form,input,send); area.append(form);
         const selected=selectedThread();
@@ -1189,6 +1191,12 @@
   function renderInstagram() {
     add(screen,statusbar(true));
     const area=$('div','bp-insta');
+    if(!subpage){
+      const home=$('div','bp-ig-home');
+      add(home,appHeader('Instagram',true),image(config.instagram.avatar,'bp-ig-profile',config.instagram.callerName.slice(0,1)||'●'),$('h2','',config.instagram.callerName||displayName()));
+      if(config.instagram.video||config.instagram.selfVideo||config.instagram.messages.length){const call=button('視訊通話','ig-call','bp-ig-call-entry');home.append(call);}
+      home.append($('p','bp-muted','目前沒有新的動態'));add(screen,home);return;
+    }
     if (subpage !== 'video') {
       add(area,image(config.instagram.avatar,'bp-insta-avatar',config.instagram.callerName.slice(0,1)||'●'),
         $('h2','',config.instagram.callerName || displayName()),
@@ -1343,7 +1351,7 @@
   }
   function sendToStory(text, medium, post=null, dm=null, anonymous=false) {
     if (!App.config || typeof App.sendMessage !== 'function' || (dm && !dm.current())) return;
-    if (App.__requestPending) { window.BAOFeedback?.notify?.('故事仍在回覆中，請稍後再傳送。','error');return; }
+    if (App.__requestPending || phoneSending) { window.BAOFeedback?.notify?.('故事仍在回覆中，請稍後再傳送。','error');return; }
     const composer=document.getElementById('user-input');
     if (!composer) return;
     if (composer.value.trim() && !window.confirm('目前故事輸入框有尚未送出的內容，要用手機訊息取代嗎？')) return;
@@ -1409,7 +1417,26 @@
       }catch(error){dm.error(error.message);return;}
     }
     composer.value=nextText;
-    if(dm){
+    if(medium==='KakaoTalk'&&!dm?.image){
+      const input=root?.querySelector('.bp-composer textarea[name=text]'),thread=root?.querySelector('.bp-thread');
+      const state=ownerState,card=ownerCharacter,threadId=activeThread;
+      const sameView=()=>root&&ownerState===state&&GameState.current===state&&ownerCharacter===card&&App.activeCharacter===card&&page==='kakao'&&subpage==='chat'&&activeThread===threadId;
+      const before=Chat.messages.at(-1)?.id;
+      phoneSending=true;
+      const bubble=$('div','bp-chat-row bp-mine');add(bubble,$('div','bp-message-body')).firstElementChild.append($('span','bp-bubble',text),$('small','bp-muted','傳送中…'));
+      if(input)input.value='';if(thread){thread.append(bubble);thread.scrollTop=thread.scrollHeight;}
+      const submit=root?.querySelector('.bp-composer button[type=submit]');if(submit)submit.disabled=true;
+      const finish=()=>{
+        phoneSending=false;
+        if(!sameView())return;
+        if(Chat.messages.at(-1)?.role==='assistant'&&Chat.messages.at(-1).id!==before){config=phoneSource();render();return;}
+        bubble.remove();if(input?.isConnected&&!input.value)input.value=text;
+        if(submit?.isConnected)submit.disabled=false;
+        if(composer.value===nextText)composer.value='';
+        dm?.error('未完成回覆，訊息已保留，可再次傳送。');
+      };
+      void Promise.resolve().then(()=>App.sendMessage()).then(finish,finish);
+    }else if(dm){
       const before=Chat.messages.at(-1)?.id;
       dm.error(dm.x?'等待公開貼文回覆…':dm.group?'等待群聊回覆…':'等待私訊回覆…');
       void Promise.resolve(App.sendMessage()).finally(()=>{
@@ -1477,6 +1504,7 @@
   }
   function goBack(){
     if(page==='spotify' && expanded){expanded=false;return render();}
+    if(page==='instagram'&&subpage){clearTimers();subpage='';return render();}
     if(page==='revealed'&&revealedKind==='inspect'){
       // An inspection opened from the role list returns to that list even
       // when the role already has an acquired desktop. A retry opened from
@@ -1554,7 +1582,8 @@
       xAccountReturn=accountOrigin;
       page='x';subpage='post:'+id;render();return;
     }
-    if (action==='hangup')return enterHome();
+    if(action==='ig-call'&&page==='instagram'&&!subpage){subpage='ringing';return render();}
+    if (action==='hangup'){if(page==='instagram'){clearTimers();subpage='';return render();}return enterHome();}
     if (action==='accept'){clearTimers(); subpage='video';return render();}
     if (action==='flip'){const self=root?.querySelector('.bp-self-video');if(self)self.classList.toggle('bp-self-flipped');return;}
     if (action==='mute') {root?.querySelectorAll('.bp-call-video').forEach(v=>v.muted=!v.muted);target.classList.toggle('bp-selected');return;}
