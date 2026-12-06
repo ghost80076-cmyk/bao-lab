@@ -63,9 +63,10 @@ test('opt-in launcher isolates existing stories and renders configurable phone a
   await expect(page.locator('.bp-thread')).toContainText('안녕 <script>alert(1)</script>');
   await expect(page.locator('.bp-thread script')).toHaveCount(0);
   await page.evaluate(()=>{window.__phoneSendText='';App.sendMessage=()=>{window.__phoneSendText=document.getElementById('user-input').value;};});
-  await page.locator('.bp-composer input').fill('오늘 밤에 봐');
+  await page.locator('.bp-composer textarea').fill('오늘 밤에 봐');
   await page.locator('.bp-composer button[type=submit]').click();
-  await expect(page.locator('.bao-phone-overlay')).toHaveCount(0);
+  await expect(page.locator('.bao-phone-overlay')).toBeVisible();
+  await expect(page.locator('.bp-composer textarea')).toHaveValue('오늘 밤에 봐');
   const text=await page.evaluate(()=>window.__phoneSendText);
   expect(text).toContain('오늘 밤에 봐');
   expect(text).toContain('KakaoTalk');
@@ -78,6 +79,9 @@ test('X, video call and Spotify remain purely optional interactive surfaces',asy
   await expect(page.locator('.bp-tweet')).toContainText('오늘은 맑음');
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-instagram').click();
+  await expect(page.locator('.bp-ig-home')).toBeVisible();
+  await expect(page.locator('.bp-call-ringing')).toHaveCount(0);
+  await page.getByRole('button',{name:'視訊通話',exact:true}).click();
   await expect(page.locator('.bp-call-ringing')).toHaveText('來電中…');
   await page.locator('[data-phone-action="accept"]').click();
   await expect(page.locator('[data-phone-duration]')).toBeVisible();
@@ -315,11 +319,11 @@ for (const width of [320,1280]) test(`multiple chat recipients, documents and st
   await page.locator('[data-phone-action="thread:1"]').click();
   await expect(page.locator('.bp-thread')).toContainText('林曼');
   await expect(page.locator('.bp-thread')).toContainText('只有群裡看得到');
-  await page.locator('.bp-composer input').fill('大家晚安');
-  const box=await page.locator('.bp-composer input').boundingBox();
+  await page.locator('.bp-composer textarea').fill('大家晚安');
+  const box=await page.locator('.bp-composer textarea').boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width);
   await page.locator('.bp-composer button[type=submit]').click();
-  expect(await page.evaluate(()=>window.__phoneSendText)).toContain('雨港朋友群 發送訊息｜聊天室 ID：group');
+  await expect.poll(()=>page.evaluate(()=>window.__phoneSendText)).toContain('雨港朋友群 發送訊息｜聊天室 ID：group');
 });
 
 for (const viewport of [{width:320,height:568},{width:390,height:480},{width:1440,height:900}]) {
@@ -376,7 +380,7 @@ for(const width of [320,390,1440])test('long Phone threads preserve separate rea
   const open=async(name,count=50)=>{const start=Date.now();await page.locator('[data-phone-action^="thread:"]').filter({hasText:name}).click();await expect(thread.locator('.bp-chat-row')).toHaveCount(count);const m=await metrics();testInfo.annotations.push({type:'phone-long-thread',description:JSON.stringify({width,name,elapsedMs:Date.now()-start,...m})});return m;};
   const initial=await open('A 私訊');expect(initial.max).toBeGreaterThan(400);expect(initial.max-initial.top).toBeLessThanOrEqual(24);
   await expect(thread).not.toContainText('私訊 0 ');
-  await page.locator('.bp-composer input').fill('保留歷史載入草稿');
+  await page.locator('.bp-composer textarea').fill('保留歷史載入草稿');
   await expect(thread).toHaveAttribute('data-virtual-history','1');
   await thread.evaluate(n=>{n.scrollTop=0;});
   await expect(thread).toContainText('私訊 0 ');
@@ -390,7 +394,7 @@ for(const width of [320,390,1440])test('long Phone threads preserve separate rea
   await page.getByRole('button',{name:'顯示完整歷史訊息'}).click();
   await expect(thread.locator('.bp-chat-row')).toHaveCount(150);
   await expect(thread).toContainText('私訊 0 ');await expect(thread.locator('.bp-history-more')).toHaveCount(0);
-  await expect(page.locator('.bp-composer input')).toHaveValue('保留歷史載入草稿');
+  await expect(page.locator('.bp-composer textarea')).toHaveValue('保留歷史載入草稿');
   await thread.evaluate(n=>{n.scrollTop=200;});const saved=(await metrics()).top;
   await page.locator('.bp-back').click();
   const group=await open('AB 群組');expect(group.max-group.top).toBeLessThanOrEqual(24);
@@ -433,9 +437,9 @@ test('Phone header swipe returns safely and respects reduced motion',async({page
   await expect(page.locator('.bp-apps')).toBeVisible();
   await page.locator('.bp-apps .bp-icon-kakao').click();
   await page.locator('.bp-friend').last().click();
-  await page.locator('.bp-composer input').fill('保留草稿');
+  await page.locator('.bp-composer textarea').fill('保留草稿');
   await swipe('.bp-app-header strong',90,0);
-  await expect(page.locator('.bp-composer input')).toHaveValue('保留草稿');
+  await expect(page.locator('.bp-composer textarea')).toHaveValue('保留草稿');
   await expect(page.locator('.bp-thread')).toBeVisible();
 });
 
@@ -505,7 +509,7 @@ test('virtual text history keeps voice interaction accessible and does not remou
   await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('.bp-friend').last().click();
   const thread=page.locator('.bp-thread');
   await expect(thread).toHaveAttribute('data-virtual-history','1');
-  await page.locator('.bp-composer input').fill('保留輸入');
+  await page.locator('.bp-composer textarea').fill('保留輸入');
   await thread.evaluate(n=>{n.scrollTop=0;});
   await expect(thread.locator('[data-phone-message-index="0"]')).toHaveCount(1);
   await expect(thread.locator('[data-phone-message-index="149"]')).toHaveCount(0);
@@ -515,7 +519,7 @@ test('virtual text history keeps voice interaction accessible and does not remou
   await expect(thread).not.toHaveAttribute('data-virtual-history','1');
   await expect(thread.locator('[data-phone-message-index]')).toHaveCount(150);
   await expect(control).toBeFocused();
-  await expect(page.locator('.bp-composer input')).toHaveValue('保留輸入');
+  await expect(page.locator('.bp-composer textarea')).toHaveValue('保留輸入');
 });
 
 for (const width of [320,390,430,1280]) {
@@ -701,7 +705,39 @@ for(const width of [320,360,390,430,1440])test('phone conversation keeps message
   await expect(thread.locator('[data-phone-message-index="0"] .bp-message-time')).toHaveText('22:41');
   await expect(thread.locator('[data-phone-message-index="0"] .bp-sender')).toHaveText('林澄');
   await expect(thread.locator('[data-phone-message-index="0"] .bp-bubble')).toContainText('看到訊息記得跟我說一聲');
-  await expect(page.locator('.bp-composer input[name=text]')).toBeVisible();
+  await expect(page.locator('.bp-composer textarea[name=text]')).toBeVisible();
   await expect(thread.locator('[data-phone-message-index="1"] .bp-message-avatar')).toHaveCount(0);
   await page.screenshot({path:'test-results/phone-message-controls-'+width+'.png'});
+});
+
+test('phone multiline text and every accepted reply remain inside the conversation',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await story(page,true);
+  await page.waitForFunction(()=>window.BAOPhoneStoryBridge?.enabled());
+  await page.evaluate(()=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'A',apps:['kakao'],storyTime:'23:17'});
+    GameState.current.time='23:44';
+    window.__phoneSent=0;
+    App.sendMessage=async()=>{
+      const input=document.getElementById('user-input');
+      Chat.add('user',input.value);input.value='';window.__phoneSent++;
+      await new Promise(resolve=>setTimeout(resolve,120));
+      Chat.add('assistant','回覆'+BAOPhoneStoryCore.OPEN+JSON.stringify({chat:Array.from({length:8},(_,i)=>({from:'them',text:'回覆 '+(i+1),time:'23:44'}))})+BAOPhoneStoryCore.CLOSE);
+    };
+  });
+  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('.bp-friend').last().click();
+  await expect(page.locator('.bp-statusbar [data-phone-clock]')).toHaveText('23:44');
+  const input=page.getByRole('textbox',{name:'手機訊息'});
+  await input.fill('第一行');await input.press('End');await input.press('Enter');await input.type('第二行');
+  await expect(input).toHaveValue('第一行\n第二行');
+  await page.getByRole('button',{name:'傳送訊息',exact:true}).click();
+  await expect(page.locator('.bp-thread [data-phone-message-index]')).toHaveCount(9);
+  await expect(page.locator('.bp-thread .bp-mine .bp-bubble')).toHaveText('第一行\n第二行',{useInnerText:true});
+  await expect(page.locator('.bp-thread [data-phone-message-index="8"] .bp-bubble')).toHaveText('回覆 8');
+  await expect(page.locator('.bao-phone-overlay')).toBeVisible();
+  expect(await page.evaluate(()=>window.__phoneSent)).toBe(1);
+  await page.locator('.bp-back').click();await page.locator('.bp-friend').last().click();
+  await expect(page.locator('.bp-thread [data-phone-message-index]')).toHaveCount(9);
+  await expect(page.locator('.bp-thread .bp-mine')).toHaveCount(1);
 });
