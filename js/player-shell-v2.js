@@ -27,7 +27,7 @@
     if (document.querySelector('link[href^="css/player-shell-v2.css"]')) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/player-shell-v2.css?v=13";
+    link.href = "css/player-shell-v2.css?v=14";
     document.head.appendChild(link);
   };
 
@@ -180,8 +180,12 @@
         <header class="bao-player-hub-head">
           <div>
             <h1>我的</h1>
-            <p id="bao-player-membership" role="status" hidden></p>
-            <p>你的夜灣桌面。故事、人物與服務，都從這裡出發。</p>
+            <div id="bao-player-membership" class="bao-member-summary" role="status" hidden>
+              <span data-bao-member-name></span>
+              <span data-bao-member-founder hidden></span>
+              <span data-bao-member-status></span>
+            </div>
+            <p>你的故事、人物與生活，都在這裡。</p>
           </div>
           <img src="assets/bao-bun.svg" width="72" height="72" alt="包包">
         </header>
@@ -203,11 +207,11 @@
             </button>
             <button type="button" data-bao-player-action="people" class="bao-personal-app" aria-label="打開我的人物庫">
               <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg></span>
-              <b>我的人物</b><small>RP 身分與 NPC</small>
+              <b>我的人物</b><small>扮演身分與角色</small>
             </button>
             <a class="bao-personal-app" href="account.html">
               <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h14a2 2 0 0 1 2 2v10H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2l12-2v4M20 11h-6a2 2 0 0 0 0 4h6"/><path d="M14 13h.01"/></svg></span>
-              <b>帳號與燈火</b><small>帳號與額度</small>
+              <b>帳號與燈火</b><small data-bao-wallet-summary>會員與燈火</small>
             </a>
             <button type="button" data-bao-player-action="drive" class="bao-personal-app" aria-label="雲端故事">
               <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18H6a4 4 0 0 1-1-8 6 6 0 0 1 11-2 5 5 0 0 1 2 10h-1M12 20v-9m-4 4 4-4 4 4"/></svg></span>
@@ -215,7 +219,7 @@
             </button>
             <button type="button" data-bao-player-action="services" class="bao-personal-app" aria-haspopup="dialog" aria-controls="bao-personal-services">
               <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9 2 2-3 3 1 1-2 2-1-1-4 4"/></svg></span>
-              <b>服務連線</b><small>模型、圖片與語音</small>
+              <b>服務設定</b><small>模型、圖片與語音</small>
             </button>
             <button type="button" data-bao-player-action="notices" class="bao-personal-app" aria-haspopup="dialog" aria-controls="bao-public-notices">
               <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v12H9l-5 4V5zM8 9h8M8 13h6"/></svg></span>
@@ -231,14 +235,14 @@
             <div class="bao-player-actions"><button class="secondary" type="button" data-notice-reload>重新整理公告</button><button class="secondary" type="button" data-notice-close>返回我的桌面</button></div>
           </dialog>
           <dialog id="bao-personal-services" class="bao-personal-services" aria-labelledby="bao-personal-services-title">
-            <h2 id="bao-personal-services-title">服務設定中心</h2>
-            <p>查看服務來源與設定位置；不會自動測試連線。</p>
+            <h2 id="bao-personal-services-title">服務設定</h2>
+            <p>依照自己的習慣選擇服務，設定不會自動產生費用。</p>
             <p class="bao-personal-services-note">尚未在此驗證連線</p>
             <dl>
-              <div><dt>故事與圖片理解</dt><dd>自備 API 或相容故事模型；在開始故事或故事設定中選擇。</dd><button type="button" class="secondary" data-bao-personal-api>設定我的模型</button><details data-bao-media-vision><summary>圖片理解（Vision）</summary><p data-bao-vision-status></p><p>使用故事所選模型理解玩家送出的圖片，不是生圖。自訂接口須依供應商規格確認；圖片可能增加 Token 費用。</p></details></div>
+              <div><dt>故事與圖片理解</dt><dd>自備 API 或相容故事模型；在開始故事或故事設定中選擇。</dd><button type="button" class="secondary" data-bao-personal-api>設定我的模型</button><details data-bao-media-vision><summary>讓角色看懂圖片</summary><p data-bao-vision-status></p><p>使用故事所選模型理解玩家送出的圖片，不是生圖。自訂接口須依供應商規格確認；圖片可能增加 Token 費用。</p></details></div>
               <div><dt>記憶與狀態</dt><dd>可沿用主模型或在故事內設定獨立模型。</dd></div>
-              <div><dt>圖片生成</dt><dd>自備相容生圖服務；與故事及手機共用本頁設定。</dd><p data-bao-image-status></p><button type="button" class="secondary" data-bao-personal-image>設定我的生圖服務</button></div>
-              <div><dt>語音與通話</dt><dd>裝置語音或自備語音服務；角色聲線與通話授權仍在故事內設定。</dd><p data-bao-stt-status></p><button type="button" class="secondary" data-bao-personal-stt>設定我的語音輸入</button><p data-bao-tts-status></p><button type="button" class="secondary" data-bao-personal-tts>設定我的角色配音</button><details data-bao-media-audio><summary>原生音訊理解與通話</summary><p data-bao-audio-status></p><p>原生音訊理解使用相容故事 BYOK 模型；需在故事內確認音檔、接收範圍及可能費用。本機錄音不等於角色已聽見。</p><p data-bao-ptt-status></p><p>輪流通話使用裝置語音辨識或可編輯逐字稿，沿用原故事模型與已授權聲線；瀏覽器辨識可能連網。</p><p data-bao-realtime-status></p><p>即時通話為單人私訊的選配實驗功能，需要自行取得的 OpenAI Realtime 一次性短效憑證 JSON；不使用一般 API Key。開始前審核上下文與麥克風授權，單次介面最長 5 分鐘，不是金額上限。</p><p>使用方式：開啟故事 → Phone 單人私訊 → 語音通話。沒有有效故事與對象時，不能直接通話。</p><button type="button" class="secondary" data-bao-media-library>前往故事書庫</button></details></div>
+              <div><dt>故事照片</dt><dd>在故事或小手機中查看、生成照片。</dd><p data-bao-image-status></p><button type="button" class="secondary" data-bao-personal-image>圖片服務設定</button></div>
+              <div><dt>語音與通話</dt><dd>聽見角色的聲音，或用自己的聲音與角色互動。通話能力依所選服務而定。</dd><p data-bao-stt-status></p><button type="button" class="secondary" data-bao-personal-stt>設定我的語音輸入</button><p data-bao-tts-status></p><button type="button" class="secondary" data-bao-personal-tts>設定我的角色配音</button><details data-bao-media-audio><summary>通話與音訊進階設定</summary><p data-bao-audio-status></p><p>原生音訊理解使用相容故事 BYOK 模型；需在故事內確認音檔、接收範圍及可能費用。本機錄音不等於角色已聽見。</p><p data-bao-ptt-status></p><p>輪流通話使用裝置語音辨識或可編輯逐字稿，沿用原故事模型與已授權聲線；瀏覽器辨識可能連網。</p><p data-bao-realtime-status></p><p>即時通話為單人私訊的選配實驗功能，需要自行取得的 OpenAI Realtime 一次性短效憑證 JSON；不使用一般 API Key。開始前審核上下文與麥克風授權，單次介面最長 5 分鐘，不是金額上限。</p><p>使用方式：開啟故事 → Phone 單人私訊 → 語音通話。沒有有效故事與對象時，不能直接通話。</p><button type="button" class="secondary" data-bao-media-library>前往故事書庫</button></details></div>
               <div><dt>本地模型</dt><dd>使用自己的本地服務；在開始故事或故事設定中連線。</dd></div>
               <div><dt>燈火與備份</dt><dd>回到我的桌面管理帳號、燈火與選用的 Google Drive 備份；不共用 API Key。</dd></div>
             </dl>
@@ -325,12 +329,9 @@
       const api = window.BAOChatAPISettings;
       note.textContent = api?.canUsePersonal?.() ? "本頁已有設定，可在新故事選用；尚未驗證連線。" :
         api?.hasPersonal?.() ? "本頁已有設定，尚未驗證；此連線仍須在故事內設定。" : "尚未在此驗證連線";
-      serviceDialog.querySelector("[data-bao-image-status]").textContent = window.BAOImageGeneration?.hasPersonal?.()
-        ? "本頁已有圖片設定，尚未驗證連線。" : "尚未設定圖片金鑰";
+      renderMemberServices();
       serviceDialog.querySelector("[data-bao-stt-status]").textContent = window.BAOStoryVoice?.hasPersonalSTT?.()
-        ? "已有 STT 接口設定，尚未驗證連線。" : "預設使用裝置語音輸入";
-      serviceDialog.querySelector("[data-bao-tts-status]").textContent = window.BAOStoryVoice?.hasPersonalTTS?.()
-        ? "已有 TTS 接口設定，尚未驗證連線。" : "預設使用裝置聲線";
+        ? "已有自訂語音輸入設定，尚未驗證連線。" : "預設使用裝置語音輸入";
       const media = api?.personalMediaCapabilities?.() || {vision:"unavailable",audio:"unavailable"};
       const visionLabels = {unset:"尚未設定個人故事模型。",supported:"個人模型符合既有 Vision 規則；尚未驗證服務。",confirmed:"個人模型符合已確認的 Vision 路徑；尚未驗證服務。",unknown:"個人模型的 Vision 能力須在故事內確認。",unsupported:"個人模型不符合既有 Vision 支援規則。",protocol:"個人模型的協議尚未支援 Vision。",hosted:"此代管路徑目前不支援 Vision。",unavailable:"尚無法判斷個人模型的 Vision 能力。"};
       const audioLabels = {unset:"尚未設定個人故事模型。",eligible:"個人模型符合原生音訊路徑規則；仍須在故事內確認實際能力。",ineligible:"個人模型不符合既有原生音訊路徑規則。",unavailable:"尚無法判斷個人模型的原生音訊能力。"};
@@ -445,28 +446,48 @@
     return section;
   };
 
-  let membershipEpoch=0;
+  let membershipEpoch=0,memberProfile=null;
+  const renderMemberServices=()=>{
+    const dialog=$("bao-personal-services");if(!dialog)return;
+    const profile=validAccountSession()?memberProfile:null;
+    const active=profile?.membership?.active===true&&profile.hosted_media_available===true;
+    const image=active&&Array.isArray(profile.hosted_image_models)&&profile.hosted_image_models.length>0;
+    const voice=active&&Array.isArray(profile.hosted_speech_models)&&profile.hosted_speech_models.length>0;
+    dialog.querySelector("[data-bao-image-status]").textContent=window.BAOImageGeneration?.hasPersonal?.()
+      ? "已有圖片服務設定，可在故事中使用。":image?"會員可使用夜灣圖片，生成前確認燈火費用。":"可使用自己的圖片服務。";
+    dialog.querySelector("[data-bao-tts-status]").textContent=window.BAOStoryVoice?.hasPersonalTTS?.()
+      ? "已有自訂配音設定，尚未驗證連線。":voice?"會員可使用夜灣語音，生成前確認燈火費用。":"預設使用裝置聲線";
+  };
   const refreshMembership=async()=>{
     const target=$("bao-player-membership"),epoch=++membershipEpoch;
     if(!target)return;
-    target.hidden=true;target.textContent="";
+    const name=target.querySelector("[data-bao-member-name]"),founderLabel=target.querySelector("[data-bao-member-founder]"),status=target.querySelector("[data-bao-member-status]");
+    const wallet=document.querySelector("#me-view [data-bao-wallet-summary]");
+    memberProfile=null;renderMemberServices();
+    target.hidden=true;name.textContent="";founderLabel.hidden=true;founderLabel.textContent="";status.textContent="";
+    if(wallet)wallet.textContent="會員與燈火";
     if(!$("me-view")?.classList.contains("active")||!validAccountSession())return;
-    target.hidden=false;target.textContent="正在確認會員身分…";
+    target.hidden=false;status.textContent="正在確認會員身分…";
     const current=()=>epoch===membershipEpoch&&target.isConnected&&$("me-view")?.classList.contains("active")&&validAccountSession();
     try{
       const read=await waitFor(()=>window.BAOCreditsPilot?.readAccountProfile);
       if(!current())return;
       const profile=await read?.();
       if(!current())return;
-      if(!profile){target.textContent="暫時無法確認會員身分";return;}
-      const labels=[],founder=Number(profile.founder_number);
-      if(Number.isInteger(founder)&&founder>=1&&founder<=100)labels.push("創始會員 No. "+String(founder).padStart(3,"0"));
+      if(!profile){status.textContent="暫時無法確認會員身分";return;}
+      memberProfile=profile;renderMemberServices();
+      name.textContent=typeof profile.display_name==="string"?profile.display_name.trim():"";
+      const founder=Number(profile.founder_number);
+      if(Number.isInteger(founder)&&founder>=1&&founder<=100){
+        founderLabel.textContent="創始會員 No. "+String(founder).padStart(3,"0");founderLabel.hidden=false;
+      }
       if(profile.membership?.active===true){
         const expiry=new Date(profile.membership.expires_at);
-        labels.push("會員"+(Number.isFinite(expiry.getTime())&&profile.membership.expires_at?" · 有效至 "+expiry.toLocaleDateString("zh-TW",{timeZone:"Asia/Taipei"}):""));
-      }else labels.push("未具有效會員資格");
-      target.textContent=labels.join("｜");
-    }catch(_){if(current())target.textContent="暫時無法確認會員身分";}
+        status.textContent="會員"+(Number.isFinite(expiry.getTime())&&profile.membership.expires_at?" · 有效至 "+expiry.toLocaleDateString("zh-TW",{timeZone:"Asia/Taipei"}):"");
+      }else status.textContent=profile.membership?.active===false?"未具有效會員資格":"會員資格尚未確認";
+      if(wallet&&profile.billing_mode==="cost_usd_v2"&&Number.isSafeInteger(profile.wallet_balance_microusd)&&profile.wallet_balance_microusd>=0)
+        wallet.textContent=(profile.wallet_balance_microusd/1000).toLocaleString("zh-TW",{maximumFractionDigits:3})+" 燈火";
+    }catch(_){if(current())status.textContent="暫時無法確認會員身分";}
   };
   const refreshMeView = () => {
     renderMeView();
@@ -485,8 +506,8 @@
     const account = $("bao-player-account-state");
     if (account) {
       account.textContent = validAccountSession()
-        ? "已登入。夜灣燈火會使用目前帳號；自己的模型連線仍可獨立使用。"
-        : "目前未登入。不影響自己的模型連線、本機故事或角色匯入；需要夜灣燈火時再登入即可。";
+        ? "已登入。你仍可以使用自己的模型服務。"
+        : "目前未登入。不影響本機故事；需要夜灣線上服務時再登入即可。";
     }
 
     const storyState = $("bao-player-story-state");
