@@ -229,3 +229,39 @@ test('visible social replies do not expose hidden, locked, or missing parent IDs
   assert.doesNotMatch(discovered,/PRIVATE_PARENT_BODY|LOCKED_PARENT_REF|MISSING_PARENT_REF/);
   assert.equal(JSON.stringify(phone),original);
 });
+
+
+test('ordinary enabled phone defaults to the story persona without changing authored ownership or enabling a disabled phone',()=>{
+  const story={config:{persona:{name:'Player'}}};
+  const card={enabled:true,contactName:'NPC'};
+  assert.equal(Core.resolve(card,story).userName,'Player');
+  assert.equal(Core.resolve({...card,userName:'特殊故事手機'},story).userName,'特殊故事手機');
+  assert.equal(Core.resolve(null,story),null);
+  Core.write(story,{version:1,enabled:true,userName:'',contactName:'NPC'});
+  assert.equal(Core.resolve(card,story).userName,'Player');
+  assert.equal(Core.resolve({...card,userName:'特殊故事手機'},story).userName,'特殊故事手機');
+  Core.write(story,{version:1,enabled:true,userName:'自訂主人'});
+  assert.equal(Core.resolve(card,story).userName,'自訂主人');
+  assert.equal(card.userName,undefined);
+});
+test('phone snapshot omits only accepted rows already in the actual selected model history',()=>{
+  const player={from:'me',text:'已送出的多行\n玩家原文',time:'23:44'};
+  const npc={from:'them',text:'確定有在正文的回覆',time:'23:45',senderId:'A'};
+  const phoneOnly={from:'them',text:'只有手機才有的回覆',time:'23:46',senderId:'A'};
+  const phone=Phone.normalize({enabled:true,userName:'Player',contactName:'A',apps:['kakao'],chat:[player,npc,phoneOnly]});
+  const story={phoneUI:{version:1,notifications:[{id:'n',app:'kakao',targetId:'',read:true}]}};
+  const user={role:'user',content:'【KakaoTalk｜對 A 發送訊息】'+player.text};
+  const assistant={role:'assistant',content:npc.text,phonePatch:{chat:[player,npc,phoneOnly]}};
+  const context=[user,assistant];
+  const original=Core.contextSnapshot(story,phone);
+  assert.match(original,/確定有在正文的回覆/);
+  const reduced=Core.contextSnapshot(story,phone,phone,context);
+  assert.doesNotMatch(reduced,/確定有在正文的回覆/);
+  assert.match(reduced,/只有手機才有的回覆/);
+  assert.match(Core.contextSnapshot(story,phone,phone,[]),/確定有在正文的回覆/);
+  const distinct=Phone.normalize({...phone,chat:[player,npc,npc]});
+  assert.match(Core.contextSnapshot(story,distinct,distinct,context),/確定有在正文的回覆/);
+  const solePlayer=Phone.normalize({...phone,chat:[player]});
+  assert.doesNotMatch(Core.contextSnapshot(story,solePlayer,solePlayer,context),/玩家原文/);
+  assert.match(Core.contextSnapshot(story,solePlayer,solePlayer,[{...user,content:'【KakaoTalk｜對 B 發送訊息】'+player.text},assistant]),/玩家原文/);
+});
