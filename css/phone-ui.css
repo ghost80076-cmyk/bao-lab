@@ -459,3 +459,9 @@ section.bp-notifications{position:relative;z-index:2;display:grid;gap:6px;margin
 .bp-ig-home h2{font-size:17px;margin:8px 0 16px}
 .bp-ig-call-entry{min-height:44px;border:0;background:#514164;color:#fff;border-radius:10px;padding:8px 20px}
 .bp-ig-home .bp-muted{margin-top:36px;color:#b9b2c5}
+
+/* Public story viewer; separate from the existing video call surface. */
+.bp-ig-story-list{display:flex;gap:12px;overflow-x:auto;padding:12px 0;text-align:left;overscroll-behavior-x:contain}
+.bp-ig-story-entry{display:grid;justify-items:center;gap:5px;min-width:76px;max-width:100px;border:0;background:transparent;color:inherit;overflow-wrap:anywhere}
+.bp-ig-story-avatar{width:58px;height:58px;object-fit:cover;border-radius:50%;border:2px solid #ad87d4;display:grid;place-items:center;font-size:23px}
+.bp-ig-story-entry small{font-size:11px;color:#dfb6ee}.bp-ig-story-view{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:12px}.bp-ig-story-view .bp-ig-story-avatar{align-self:center}.bp-ig-story-view h2{text-align:center;margin:0}.bp-ig-story-view>small{text-align:center}.bp-ig-story-progress{font-size:12px;color:#c6bad6;text-align:center}.bp-ig-story-text{flex:1;min-height:140px;white-space:pre-wrap;overflow-wrap:anywhere;background:#262332;border-radius:14px;padding:20px;font-size:18px;line-height:1.65;margin:0}.bp-ig-story-reply,.bp-ig-story-nav{display:flex;gap:8px;align-items:center}.bp-ig-story-reply textarea{flex:1;min-width:0;font-size:16px;color:inherit;background:#282431;border:1px solid #575063;border-radius:10px;padding:10px;resize:vertical}.bp-ig-story-reply button,.bp-ig-story-nav button{min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:#514164;color:#fff}.bp-ig-story-nav{justify-content:space-between;flex-wrap:wrap}
