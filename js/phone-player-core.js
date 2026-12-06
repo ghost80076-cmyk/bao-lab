@@ -41,11 +41,13 @@
       twitterHandle:label(value.twitterHandle), data
     };
   };
+  const explicitOwner = (authored,story) => label(read(story?.phoneSurface)?.userName || authored?.userName);
+  const defaultOwner = story => label(story?.config?.persona?.name) || '玩家';
   const resolve = (authored, story) => {
     const author=PhoneCore?.normalize(authored);
     const player=read(story?.phoneSurface);
     if (player?.enabled === false) return null; // Story disable overrides author default.
-    if (!player) return author;
+    if (!player) return author ? {...author,userName:explicitOwner(author,story)||defaultOwner(story)} : null;
     const seed=author || PhoneCore.defaultConfig();
     const base=player.data ? {
       ...seed, ...player.data,
@@ -54,7 +56,7 @@
       spotify:{...seed.spotify,...player.data.spotify}
     } : seed;
     const source={...base,enabled:true,
-      userName:player.userName,contactName:player.contactName,
+      userName:explicitOwner(author,story)||defaultOwner(story),contactName:player.contactName,
       twitterHandle:player.twitterHandle};
     // Explicit contact selection should update a generic incoming call identity,
     // but preserve an author-configured dedicated caller.
@@ -104,7 +106,8 @@
     }
     return out.join('\n');
   };
-  const contextSnapshot = (story,author,display) => {
+  const messageKey = (id,item) => JSON.stringify([id,item?.from||'them',item?.senderId||'',item?.senderName||'',item?.time||'',item?.kind||'text',item?.text||'']);
+  const contextSnapshot = (story,author,display,covered) => {
     const raw=display || resolve(author,story);
     const config=Interactions?.forPrompt(raw,story?.phoneInteractions) || raw;
     if(!config)return '';
@@ -130,15 +133,23 @@
       return '- '+sender(item)+'：'+(item.kind==='voice'?'[語音訊息] ':'')+body+(time?'（'+time+'）':'');
     };
 
+    // Only skip rows with a verified source in this actual request. Identical
+    // repeated utterances are ambiguous and are deliberately retained.
+    const missing=(id,item,rows)=>{
+      const key=messageKey(id,item);
+      return !covered?.has(key)||rows.filter(row=>messageKey(id,row)===key).length!==1;
+    };
     const mainReadable=readNoticeTarget(story,'kakao','');
-    const mainMessages=(config.chat || []).filter(item=>item.from==='me' || mainReadable).slice(-2).map(messageLine).filter(Boolean);
+    const mainRows=config.chat||[];
+    const mainMessages=mainRows.filter(item=>item.from==='me' || mainReadable).slice(-2).filter(item=>missing('',item,mainRows)).map(messageLine).filter(Boolean);
     if(mainMessages.length)lines.push('主要聊天：',...mainMessages);
 
     for(const id of rankedIds(story,'kakao',config.threads || [],'threads').slice(0,2)){
       const thread=(config.threads || []).find(item=>item.id===id);
       if(!thread)continue;
       const readable=targetWasRead(story,'kakao',id) && canIncludeBody('kakao',id);
-      const messages=(thread.messages || []).filter(item=>item.from==='me' || readable).slice(-3).map(messageLine).filter(Boolean);
+      const rows=thread.messages||[];
+      const messages=rows.filter(item=>item.from==='me' || readable).slice(-3).filter(item=>canIncludeBody('kakao',id)&&missing(id,item,rows)).map(messageLine).filter(Boolean);
       if(!messages.length)continue;
       lines.push('聊天室「'+snapshotText(thread.name || id,80)+'」：',...messages);
     }
@@ -189,13 +200,13 @@
     const worldTime=match?match[1].padStart(2,'0')+':'+match[2]:'';
     return {time:worldTime||time||'—',date:date||(known&&world!==worldTime?world:relative?'故事已過 '+tick+' 分鐘':'故事時間'),source:worldTime?'world':time||date?'phone':known?'world':'relative'};
   };
-  const ownerDescription = (story,author,display) => {
+  const ownerDescription = (story,author,display,covered) => {
     const raw=display || resolve(author,story);
     const config=Interactions?.forPrompt(raw,story?.phoneInteractions) || raw;
     if (!config) return '';
     const owner=config.userName || '未指定';
     const contact=config.contactName || '未指定';
-    const snapshot=contextSnapshot(story,author,raw);
+    const snapshot=contextSnapshot(story,author,raw,covered);
     const clock=clockDisplay(config,story);
     // A public reply may remain independently readable, but its hidden or
     // missing parent is not a model-visible reference. Do not change the save.
@@ -214,7 +225,7 @@
       ...(config.interactions || raw?.interactions ? ['手機機關進度：'+JSON.stringify(Interactions?.progress(raw,story?.phoneInteractions))] : []),
       clock?'故事手機時間：'+clock.time+' '+clock.date:'故事手機時間：未設定（介面裝置時鐘不代表故事時間）',
       snapshot,
-      '手機主人未指定時，不得推定是玩家或任何特定 NPC。',
+      explicitOwner(author,story)||raw.userName!==defaultOwner(story)?'尊重本故事明確指定的手機主人，不得擅自替換其身分。':'本手機預設屬於故事中的玩家身分；其他角色的私人手機是獨立裝置。',
       '這是可見資訊範圍，不代表玩家能讀取其他 NPC 私密內容。'
     ].filter(Boolean).join('\n');
   };
@@ -225,5 +236,5 @@
     state.phoneSurface=value; // Only current story, no author-card mutations.
     return true;
   };
-  return Object.freeze({empty,read,resolve,contextSnapshot,ownerDescription,clockDisplay,write});
+  return Object.freeze({empty,read,resolve,explicitOwner,messageKey,contextSnapshot,ownerDescription,clockDisplay,write});
 });
