@@ -644,7 +644,9 @@
    const hostedConsent=field('我同意將確認的台詞送至夜灣及 OpenRouter 取得語音，實際費用由燈火支付','input');
    hostedConsent.input.type='checkbox';
    const hostedHint=el('p','生成前確認最高費用；播放已生成的語音不會再次扣除燈火。');
-   hostedPanel.append(hostedModel.wrap,hostedVoice.wrap,hostedConsent.wrap,hostedHint);
+   const hostedAdvanced=el('details');
+   hostedAdvanced.append(el('summary','調整語音模型與聲線'),hostedModel.wrap,hostedVoice.wrap);
+   hostedPanel.append(el('p','夜灣會為角色選擇可用聲線，也可以自行調整。'),hostedConsent.wrap,hostedHint,hostedAdvanced);
    let hostedModels=[],ttsSourceTouched=false;
    const hostedSelection=()=>hostedModels.find(m=>m.model===hostedModel.input.value);
    const hostedCardId=String(current.card.id||current.card.name);
@@ -1640,7 +1642,7 @@
        if(!live())return;
        const cardId=String(current.card.id||current.card.name),chosen=hostedRoleSelection(hostedCatalog(pilot),cardId,actor.id);
        if(!chosen){fallback();return;}
-       if(!window.confirm('使用夜灣語音播放這則訊息？\n確認後將此訊息文字送至夜灣取得報價，費用確認後才傳至語音服務。取消則使用裝置聲線。')){fallback();return;}
+       if(!window.confirm('使用夜灣語音？\n這則訊息會送至夜灣查詢費用；確認燈火費用後才交給語音服務生成。取消則使用裝置聲音。')){fallback();return;}
        if(!live())return;
        const request={provider:chosen.model.provider,model:chosen.model.model,voice:chosen.voice,input:line};
        report('正在確認本次語音費用…');
