@@ -180,6 +180,7 @@
         <header class="bao-player-hub-head">
           <div>
             <h1>我的</h1>
+            <p id="bao-player-membership" role="status" hidden></p>
             <p>你的夜灣桌面。故事、人物與服務，都從這裡出發。</p>
           </div>
           <img src="assets/bao-bun.svg" width="72" height="72" alt="包包">
@@ -444,8 +445,32 @@
     return section;
   };
 
+  let membershipEpoch=0;
+  const refreshMembership=async()=>{
+    const target=$("bao-player-membership"),epoch=++membershipEpoch;
+    if(!target)return;
+    target.hidden=true;target.textContent="";
+    if(!$("me-view")?.classList.contains("active")||!validAccountSession())return;
+    target.hidden=false;target.textContent="正在確認會員身分…";
+    const current=()=>epoch===membershipEpoch&&target.isConnected&&$("me-view")?.classList.contains("active")&&validAccountSession();
+    try{
+      const read=await waitFor(()=>window.BAOCreditsPilot?.readAccountProfile);
+      if(!current())return;
+      const profile=await read?.();
+      if(!current())return;
+      if(!profile){target.textContent="暫時無法確認會員身分";return;}
+      const labels=[],founder=Number(profile.founder_number);
+      if(Number.isInteger(founder)&&founder>=1&&founder<=100)labels.push("創始會員 No. "+String(founder).padStart(3,"0"));
+      if(profile.membership?.active===true){
+        const expiry=new Date(profile.membership.expires_at);
+        labels.push("會員"+(Number.isFinite(expiry.getTime())&&profile.membership.expires_at?" · 有效至 "+expiry.toLocaleDateString("zh-TW",{timeZone:"Asia/Taipei"}):""));
+      }else labels.push("未具有效會員資格");
+      target.textContent=labels.join("｜");
+    }catch(_){if(current())target.textContent="暫時無法確認會員身分";}
+  };
   const refreshMeView = () => {
     renderMeView();
+    void refreshMembership();
     syncAppearanceSummary();
     const adultToggle = document.querySelector("[data-bao-adult-content-toggle]");
     const adultState = document.querySelector("[data-bao-adult-content-state]");
