@@ -368,6 +368,7 @@
 .bp-chat-page .bp-message-summary{display:block;list-style:none;cursor:pointer;max-width:100%;outline-offset:3px}
 .bp-chat-page summary::-webkit-details-marker{display:none}
 .bp-chat-page .bp-message-summary:focus-visible,.bp-chat-page .bp-conversation-more>summary:focus-visible{outline:2px solid #c5b5e7;border-radius:10px}
+.bp-chat-page .bp-message-menu:not([open])>.bp-message-menu-action,.bp-chat-page .bp-conversation-more:not([open])>.bp-conversation-menu{display:none}
 .bp-chat-page .bp-conversation-icon,.bp-chat-page .bp-message-playback,.bp-chat-page .bp-message-send,.bp-chat-page .bp-voice-message-button,.bp-chat-page .bp-back{display:inline-grid;place-items:center;flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;margin:0;border:0;border-radius:12px;background:transparent;color:var(--bp-chat-secondary);box-shadow:none;touch-action:manipulation;cursor:pointer}
 .bp-chat-page :is(.bp-conversation-icon,.bp-message-playback,.bp-message-send,.bp-voice-message-button,.bp-back) svg{display:block;width:21px;height:21px;stroke-width:1.7;pointer-events:none}
 .bp-chat-page .bp-conversation-more{flex:none;position:relative;z-index:3}
