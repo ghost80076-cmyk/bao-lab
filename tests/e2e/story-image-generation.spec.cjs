@@ -172,7 +172,8 @@ test('private photo exchange sends vision once and delivers only on confirmation
  await enter();await expect(page.getByText('A 已傳送照片',{exact:true})).toBeVisible();
  await expect(page.getByAltText('你傳給A的照片')).toBeVisible();
  await page.evaluate(()=>{BAOPhoneUI.close();App.activeCharacter.phone_ui.contactName='B';});
- await enter();await expect(page.locator('.bp-dm-photo-controls')).toBeVisible();
+ await enter();await expect(page.locator('.bp-composer').getByRole('button',{name:'附照片',exact:true})).toBeVisible();
+ await expect(page.locator('.bp-dm-photo-controls')).toBeHidden();
  await expect(page.locator('.bp-dm-photo')).toHaveCount(0);
 
 });
