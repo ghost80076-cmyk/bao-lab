@@ -112,7 +112,12 @@
     const covered=new Set();
     const scopes=[{id:'',name:display.contactName,rows:display.chat,participants:[]}];
     for(const thread of display.threads||[])scopes.push({id:thread.id,name:thread.name||thread.participants.map(id=>display.contacts.find(c=>c.id===id)?.name||id).join('、'),rows:thread.messages,participants:thread.participants});
-    for(let i=0;i<(context||[]).length;i++){
+    if(!context?.length)return covered;
+    const counts=new Map();
+    for(const scope of scopes)for(const row of scope.rows||[]){
+      const key=rowKey(scope.id,row);counts.set(key,(counts.get(key)||0)+1);
+    }
+    for(let i=0;i<context.length;i++){
       const message=context[i];
       if(message?.role!=='assistant'||typeof message.content!=='string')continue;
       const patch=message.variants?.length?message.variants[message.activeVariant||0]?.phonePatch:message.phonePatch;
@@ -126,7 +131,7 @@
         for(const row of rows||[]){
           if(typeof row.text!=='string'||!row.text.trim())continue;
           const key=rowKey(scope.id,row);
-          if((scope.rows||[]).filter(item=>rowKey(scope.id,item)===key).length!==1)continue;
+          if(counts.get(key)!==1)continue;
           if(row.from==='me'){
             if(user?.role==='user'&&typeof user.content==='string'&&user.content.startsWith(prefix)&&user.content.slice(prefix.length).replace(/（這段(?:群聊|私訊)之前已收到照片：[^\n]*）$/,'').trim()===row.text)covered.add(key);
           }else if(message.content.includes(row.text))covered.add(key);
