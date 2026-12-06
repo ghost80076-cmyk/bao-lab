@@ -58,7 +58,7 @@
     const form=$('form','bp-settings-form');
     form.addEventListener('submit',event => {event.preventDefault();save(event,state,character);});
     const on=field('在這個故事中開啟手機','checkbox','enabled',previous?.enabled??Boolean(authored));
-    const owner=field('這是誰的手機？（可留白）','text','userName',previous?.userName??current.userName,'例：你的人物姓名','填故事中的手機持有人。留白表示未指定，不會自動認定是玩家。');
+    const owner=field('這是誰的手機？（可留白）','text','userName',previous?.userName??current.userName,'例：你的人物姓名','一般是故事中的玩家；留白會沿用作品明確指定的主人，否則使用玩家人設。');
     const contact=field('想傳訊息給誰？（可留白）','text','contactName',previous?.contactName??current.contactName,'例：角色姓名「阿晴」','填故事中的角色姓名，不需要電話或真實帳號；填名稱不會自動建立新角色。');
     const handle=field('故事內的 X 顯示帳號（可留白）','text','twitterHandle',previous?.twitterHandle??current.twitterHandle,'例：@rain','只影響手機內的貼文顯示，不需要登入真實 X 帳號。');
     const advanced=$('details','bp-settings-advanced');
