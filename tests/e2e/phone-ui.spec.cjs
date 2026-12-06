@@ -656,6 +656,39 @@ test('Lock screen accepts upward swipe, rejects sideways and cancelled gestures'
 });
 
 
+test('lock content follows the drag and resets safely without opening the phone',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await story(page,true);
+  await page.locator('#bao-phone-launch').click();
+  const lock=page.locator('.bp-screen.bp-lock');
+  const drag=async(dx,dy,cancel=true)=>lock.evaluate((node,{dx,dy,cancel})=>{
+    const opt={bubbles:true,pointerId:32,pointerType:'touch',isPrimary:true,button:0,clientX:120,clientY:450};
+    const part=node.querySelector('.bp-lock-main');
+    const handle=node.querySelector('.bp-home-handle');
+    handle.dispatchEvent(new PointerEvent('pointerdown',opt));
+    node.dispatchEvent(new PointerEvent('pointermove',{...opt,clientX:120+dx,clientY:450+dy}));
+    const moved=getComputedStyle(part).transform;
+    node.dispatchEvent(new PointerEvent(cancel?'pointercancel':'pointerup',{...opt,clientX:120+dx,clientY:450+dy}));
+    // A pointer-generated click after a drag must not unlock.
+    handle.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1,cancelable:true}));
+    return {moved,reset:getComputedStyle(part).transform};
+  },{dx,dy,cancel});
+  const upward=await drag(0,-100);
+  expect(upward.moved).toBe('matrix(1, 0, 0, 1, 0, -100)');
+  expect(upward.reset).toBe('none');
+  await expect(lock).toBeVisible();
+  const short=await drag(0,-28,false);
+  expect(short.moved).toBe('matrix(1, 0, 0, 1, 0, -28)');
+  expect(short.reset).toBe('none');
+  await expect(lock).toBeVisible();
+  const sideways=await drag(100,-12,false);
+  expect(sideways.moved).toBe('none');
+  await expect(lock).toBeVisible();
+  await page.getByRole('button',{name:'解鎖手機'}).click();
+  await expect(page.locator('.bp-home-brand')).toBeVisible();
+});
+
 for(const width of [320,360,390,430,1440])test('phone conversation keeps message actions compact at '+width+'px',async({page})=>{
   await page.setViewportSize({width,height:844});
   await story(page,true);
