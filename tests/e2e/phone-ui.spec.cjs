@@ -40,6 +40,10 @@ test('opt-in launcher isolates existing stories and renders configurable phone a
   await page.screenshot({path:'test-results/phone-desktop-390.png'});
   await page.getByRole('button',{name:'通知中心',exact:true}).click();
   await expect(page.locator('.bp-notification-empty')).toHaveText('目前沒有未讀通知');
+  const notificationScreen=page.locator('.bp-screen.bp-notifications');
+  const notificationGeometry=await notificationScreen.evaluate(el=>({screen:el.clientHeight,frame:el.parentElement.clientHeight,empty:el.querySelector('.bp-notification-empty').getBoundingClientRect().bottom,footer:el.querySelector('.bp-home-handle').getBoundingClientRect().top}));
+  expect(notificationGeometry.screen).toBeGreaterThanOrEqual(notificationGeometry.frame-1);
+  expect(notificationGeometry.empty).toBeLessThanOrEqual(notificationGeometry.footer+1);
   await page.screenshot({path:'test-results/phone-notifications-390.png'});
   await page.locator('.bp-back').click();
   await expect(page.locator('.bp-inspection-entry')).toHaveCount(1);
@@ -49,6 +53,8 @@ test('opt-in launcher isolates existing stories and renders configurable phone a
   await page.locator('.bp-home-details summary').click();
   await page.locator('.bp-apps .bp-icon-phone').click();
   await expect(page.locator('.bp-call-info')).toContainText('未接');
+  const callFooter=await page.locator('.bp-recent-calls').evaluate(el=>({tabs:el.querySelector('.bp-phone-tabs').getBoundingClientRect().bottom,handle:el.parentElement.querySelector('.bp-home-handle').getBoundingClientRect().top}));
+  expect(Math.abs(callFooter.tabs-callFooter.handle)).toBeLessThanOrEqual(2);
   await page.screenshot({path:'test-results/phone-recent-calls-390.png'});
   await page.locator('.bp-phone-tabs').getByRole('button',{name:'聯絡人',exact:true}).click();
   await expect(page.locator('.bp-friend')).toHaveCount(2);
@@ -288,7 +294,13 @@ for (const width of [320,1280]) test(`multiple chat recipients, documents and st
   await expect(page.locator('.bp-document')).toHaveText('收到的雨景');
   await page.locator('.bp-back').click();
   await expect(page.locator('.bp-photo-item')).toHaveCount(1);
+  const collection=page.locator('.bp-player-photo-folder');
+  await expect(collection).not.toHaveAttribute('open','');
+  await expect(collection.locator('.image-generation')).toBeHidden();
   await page.screenshot({path:'test-results/phone-album-'+width+'.png'});
+  await collection.locator('summary').click();
+  await expect(collection.locator('.image-generation')).toBeVisible();
+  await collection.locator('summary').click();
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-notes').click();
   await page.locator('.bp-note-item').click();
