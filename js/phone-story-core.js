@@ -274,12 +274,12 @@
     }
     if (patch.threads) patch.threads = patch.threads.map(item => {
       const source = raw.threads.find(thread => String(thread?.id ?? '').trim().slice(0,80) === item.id) || {};
-      const next = {...item, messages:item.messages.slice(0,5)};
+      const next = {...item, messages:item.messages};
       for (const key of ['name','participants']) if (!(key in source)) delete next[key];
       return next;
     });
     for (const key of ['storyTime','storyDate']) if (normalized[key].trim()) patch[key] = normalized[key];
-    if (Array.isArray(raw.chat)) patch.chat = PhoneCore.normalize({chat:raw.chat}).chat.slice(0,5).filter(item => item.text.trim());
+    if (Array.isArray(raw.chat)) patch.chat = PhoneCore.normalize({chat:raw.chat}).chat.filter(item => item.text.trim());
     if (Array.isArray(raw.tweets)) patch.tweets = PhoneCore.normalize({tweets:raw.tweets}).tweets.slice(0,3)
       .map((tweet,index) => ({...tweet,
         // Missing IDs receive a stable message-owned ID at apply-time.
@@ -532,6 +532,37 @@
       audience:members.map(id=>contacts.find(c=>c.id===id)?.name || id).join('、'),
       memberNames:Object.fromEntries(members.map(id=>[id,contacts.find(c=>c.id===id)?.name || id]))};
   }
+  // The accepted story input, not the model, owns the player's DM.
+  // Match the exact currently visible thread and group audience.
+  function withDMPlayerMessage(patch,user,display,allowed=()=>false,time='',originalPatch=null){
+    if(user?.role!=='user'||typeof user.content!=='string'||!display?.apps.includes('kakao'))return patch;
+    const targets=[];
+    if(display.contactName)targets.push({threadId:'',prefix:'【KakaoTalk｜對 '+display.contactName+' 發送訊息】'});
+    for(const thread of display.threads||[]){
+      if(!allowed(thread.id)||!thread.participants?.length)continue;
+      const name=thread.name||thread.participants.map(id=>display.contacts.find(c=>c.id===id)?.name||id).join('、');
+      const target=thread.participants.length>1?groupPhotoTarget(thread,name,display.contacts):{threadId:thread.id,prefix:'【KakaoTalk｜對 '+name+' 發送訊息｜聊天室 ID：'+thread.id+'】'};
+      if(target)targets.push(target);
+    }
+    const matches=targets.filter(target=>user.content.startsWith(target.prefix));
+    if(matches.length!==1)return patch;
+    const target=matches[0];
+    const text=user.content.slice(target.prefix.length).replace(/（這段(?:群聊|私訊)之前已收到照片：[^\n]*）$/,'').trim();
+    if(!text||text.length>1600)return patch;
+    const previous=target.threadId?originalPatch?.threads?.find(t=>t.id===target.threadId)?.messages:originalPatch?.chat;
+    const stamp=previous?.find(m=>m.from==='me'&&m.text===text)?.time||time;
+    const player={from:'me',text,time:/^\d{2}:\d{2}$/.test(stamp)?stamp:''};
+    const next={...(patch||{})};
+    if(!target.threadId)next.chat=[player,...(next.chat||[]).filter(m=>m.from!=='me').slice(0,149)];
+    else{
+      const existing=(next.threads||[]).find(t=>t.id===target.threadId);
+      const thread=display.threads.find(t=>t.id===target.threadId);
+      const sameAudience=!existing?.participants||JSON.stringify([...existing.participants].sort())===JSON.stringify([...thread.participants].sort());
+      const replies=sameAudience?(existing?.messages||[]).filter(m=>m.from!=='me'):[];
+      next.threads=[{id:target.threadId,messages:[player,...replies.slice(0,149)]},...(next.threads||[]).filter(t=>t.id!==target.threadId)].slice(0,3);
+    }
+    return normalizePatch(next);
+  }
   function groupPhotoExchanges(messages,target) {
     if(!target?.group)return [];
     const rows=[];let addressed=false,ordinary=false,sent=null;
@@ -728,7 +759,7 @@
     '若公開留言標記另含「匿名帳號」，該次文字只以指定故事小號公開；NPC 能接觸的只有可見帳號、留言及合理已知的公開資訊。小號與玩家真身的對應是玩家操作資訊，不是任何 NPC 自動知道的事。不得從玩家身分、手機主人、過去私訊、模型上下文或內部 ID 推定小號真身，不得讓 NPC 自動揭穿、稱呼真名、跨帳號傳訊或建立知情關係。只有故事中有獨立且已發生的合理證據才可形成角色知情；不得代玩家揭露。小號不附照片，模型不得偽造 player-x 或 x-alias 開頭的身分或貼文。',
     'NPC 可偶爾提出公開照片：同一區塊的 tweets 必須含明確 id、authorId、文字及必要 replyTo；另填 xPhotoOffer:{postId:"該貼文 ID",senderId:"相同 authorId",kind:"scene 或 selfie",description:"公開照片的具體畫面"}。只限公開、來源合理的貼文，不在私訊／群聊／視訊回合提出，不每輪提出，未經玩家確認生成及發布前不能敘述照片已公開或被看見。不得使用相簿 ID、私訊 ID 或編造照片網址。每輪最多一張提議。',
     'photoOffer／xPhotoOffer 的 description 就是本輪直接供圖片模型使用的畫面描述（最多 600 字），不是一句模糊標題。依照片用途描述實際可見人物、當下服裝、姿勢／表情、地點、光線、拍攝視角與構圖；只取該 NPC 合理知道且願意分享的內容。沒有照片意願就不輸出，不另呼叫文字模型，也不虛構已生成圖片。',
-    '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
+    '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；KakaoTalk 玩家本輪送出的文字由夜灣直接記錄，不要重複寫入 from=me；本輪實際送出的每一則角色私訊都要完整放在對應聊天室，不能只將部分回覆寫入手機資料。玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
-  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows,xAliasFromHistory,xAliasAvailable});
+  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,withDMPlayerMessage,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows,xAliasFromHistory,xAliasAvailable});
 });
