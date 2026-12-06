@@ -311,9 +311,11 @@ for (const viewport of [{width:320,height:568},{width:390,height:480},{width:144
   expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);
   expect(box.y).toBeGreaterThanOrEqual(0);expect(box.y+box.height).toBeLessThanOrEqual(viewport.height);
   // The visible 5px line has a 44px target; clicking above the line also works.
+  const unlock=overlay.getByRole('button',{name:'解鎖手機',exact:true});
+  expect((await unlock.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await unlock.click({position:{x:60,y:5}});await expect(overlay.locator('.bp-apps')).toBeVisible();
   const home=overlay.getByRole('button',{name:'返回手機桌面',exact:true});
   expect((await home.boundingBox()).height).toBeGreaterThanOrEqual(44);
-  await home.click({position:{x:60,y:5}});await expect(overlay.locator('.bp-apps')).toBeVisible();
   const appButtons=overlay.locator('.bp-apps .bp-icon');
   await expect(appButtons).toHaveCount(7);
   for(const app of await appButtons.all()){
@@ -578,7 +580,8 @@ test('Phone owner, legacy caller and X profile never share an inferred portrait'
   await expect(page.locator('.bp-profile-avatar')).toHaveClass(/bp-image-fallback/);
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-x').click();
-  await expect(page.locator('.bp-x-profile')).toContainText(['@fiction','手機主人未指定']);
+  await expect(page.locator('.bp-x-profile')).toContainText('@fiction');
+  await expect(page.locator('.bp-x-profile')).toContainText('手機主人未指定');
   await expect(page.locator('.bp-x-profile img')).toHaveCount(0);
   await page.getByRole('button',{name:'關閉手機'}).click();
   await page.evaluate(()=>{
@@ -594,7 +597,8 @@ test('Phone owner, legacy caller and X profile never share an inferred portrait'
   expect(await owner.locator('img').getAttribute('src')).not.toBe(await contact.locator('img').getAttribute('src'));
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-x').click();
-  await expect(page.locator('.bp-x-profile')).toContainText(['Player','@player']);
+  await expect(page.locator('.bp-x-profile')).toContainText('Player');
+  await expect(page.locator('.bp-x-profile')).toContainText('@player');
   await expect(page.locator('.bp-x-profile img')).toHaveAttribute('src',await page.evaluate(()=>GameState.current.config.persona.avatar));
 });
 
