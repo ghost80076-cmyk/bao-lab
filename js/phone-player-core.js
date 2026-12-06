@@ -45,7 +45,8 @@
     const author=PhoneCore?.normalize(authored);
     const player=read(story?.phoneSurface);
     if (player?.enabled === false) return null; // Story disable overrides author default.
-    if (!player) return author;
+    const persona=label(story?.config?.persona?.name);
+    if (!player) return author ? {...author,userName:author.userName||persona} : null;
     const seed=author || PhoneCore.defaultConfig();
     const base=player.data ? {
       ...seed, ...player.data,
@@ -54,7 +55,7 @@
       spotify:{...seed.spotify,...player.data.spotify}
     } : seed;
     const source={...base,enabled:true,
-      userName:player.userName,contactName:player.contactName,
+      userName:player.userName||author?.userName||persona,contactName:player.contactName,
       twitterHandle:player.twitterHandle};
     // Explicit contact selection should update a generic incoming call identity,
     // but preserve an author-configured dedicated caller.
@@ -104,7 +105,37 @@
     }
     return out.join('\n');
   };
-  const contextSnapshot = (story,author,display) => {
+  // Only suppress a phone row when its exact accepted source is present in
+  // the selected request history. Keep distinct / older / ambiguous records.
+  const rowKey=(threadId,row)=>JSON.stringify([threadId,row.from,row.senderId||'',row.senderName||'',row.time||'',row.kind||'',row.text]);
+  const coveredRows=(display,context)=>{
+    const covered=new Set();
+    const scopes=[{id:'',name:display.contactName,rows:display.chat,participants:[]}];
+    for(const thread of display.threads||[])scopes.push({id:thread.id,name:thread.name||thread.participants.map(id=>display.contacts.find(c=>c.id===id)?.name||id).join('、'),rows:thread.messages,participants:thread.participants});
+    for(let i=0;i<(context||[]).length;i++){
+      const message=context[i];
+      if(message?.role!=='assistant'||typeof message.content!=='string')continue;
+      const patch=message.variants?.length?message.variants[message.activeVariant||0]?.phonePatch:message.phonePatch;
+      if(!patch)continue;
+      const user=context[i-1];
+      for(const scope of scopes){
+        const thread=scope.id?patch.threads?.find(t=>t.id===scope.id):null;
+        if(thread?.participants&&JSON.stringify([...thread.participants].sort())!==JSON.stringify([...scope.participants].sort()))continue;
+        const rows=scope.id?thread?.messages:patch.chat;
+        const prefix='【KakaoTalk｜對 '+scope.name+' 發送訊息'+(scope.id?'｜聊天室 ID：'+scope.id:'')+(scope.participants.length>1?'｜群聊成員 ID：'+JSON.stringify([...scope.participants].sort()):'')+'】';
+        for(const row of rows||[]){
+          if(typeof row.text!=='string'||!row.text.trim())continue;
+          const key=rowKey(scope.id,row);
+          if((scope.rows||[]).filter(item=>rowKey(scope.id,item)===key).length!==1)continue;
+          if(row.from==='me'){
+            if(user?.role==='user'&&typeof user.content==='string'&&user.content.startsWith(prefix)&&user.content.slice(prefix.length).replace(/（這段(?:群聊|私訊)之前已收到照片：[^\n]*）$/,'').trim()===row.text)covered.add(key);
+          }else if(message.content.includes(row.text))covered.add(key);
+        }
+      }
+    }
+    return covered;
+  };
+  const contextSnapshot = (story,author,display,context=[]) => {
     const raw=display || resolve(author,story);
     const config=Interactions?.forPrompt(raw,story?.phoneInteractions) || raw;
     if(!config)return '';
@@ -130,15 +161,16 @@
       return '- '+sender(item)+'：'+(item.kind==='voice'?'[語音訊息] ':'')+body+(time?'（'+time+'）':'');
     };
 
+    const covered=coveredRows(config,context);
     const mainReadable=readNoticeTarget(story,'kakao','');
-    const mainMessages=(config.chat || []).filter(item=>item.from==='me' || mainReadable).slice(-2).map(messageLine).filter(Boolean);
+    const mainMessages=(config.chat || []).filter(item=>item.from==='me' || mainReadable).slice(-2).filter(item=>!covered.has(rowKey('',item))).map(messageLine).filter(Boolean);
     if(mainMessages.length)lines.push('主要聊天：',...mainMessages);
 
     for(const id of rankedIds(story,'kakao',config.threads || [],'threads').slice(0,2)){
       const thread=(config.threads || []).find(item=>item.id===id);
       if(!thread)continue;
       const readable=targetWasRead(story,'kakao',id) && canIncludeBody('kakao',id);
-      const messages=(thread.messages || []).filter(item=>item.from==='me' || readable).slice(-3).map(messageLine).filter(Boolean);
+      const messages=(thread.messages || []).filter(item=>item.from==='me' || readable).slice(-3).filter(item=>!covered.has(rowKey(id,item))).map(messageLine).filter(Boolean);
       if(!messages.length)continue;
       lines.push('聊天室「'+snapshotText(thread.name || id,80)+'」：',...messages);
     }
@@ -214,7 +246,7 @@
       ...(config.interactions || raw?.interactions ? ['手機機關進度：'+JSON.stringify(Interactions?.progress(raw,story?.phoneInteractions))] : []),
       clock?'故事手機時間：'+clock.time+' '+clock.date:'故事手機時間：未設定（介面裝置時鐘不代表故事時間）',
       snapshot,
-      '手機主人未指定時，不得推定是玩家或任何特定 NPC。',
+      '一般故事手機預設屬於玩家人設；作者或玩家明確指定其他主人時保留該設定。主人仍未指定時不得推定是玩家或任何特定 NPC。角色私人手機是另行取得的資料，不得混入此手機。',
       '這是可見資訊範圍，不代表玩家能讀取其他 NPC 私密內容。'
     ].filter(Boolean).join('\n');
   };
