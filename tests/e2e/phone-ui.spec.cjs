@@ -744,3 +744,28 @@ test('phone multiline text and every accepted reply remain inside the conversati
   await expect(page.locator('.bp-thread [data-phone-message-index]')).toHaveCount(9);
   await expect(page.locator('.bp-thread .bp-mine')).toHaveCount(1);
 });
+
+
+test('the selected model context contains accepted phone text only once and retains older phone-only context',async({page})=>{
+  await story(page,true);
+  await page.waitForFunction(()=>window.BAOPhoneStoryBridge?.deduplicateContext&&window.BAOPromptCache&&typeof App.buildMessages==='function');
+  const result=await page.evaluate(async()=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'A',apps:['kakao']});
+    Chat.reset();
+    const sent='UNIQUE_PLAYER_PHONE_MESSAGE';
+    const received='UNIQUE_NPC_PHONE_MESSAGE';
+    const user=Chat.add('user','【KakaoTalk｜對 A 發送訊息】'+sent);
+    const assistant=Chat.add('assistant',received+BAOPhoneStoryCore.OPEN+JSON.stringify({chat:[{from:'them',text:received,time:'23:44'}]})+BAOPhoneStoryCore.CLOSE);
+    GameState.current.phoneUI.notifications.forEach(notice=>notice.read=true);
+    const latest=Chat.add('user','繼續故事');
+    const full=await App.buildMessages(App.config,{contextMessages:[user,assistant,latest]});
+    const short=await App.buildMessages(App.config,{contextMessages:[latest]});
+    const text=messages=>messages.map(m=>m.content).join('\n');
+    return {full:text(full),short:text(short),history:Chat.messages.length};
+  });
+  for(const marker of ['UNIQUE_PLAYER_PHONE_MESSAGE','UNIQUE_NPC_PHONE_MESSAGE']){
+    expect(result.full.split(marker).length-1).toBe(1);
+    expect(result.short).toContain(marker);
+  }
+  expect(result.history).toBe(3);
+});
