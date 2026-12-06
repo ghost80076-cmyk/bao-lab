@@ -65,13 +65,17 @@ test('player-provided HTML is inert text and does not change card defaults', () 
   assert.equal(Core.resolve(null,{phoneSurface:{enabled:true}}),null);
   assert.equal(Phone.normalize(null),null);
 });
-test('prompt describes only the selected current story and does not assume phone owner', () => {
-  const story={};
+test('default phone belongs to current story persona while explicit owner is preserved', () => {
+  const story={config:{persona:{name:'旅人'}}};
   Core.write(story,{version:1,enabled:true,userName:'',contactName:'林曼'});
   const prompt=Core.ownerDescription(story,null);
-  assert.match(prompt,/手機主人：未指定/);
+  assert.match(prompt,/手機主人：旅人/);
   assert.match(prompt,/主要聯絡人：林曼/);
-  assert.match(prompt,/不得推定是玩家/);
+  assert.match(prompt,/預設屬於故事中的玩家/);
+  assert.equal(Core.resolve({enabled:true,userName:'私人裝置'},story).userName,'私人裝置');
+  assert.equal(Core.resolve({enabled:true},{}).userName,'玩家');
+  assert.equal(Core.resolve({enabled:true},{config:{persona:{name:'其他故事'}}}).userName,'其他故事');
+  assert.equal(story.phoneSurface.userName,'');
   Core.write(story,{version:1,enabled:false});
   assert.equal(Core.ownerDescription(story,null),'');
 });
@@ -228,4 +232,17 @@ test('visible social replies do not expose hidden, locked, or missing parent IDs
   assert.match(discovered,/"replyTo":"PRIVATE_PARENT_REF"/);
   assert.doesNotMatch(discovered,/PRIVATE_PARENT_BODY|LOCKED_PARENT_REF|MISSING_PARENT_REF/);
   assert.equal(JSON.stringify(phone),original);
+});
+
+test('only verified unique rows are removed from phone context; missing and ambiguous rows survive',()=>{
+  const phone=Phone.normalize({enabled:true,apps:['kakao'],contactName:'A',chat:[
+    {from:'me',text:'covered',time:'23:41'},
+    {from:'them',text:'missing',time:'23:42'}
+  ]});
+  const story={phoneUI:{notifications:[{id:'n',app:'kakao',targetId:'',read:true}]}};
+  const covered=new Set([Core.messageKey('',phone.chat[0])]);
+  assert.doesNotMatch(Core.contextSnapshot(story,phone,phone,covered),/covered/);
+  assert.match(Core.contextSnapshot(story,phone,phone,covered),/missing/);
+  assert.match(Core.contextSnapshot(story,phone,phone),/covered/);
+  assert.match(Core.contextSnapshot(story,phone,{...phone,chat:[phone.chat[0],phone.chat[0]]},covered),/covered/);
 });

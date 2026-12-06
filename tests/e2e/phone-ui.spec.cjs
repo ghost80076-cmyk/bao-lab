@@ -80,6 +80,7 @@ test('X, video call and Spotify remain purely optional interactive surfaces',asy
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-instagram').click();
   await expect(page.locator('.bp-ig-home')).toBeVisible();
+  await expect(page.locator('.bp-ig-home h2')).toHaveText('유나');
   await expect(page.locator('.bp-call-ringing')).toHaveCount(0);
   await page.getByRole('button',{name:'視訊通話',exact:true}).click();
   await expect(page.locator('.bp-call-ringing')).toHaveText('來電中…');
@@ -604,7 +605,7 @@ test('Phone owner, legacy caller and X profile never share an inferred portrait'
   await page.getByRole('button',{name:'解鎖手機'}).click();
   await page.locator('.bp-apps .bp-icon-kakao').click();
   const owner=page.locator('.bp-friend').first(), contact=page.locator('.bp-friend').last();
-  await expect(owner).toContainText('手機主人未指定');
+  await expect(owner).toContainText('Player');
   await expect(owner.locator('img')).toHaveCount(0);
   await expect(contact.locator('img')).toHaveCount(1);
   await owner.click();
@@ -612,7 +613,7 @@ test('Phone owner, legacy caller and X profile never share an inferred portrait'
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-x').click();
   await expect(page.locator('.bp-x-profile')).toContainText('@fiction');
-  await expect(page.locator('.bp-x-profile')).toContainText('手機主人未指定');
+  await expect(page.locator('.bp-x-profile')).toContainText('Player');
   await expect(page.locator('.bp-x-profile img')).toHaveCount(0);
   await page.getByRole('button',{name:'關閉手機'}).click();
   await page.evaluate(()=>{
@@ -742,4 +743,52 @@ test('phone multiline text and every accepted reply remain inside the conversati
   await page.locator('.bp-back').click();await page.locator('.bp-friend').last().click();
   await expect(page.locator('.bp-thread [data-phone-message-index]')).toHaveCount(9);
   await expect(page.locator('.bp-thread .bp-mine')).toHaveCount(1);
+});
+
+test('phone and story share selected history without reinjecting verified phone messages',async({page})=>{
+  await story(page,true);
+  await page.waitForFunction(()=>window.BAOPhoneStoryBridge?.withRequestContext && typeof App.buildMessages==='function');
+  const result=await page.evaluate(async()=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'A',apps:['kakao']});
+    GameState.current.config.persona={...GameState.current.config.persona,name:'Player'};
+    GameState.current.time='23:44';
+    const outgoing='PLAYER_PHONE_SYNTHETIC_491';
+    const incoming='NPC_PHONE_SYNTHETIC_492';
+    const onlyPhone='PHONE_ONLY_SYNTHETIC_493';
+    const user=Chat.add('user','【KakaoTalk｜對 A 發送訊息】'+outgoing);
+    const reply=Chat.add('assistant','A 回覆：「'+incoming+'」'+BAOPhoneStoryCore.OPEN+JSON.stringify({chat:[
+      {from:'them',text:incoming,time:'23:45'},
+      {from:'them',text:onlyPhone,time:'23:46'}
+    ]})+BAOPhoneStoryCore.CLOSE);
+    GameState.current.phoneUI.notifications.forEach(n=>n.read=true);
+    const latest=Chat.add('user','我繼續閱讀。');
+    const before=JSON.stringify({history:Chat.messages,phone:GameState.current.phoneUI});
+    const request=await App.buildMessages(App.config,{contextMessages:[user,reply,latest],sourceMessages:[user,reply,latest]});
+    const limited=await App.buildMessages(App.config,{contextMessages:[latest],sourceMessages:[latest]});
+    // Use a second accepted exchange with only one NPC reply: both outgoing
+    // and incoming rows are then in the bounded phone snapshot.
+    const user2=Chat.add('user','【KakaoTalk｜對 A 發送訊息】PLAYER_SECOND_SYNTHETIC_494');
+    const reply2=Chat.add('assistant','A 回覆：「NPC_SECOND_SYNTHETIC_495」'+BAOPhoneStoryCore.OPEN+JSON.stringify({chat:[{from:'them',text:'NPC_SECOND_SYNTHETIC_495',time:'23:47'}]})+BAOPhoneStoryCore.CLOSE);
+    GameState.current.phoneUI.notifications.forEach(n=>n.read=true);
+    const latest2=Chat.add('user','我繼續看書。');
+    const beforeSecond=JSON.stringify({history:Chat.messages,phone:GameState.current.phoneUI});
+    const second=await App.buildMessages(App.config,{contextMessages:[user2,reply2,latest2],sourceMessages:[user2,reply2,latest2]});
+    const secondLimited=await App.buildMessages(App.config,{contextMessages:[latest2],sourceMessages:[latest2]});
+    const secondJoined=second.map(m=>String(m.content||'')).join('\n');
+    const secondLimitedText=secondLimited.map(m=>String(m.content||'')).join('\n');
+    const joined=request.map(m=>String(m.content||'')).join('\n');
+    const limitedText=limited.map(m=>String(m.content||'')).join('\n');
+    return {count:[outgoing,incoming,onlyPhone].map(t=>joined.split(t).length-1),
+      limited:[incoming,onlyPhone].map(t=>limitedText.includes(t)),
+      owner:BAOPhonePlayerCore.resolve(App.activeCharacter.phone_ui,GameState.current).userName,
+      secondCount:['PLAYER_SECOND_SYNTHETIC_494','NPC_SECOND_SYNTHETIC_495'].map(t=>secondJoined.split(t).length-1),
+      secondLimited:['PLAYER_SECOND_SYNTHETIC_494','NPC_SECOND_SYNTHETIC_495'].map(t=>secondLimitedText.includes(t)),
+      unchanged:beforeSecond===JSON.stringify({history:Chat.messages,phone:GameState.current.phoneUI})};
+  });
+  expect(result.owner).toBe('Player');
+  expect(result.count).toEqual([1,1,1]);
+  expect(result.limited).toEqual([true,true]);
+  expect(result.secondCount).toEqual([1,1]);
+  expect(result.secondLimited).toEqual([true,true]);
+  expect(result.unchanged).toBe(true);
 });
