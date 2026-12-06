@@ -161,7 +161,7 @@ test('private photo exchange sends vision once and delivers only on confirmation
  expect(vision.filter(body=>body.messages?.some(m=>Array.isArray(m.content) && m.content.some(p=>p.type==='image_url')))).toHaveLength(1);
  await expect(page.getByAltText('你傳給A的照片')).toBeVisible();
  expect(await page.locator('.bp-thread').evaluate(thread=>{
-   const photo=thread.querySelector('.bp-mine img'),reply=thread.querySelector('.bp-bubble');
+   const photo=thread.querySelector('.bp-mine img'),reply=thread.querySelector('.bp-chat-row:not(.bp-mine) .bp-bubble');
    return Boolean(photo.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING);
  })).toBe(true);
  const offer=page.getByRole('button',{name:'查看照片提議'});
