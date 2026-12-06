@@ -17,6 +17,9 @@
 .bp-lock-clock{font-size:clamp(55px,17vw,80px);font-weight:230;letter-spacing:-4px;line-height:1.1}
 .bp-lock-label{margin-top:16px;font-size:15px}
 .bp-lock-hint{position:absolute;bottom:57px;width:100%;text-align:center;font-size:13px;letter-spacing:.02em;opacity:.9}
+/* Allow vertical unlock gestures without disabling pinch zoom or intercepting notification scrolling. */
+.bp-screen.bp-lock{touch-action:pan-x pinch-zoom}
+.bp-lock .bp-notifications{touch-action:pan-y pinch-zoom}
 .bp-widgets{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:62px 16px 0}
 .bp-widget{height:138px;min-width:0;overflow:hidden;border-radius:24px;padding:14px 13px;background:rgba(255,255,255,.23);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:0 5px 30px #0001;color:#fff;text-shadow:0 1px 3px #0003;font-size:12px}
 .bp-widget-label{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
