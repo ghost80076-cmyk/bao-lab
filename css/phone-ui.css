@@ -212,7 +212,7 @@
 .bp-event-notice button{flex:none;border:0;background:transparent;color:inherit;font:inherit;font-size:22px;min-width:32px;min-height:32px;cursor:pointer}
 
 /* Story updates link to their existing phone content; no automatic popup. */
-.bp-notifications{position:relative;z-index:2;display:grid;gap:6px;margin:10px 14px;padding:12px;border-radius:16px;background:rgba(18,22,33,.88);color:#f8f5ff;max-height:210px;overflow:auto}
+section.bp-notifications{position:relative;z-index:2;display:grid;gap:6px;margin:10px 14px;padding:12px;border-radius:16px;background:rgba(18,22,33,.88);color:#f8f5ff;max-height:210px;overflow:auto}
 .bp-notifications>strong{font-size:13px}
 .bp-notification{display:block;min-height:44px;padding:9px 11px;border:1px solid #81708e;border-radius:10px;text-align:left;background:#262333;color:#f8f5ff;font:inherit;font-size:13px;cursor:pointer}
 .bp-notification:focus-visible,.bp-empty-action:focus-visible{outline:3px solid #d8b977;outline-offset:2px}
@@ -365,7 +365,7 @@
 .bp-native-app .bp-back{display:grid;place-items:center;width:44px;min-width:44px;height:44px;padding:0;color:var(--bp-native-text)}
 .bp-app-header .bp-back svg{display:block;width:22px;height:22px}
 .bp-native-app .bp-muted,.bp-native-app .bp-group-heading{color:var(--bp-native-secondary)}
-.bp-native-app .bp-notifications{margin:0;padding:0;background:transparent;border-radius:0;max-height:none;overflow:visible;gap:8px}
+.bp-native-app section.bp-notifications{margin:0;padding:0;background:transparent;border-radius:0;max-height:none;overflow:visible;gap:8px}
 .bp-notification-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:50dvh;color:var(--bp-native-secondary);text-align:center}
 .bp-notification-empty svg{width:40px;height:40px}
 .bp-native-app .bp-friend{min-height:72px;gap:11px;padding:10px 0;border-bottom:1px solid var(--bp-native-line);color:var(--bp-native-text)}
@@ -377,7 +377,10 @@
 .bp-call-info{display:flex;flex-direction:column;min-width:0;gap:3px}
 .bp-call-info strong{overflow-wrap:anywhere;font-size:15px}
 .bp-call-info.bp-missed-call strong{color:#ff9aab}
-.bp-native-app .bp-phone-tabs{position:sticky;bottom:-16px;margin:16px -16px 0;padding:8px;display:flex;justify-content:space-evenly;background:var(--bp-native-panel);border-top:1px solid var(--bp-native-line)}
+.bp-recent-calls{display:flex;flex-direction:column;overflow:hidden;padding-bottom:max(44px,calc(28px + env(safe-area-inset-bottom)))}
+.bp-recent-calls>.bp-app-header{flex:none}
+.bp-call-list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.bp-native-app .bp-phone-tabs{position:static;flex:none;margin:0 -16px;padding:8px;display:flex;justify-content:space-evenly;background:var(--bp-native-panel);border-top:1px solid var(--bp-native-line)}
 .bp-native-app .bp-phone-tabs>span,.bp-native-app .bp-phone-tab{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;min-height:44px;min-width:72px;font-size:11px;border:0;background:transparent;color:var(--bp-native-secondary)}
 .bp-native-app .bp-phone-tabs svg{width:22px;height:22px}
 .bp-native-app .bp-phone-tabs .bp-current-tab{color:#e2b66d}
@@ -387,6 +390,12 @@
 .bp-native-app .bp-photo-item strong,.bp-native-app .bp-photo-item small{font-size:11px;line-height:1.35;overflow-wrap:anywhere;padding-inline:3px}
 .bp-native-app .bp-note-item{background:var(--bp-native-panel);border:0;border-bottom:1px solid var(--bp-native-line);border-radius:0;color:var(--bp-native-text)}
 .bp-native-app .bp-photo-full{display:block;margin:0 auto;max-width:100%;object-fit:contain}
+.bp-dark-screen{background:var(--bp-native-bg);color:var(--bp-native-text)}
+.bp-player-photo-folder{margin-top:18px;border-top:1px solid var(--bp-native-line)}
+.bp-player-photo-folder>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:14px;color:var(--bp-native-text)}
+.bp-player-photo-folder>summary::after{content:'';width:7px;height:7px;margin-left:auto;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg)}
+.bp-player-photo-folder[open]>summary::after{transform:rotate(45deg)}
+.bp-list-empty{text-align:center;padding:24px 0}
 
 /* Conversation surface: keep the story visible and media tools in their normal phone locations. */
 .bp-status-icons{display:flex;align-items:center;gap:4px;flex:none}
