@@ -67,11 +67,11 @@
       return {entries,canPage};
     }catch(_){return null;}
   }
-  function mount({form,thread,target,active,refresh,historyPlan,onHistoryChange}) {
+  function mount({form,thread,target,active,refresh,historyPlan,onHistoryChange,composerIcon}) {
     const scope = assets.scope();
     const controls = node('div');
     controls.className='bp-dm-photo-controls';
-    form.after(controls);
+    if(composerIcon&&!target.x)form.before(controls);else form.after(controls);
     const file=node('input'),pick=node('button','附照片'),preview=node('img'),status=node('small');
     file.type='file';file.accept='image/jpeg,image/png,image/webp';file.hidden=true;
     pick.type='button';preview.alt=target.x?'待公開發布的 X 照片':target.group?'待傳送群聊照片':'待傳送私訊照片';preview.hidden=true;
@@ -82,6 +82,10 @@
     const routeKey=BAOStoryImagesCore.routeKey(App.config.api);
     confirmRoute.hidden=true;
     controls.append(file,pick,preview,remove,confirmRoute,status);
+    if(composerIcon&&!target.x){
+      pick.className='bp-conversation-icon';pick.setAttribute('aria-label','附照片');pick.replaceChildren(composerIcon);
+      form.prepend(pick);
+    }
     const caption=form.elements.namedItem('text');
     let draft=null,busy=false,dead=false,ticket=0;
     const cleanups=[];
