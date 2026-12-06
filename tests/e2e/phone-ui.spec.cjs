@@ -80,6 +80,7 @@ test('X, video call and Spotify remain purely optional interactive surfaces',asy
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-instagram').click();
   await expect(page.locator('.bp-ig-home')).toBeVisible();
+  await expect(page.locator('.bp-ig-home h2')).toHaveText('유나');
   await expect(page.locator('.bp-call-ringing')).toHaveCount(0);
   await page.getByRole('button',{name:'視訊通話',exact:true}).click();
   await expect(page.locator('.bp-call-ringing')).toHaveText('來電中…');
@@ -604,7 +605,7 @@ test('Phone owner, legacy caller and X profile never share an inferred portrait'
   await page.getByRole('button',{name:'解鎖手機'}).click();
   await page.locator('.bp-apps .bp-icon-kakao').click();
   const owner=page.locator('.bp-friend').first(), contact=page.locator('.bp-friend').last();
-  await expect(owner).toContainText('手機主人未指定');
+  await expect(owner).toContainText('Player');
   await expect(owner.locator('img')).toHaveCount(0);
   await expect(contact.locator('img')).toHaveCount(1);
   await owner.click();
@@ -612,7 +613,7 @@ test('Phone owner, legacy caller and X profile never share an inferred portrait'
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-x').click();
   await expect(page.locator('.bp-x-profile')).toContainText('@fiction');
-  await expect(page.locator('.bp-x-profile')).toContainText('手機主人未指定');
+  await expect(page.locator('.bp-x-profile')).toContainText('Player');
   await expect(page.locator('.bp-x-profile img')).toHaveCount(0);
   await page.getByRole('button',{name:'關閉手機'}).click();
   await page.evaluate(()=>{
