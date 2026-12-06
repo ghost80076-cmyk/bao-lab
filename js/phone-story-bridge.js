@@ -147,6 +147,7 @@
     if(!enabled()||!section||!Array.isArray(context))return section;
     const state=GameState.current,display=Core.mergeDisplay(activePhone(),state.phoneUI);
     const Player=window.BAOPhonePlayerCore;
+    if(typeof Player?.contextSnapshot!=='function')return section;
     const original=Player.contextSnapshot(state,App.activeCharacter?.phone_ui,display);
     if(!original||section.split(original).length!==2)return section;
     const reduced=Player.contextSnapshot(state,App.activeCharacter?.phone_ui,display,context);
