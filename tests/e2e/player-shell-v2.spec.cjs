@@ -947,7 +947,7 @@ test('My shows server-confirmed founder and membership',async({page})=>{
  await page.setViewportSize({width:390,height:844});await page.goto('/');
  await page.waitForFunction(()=>window.BAOCreditsPilot&&window.BAOPlayerShellV2);
  await page.evaluate(()=>{
-   window.__membershipProfile={founder_number:23,membership:{active:true,expires_at:'2099-01-01T00:00:00Z'}};
+   window.__membershipProfile={display_name:'測試旅人',founder_number:23,membership:{active:true,expires_at:'2099-01-01T00:00:00Z'},billing_mode:'cost_usd_v2',wallet_balance_microusd:5000000,hosted_media_available:true,hosted_image_models:[{}],hosted_speech_models:[{}]};
    window.BAOCreditsPilot={...window.BAOCreditsPilot,readAccountProfile:async()=>window.__membershipProfile};
    localStorage.setItem('yorubay:session:active','1');
  });
@@ -955,9 +955,22 @@ test('My shows server-confirmed founder and membership',async({page})=>{
  const summary=page.locator('#bao-player-membership');
  await expect(summary).toContainText('創始會員 No. 023');
  await expect(summary).toContainText('會員 · 有效至');
+ await expect(summary).toContainText('測試旅人');
+ await expect(page.locator('[data-bao-wallet-summary]')).toHaveText('5,000 燈火');
+ for(const width of [320,390,1280]){
+   await page.setViewportSize({width,height:844});
+   expect(await page.locator('#me-view .bao-player-hub-head').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+   await test.info().attach('member-my-'+width,{body:await page.screenshot(),contentType:'image/png'});
+ }
+ await page.locator('[data-bao-player-action="services"]').click();
+ await expect(page.locator('[data-bao-image-status]')).toContainText('會員可使用夜灣圖片');
+ await expect(page.locator('[data-bao-tts-status]')).toContainText('會員可使用夜灣語音');
+ await test.info().attach('member-services',{body:await page.screenshot(),contentType:'image/png'});
+ await page.locator('[data-bao-services-close]').click();
  await page.evaluate(()=>{window.__membershipProfile={founder_number:23,membership:{active:false}};App.showView('home');App.showView('me');});
  await expect(summary).toContainText('創始會員 No. 023');
  await expect(summary).toContainText('未具有效會員資格');
+ await expect(page.locator('[data-bao-wallet-summary]')).toHaveText('會員與燈火');
  await page.evaluate(()=>{window.__membershipProfile=null;App.showView('home');App.showView('me');});
  await expect(summary).toHaveText('暫時無法確認會員身分');
  await page.evaluate(()=>{localStorage.removeItem('yorubay:session:active');App.showView('home');App.showView('me');});
