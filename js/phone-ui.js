@@ -74,7 +74,9 @@
     const matches=config.contacts.filter(contact=>contact.name.trim()===name);
     if(matches.length>1)return '';
     if(matches.length===1 && matches[0].avatar)return matches[0].avatar;
-    return config.instagram.callerName.trim()===name ? config.instagram.avatar : '';
+    if(config.instagram.callerName.trim()===name&&config.instagram.avatar)return config.instagram.avatar;
+    const actors=(window.BAOAvatarChat?.people?.()||[]).filter(actor=>actor.id!=='player'&&(actor.name===name||actor.aliases?.includes(name)));
+    return actors.length===1?Core.media(actors[0].avatar):'';
   }
   const phoneSource = () => {
     const state = window.GameState?.current;
@@ -1423,14 +1425,14 @@
       const sameView=()=>root&&ownerState===state&&GameState.current===state&&ownerCharacter===card&&App.activeCharacter===card&&page==='kakao'&&subpage==='chat'&&activeThread===threadId;
       const before=Chat.messages.at(-1)?.id;
       phoneSending=true;
-      const bubble=$('div','bp-chat-row bp-mine');add(bubble,$('div','bp-message-body')).firstElementChild.append($('span','bp-bubble',text),$('small','bp-muted','傳送中…'));
-      if(input)input.value='';if(thread){thread.append(bubble);thread.scrollTop=thread.scrollHeight;}
+      const bubble=$('div','bp-chat-row bp-mine bp-pending-message');add(bubble,$('div','bp-message-body')).firstElementChild.append($('span','bp-bubble',text),$('small','bp-muted','傳送中…'));
+      if(input){input.value='';input.disabled=true;}if(thread){thread.append(bubble);thread.scrollTop=thread.scrollHeight;}
       const submit=root?.querySelector('.bp-composer button[type=submit]');if(submit)submit.disabled=true;
       const finish=()=>{
         phoneSending=false;
         if(!sameView())return;
         if(Chat.messages.at(-1)?.role==='assistant'&&Chat.messages.at(-1).id!==before){config=phoneSource();render();return;}
-        bubble.remove();if(input?.isConnected&&!input.value)input.value=text;
+        bubble.remove();if(input?.isConnected){input.disabled=false;if(!input.value)input.value=text;input.dispatchEvent(new Event('input'));}
         if(submit?.isConnected)submit.disabled=false;
         if(composer.value===nextText)composer.value='';
         dm?.error('未完成回覆，訊息已保留，可再次傳送。');
