@@ -255,7 +255,8 @@
     kind.input.addEventListener('change',kindChanged);
     refreshPerson();character.input.addEventListener('change',refreshPerson);
     const photo=field('拍攝場景、服裝、表情、構圖與風格','textarea');photo.input.rows=2;photo.input.placeholder='例如：窗邊、微笑、半身自拍、自然光';
-    const connection=connectionFields(status,()=>updateCaps());
+    let syncDmSummary=()=>{};
+    const connection=connectionFields(status,()=>{updateCaps();syncDmSummary();});
     const {provider,model,customModel,endpoint,customConsent,key,discover}=connection;
     const ratio=field('圖片比例','select'),quality=field('品質／解析度','select');
     const reference=field('選用已授權的角色參考圖');reference.input.type='file';reference.input.accept='image/png,image/jpeg,image/webp';
@@ -369,10 +370,19 @@
       provider.wrap,model.wrap,discover,customModel.wrap,endpoint.wrap,customConsent.wrap,key.wrap,ratio.wrap,quality.wrap,
       reference.wrap,authorized.wrap,consistency];
     if(dm&&!dm.x){
-      const advanced=el('details');advanced.open=!(connection.config().hosted||validKey(connection.config().key));advanced.append(el('summary','圖片服務與完整提示詞（可修改）'),...controls);
-      const summary=el('p');const updateSummary=()=>{const c=config();summary.textContent=`圖片模型：${c.model||'未選擇'} ｜ 比例：${c.ratio||'預設'} ｜ 品質：${c.quality||'預設'}`;};
-      advanced.addEventListener('change',updateSummary);advanced.addEventListener('input',updateSummary);discover.addEventListener('click',()=>{advanced.open=true;});updateSummary();
-      section.append(summary,advanced,price,links,consent.wrap,generate,cancel,busyStatus,result);
+      const advanced=el('details');advanced.open=!(connection.config().hosted||validKey(connection.config().key));
+      const advancedTitle=el('summary','圖片服務與進階設定');
+      const summary=el('p');let interacted=false;
+      advancedTitle.addEventListener('click',()=>{interacted=true;});
+      for(const event of ['input','change'])advanced.addEventListener(event,()=>{interacted=true;syncDmSummary();});
+      advanced.append(advancedTitle,...controls,price,links);
+      syncDmSummary=()=>{
+        const c=config();
+        summary.textContent=c.hosted?'使用夜灣圖片，確認燈火費用後即可查看照片。':validKey(c.key)?'使用自己的圖片服務，確認後生成。':'請選擇圖片服務後查看照片。';
+        if(c.hosted&&!interacted)advanced.open=false;
+      };
+      syncDmSummary();
+      section.append(summary,advanced,consent.wrap,generate,cancel,busyStatus,result);
     }else section.append(...controls,price,links,consent.wrap,generate,cancel,busyStatus,result);
     const gallery=el('details');gallery.append(el('summary','生成圖集與完整備份'));const body=el('div');gallery.append(body);
     const cleanupCollection=mountCollection(body,{scene});
