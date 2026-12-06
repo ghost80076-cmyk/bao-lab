@@ -919,6 +919,7 @@
                 const playbackState=state=>{
                   playing=state;play.dataset.voicePhonePlaying=state?'1':'0';
                   play.replaceChildren(storyHomeIcon(state?'stop':voiceMessage?'play':'speaker'));
+                  if(!voiceMessage)play.append($('span','',state?'停止朗讀':'朗讀訊息'));
                   play.setAttribute('aria-label',state?'停止朗讀':play.dataset.voicePhoneLabel+'（'+window.BAOStoryVoice.playbackSource()+'）');
                   play.title=state?'停止朗讀':play.dataset.voicePhoneLabel;
                 };
@@ -940,11 +941,6 @@
                   const summary=$('summary','bp-message-summary');summary.title='訊息操作';
                   bubble.replaceWith(menu);summary.append(bubble);
                   play.classList.add('bp-message-menu-action');
-                  const label=$('span','','朗讀訊息');
-                  const updateLabel=()=>{label.textContent=playing?'停止朗讀':'朗讀訊息';};
-                  const observer=new MutationObserver(()=>{play.append(label);updateLabel();});
-                  observer.observe(play,{attributes:true,attributeFilter:['data-voice-phone-playing']});
-                  play.append(label);
                   add(menu,summary,play);
                   summary.addEventListener('contextmenu',e=>{e.preventDefault();menu.open=true;});
                   menu.addEventListener('toggle',()=>{if(!menu.open&&playing)window.BAOStoryVoice.stopPlayback();});
