@@ -907,9 +907,9 @@
                 if(voiceMessage){
                   const bubble=row.querySelector('.bp-bubble');
                   const label=$('strong','bp-voice-bubble-title','語音訊息');
-                  const hint=$('small','bp-muted bp-voice-bubble-hint','依目前聲線合成');
+                  const hint=$('small','bp-muted bp-voice-bubble-hint','點按播放');
                   const transcript=$('details','bp-voice-transcript');
-                  transcript.append($('summary','','查看文字'),$('div','',item.text));
+                  transcript.append($('summary','','查看文字'),$('div','',item.text),$('small','bp-voice-source-note','播放時依目前聲線生成語音。'));
                   bubble.replaceChildren(label,hint,transcript);
                   bubble.classList.add('bp-voice-bubble');
                   row.dataset.voiceMessage='1';
