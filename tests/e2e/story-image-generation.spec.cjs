@@ -46,7 +46,13 @@ for(const width of [320,390,834,1440])test(`scene generate save reload portable 
  });expect(portable.count).toBe(1);expect(portable.chapter).toBe(portable.expected);expect(portable.hasKey).toBe(false);expect(portable.assets).toBe(1);
  await page.keyboard.press('Escape');await expect(page.locator('[data-bao-scene-prompt]').first()).toBeFocused();
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('[data-phone-action="app:photos"]').click();
- await expect(page.locator('.bao-phone-overlay').getByText('玩家生成收藏',{exact:true})).toBeVisible();await expect(page.locator('.bao-phone-overlay .image-gen-thumb')).toHaveCount(1);
+ const folder=page.locator('.bp-player-photo-folder');
+ await expect(folder).not.toHaveAttribute('open','');
+ await folder.getByText('我的收藏',{exact:true}).click();
+ await expect(folder.getByText('玩家生成收藏',{exact:true})).toBeVisible();
+ await expect(folder.locator('.image-gen-thumb')).toHaveCount(1);
+ await expect(folder.locator('.image-gen-thumb')).toBeVisible();
+ expect(calls).toHaveLength(1);
  await page.evaluate(()=>BAOPhoneUI.close());await page.reload();await ready(page);
  await page.evaluate(()=>{Storage.restoreStory(Storage.loadStory());App.showView('chat');App.renderChatShell(false);});
  await expect(page.locator('.generated-story-pictures')).toHaveCount(1);
