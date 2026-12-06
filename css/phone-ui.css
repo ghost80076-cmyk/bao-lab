@@ -484,6 +484,7 @@ section.bp-notifications{position:relative;z-index:2;display:grid;gap:6px;margin
 .bp-ig-story-progress .bp-ig-progress-current{background:var(--bp-native-text)}
 .bp-ig-story-heading{display:flex;align-items:center;gap:10px;flex:none;min-height:44px}
 .bp-ig-story-heading .bp-ig-story-avatar{width:36px;height:36px;flex:none;font-size:16px}
+.bp-ig-story-heading .bp-ig-story-close{margin-left:-8px}
 .bp-ig-story-identity{flex:1;min-width:0;display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;overflow-wrap:anywhere}
 .bp-ig-story-identity strong{font-size:14px;font-weight:650}
 .bp-ig-story-identity small{font-size:12px;color:var(--bp-native-secondary)}

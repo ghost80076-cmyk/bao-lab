@@ -471,7 +471,6 @@
     signal:['M4 20v-3 M9 20v-7 M14 20V9 M19 20V5'],
     wifi:['M2 8a15 15 0 0 1 20 0 M5 12a10 10 0 0 1 14 0 M8.5 16a5 5 0 0 1 7 0 M12 20h.01'],
     back:['M15 5l-7 7 7 7'],
-    close:['M6 6l12 12 M18 6 6 18'],
     bell:['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9','M10 21h4'],
     lock:['M5 10h14v11H5z','M8 10V7a4 4 0 0 1 8 0v3'],
     menu:['M4 6h16 M4 12h16 M4 18h16'],
@@ -1249,7 +1248,17 @@
     page='instagram';subpage='story:'+id;render();
   }
   function renderInstagram() {
-    const stories=igStoriesFor(config,ownerState).slice().reverse();
+    // One circle per verified author. Keep navigation order independent of
+    // read state so viewing a story never moves the next/previous target.
+    const unreadIds=new Set(currentNotices().filter(item=>item.app==='instagram'&&item.targetId&&!item.read).map(item=>item.targetId));
+    const byAuthor=new Map();
+    for(const row of igStoriesFor(config,ownerState)){
+      const key=JSON.stringify([row.authorId,row.authorName]);
+      if(!byAuthor.has(key))byAuthor.set(key,[]);
+      byAuthor.get(key).push(row);
+    }
+    const groups=[...byAuthor.values()].reverse();
+    const stories=groups.flat();
     const index=stories.findIndex(row=>subpage==='story:'+row.id);
     if(subpage.startsWith('story:')&&index<0)subpage='';
     add(screen,statusbar(true));
@@ -1261,15 +1270,17 @@
       detail.setAttribute('aria-label','限時動態');
       const progress=$('div','bp-ig-story-progress');
       progress.setAttribute('role','img');
-      progress.setAttribute('aria-label','第 '+(index+1)+' 則，共 '+stories.length+' 則');
-      stories.forEach((item,i)=>{const segment=$('span',i<index?'bp-ig-progress-past':i===index?'bp-ig-progress-current':'');segment.setAttribute('aria-hidden','true');progress.append(segment);});
+      const authorStories=byAuthor.get(JSON.stringify([row.authorId,row.authorName]))||[row];
+      const authorIndex=authorStories.findIndex(item=>item.id===row.id);
+      progress.setAttribute('aria-label','第 '+(authorIndex+1)+' 則，共 '+authorStories.length+' 則');
+      authorStories.forEach((item,i)=>{const segment=$('span',i===authorIndex?'bp-ig-progress-current':unreadIds.has(item.id)?'':'bp-ig-progress-past');segment.setAttribute('aria-hidden','true');progress.append(segment);});
       const author=config.contacts.find(c=>c.id===row.authorId);
       const portrait=author?.avatar||(row.authorName===config.contactName?contactAvatar():'');
       const heading=$('header','bp-ig-story-heading');
       const identity=$('div','bp-ig-story-identity');
       add(identity,$('strong','',row.authorName),row.time?$('small','',row.time):null);
-      const dismiss=button('','back','bp-ig-icon-button bp-ig-story-close');dismiss.setAttribute('aria-label','關閉限動');dismiss.append(storyHomeIcon('close'));
-      add(heading,image(portrait,'bp-ig-story-avatar',row.authorName.slice(0,1)),identity,dismiss);
+      const dismiss=button('','back','bp-ig-icon-button bp-ig-story-close');dismiss.setAttribute('aria-label','返回動態');dismiss.append(storyHomeIcon('back'));
+      add(heading,dismiss,image(portrait,'bp-ig-story-avatar',row.authorName.slice(0,1)),identity);
       const body=$('div','bp-ig-story-body');
       const navButton=(offset,label)=>{
         const target=stories[index+offset];if(!target)return $('span','bp-ig-story-spacer');
@@ -1296,8 +1307,9 @@
       if(stories.length){
         const list=$('div','bp-ig-story-list');
         list.setAttribute('aria-label','限時動態');
-        stories.forEach(row=>{
-          const unread=currentNotices().some(item=>item.app==='instagram'&&item.targetId===row.id&&!item.read);
+        groups.forEach(group=>{
+          const firstUnread=group.find(item=>unreadIds.has(item.id));
+          const row=firstUnread||group[0],unread=Boolean(firstUnread);
           const entry=button('','ig-story:'+row.id,'bp-ig-story-entry'+(unread?' bp-ig-unread':''));
           entry.setAttribute('aria-label',row.authorName+'的限時動態'+(unread?'，未讀':''));
           const actor=config.contacts.find(c=>c.id===row.authorId);
