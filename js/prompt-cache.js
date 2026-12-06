@@ -97,6 +97,10 @@
     const latest = hasLatestUser ? context[latestIndex] : null;
     const earlier = hasLatestUser ? context.slice(0, latestIndex) : context.slice();
     const parts = capturePromptParts(() => this.buildSystemPrompt());
+    if(window.BAOPhoneStoryBridge?.deduplicateContext){
+      parts.dynamic=window.BAOPhoneStoryBridge.deduplicateContext(parts.dynamic,context);
+      parts.memory=window.BAOPhoneStoryBridge.deduplicateContext(parts.memory,context);
+    }
     const memorySystems = [];
     const history = [];
     if (parts.memory) memorySystems.push(parts.memory);
