@@ -38,7 +38,10 @@
         typeof row.text!=='string'||!row.text.trim()||row.text.length>600||
         typeof row.quote!=='string'||!row.quote.trim()||row.quote.length>300||
         out.some(item=>item.id===row.id))continue;
-      out.push({id:row.id,authorId:row.authorId,authorName:row.authorName,visibility:'public',text:row.text.trim(),quote:row.quote,time:txt(row.time,30)});
+      const photoDescription=typeof row.photoDescription==='string'&&row.photoDescription.length<=600&&/照片|圖片|相片/.test(row.quote)
+        ?row.photoDescription.trim():'';
+      out.push({id:row.id,authorId:row.authorId,authorName:row.authorName,visibility:'public',text:row.text.trim(),quote:row.quote,time:txt(row.time,30),
+        ...(photoDescription?{photoDescription}:{})});
       if(out.length>=max)break;
     }
     return out;

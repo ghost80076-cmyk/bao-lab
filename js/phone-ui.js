@@ -1247,6 +1247,50 @@
     if(!markNotices(item=>item.app==='instagram'&&item.targetId===id))return;
     page='instagram';subpage='story:'+id;render();
   }
+  function mountIgPhoto(container,row){
+    const Story=window.BAOPhoneStoryCore,Assets=window.BAOImageAssets,Generation=window.BAOImageGeneration;
+    const ref=Story?.igPhotoRef(row,Chat.messages);
+    const scope=Assets?.scope();
+    const hint=$('small','bp-ig-photo-hint');
+    if(!ref||!scope?.storyId||!scope?.chapterId||!scope.messageIds.includes(ref.messageId)||!Generation){
+      hint.textContent='保存故事後即可生成照片';container.append(hint);return;
+    }
+    const state=ownerState,character=ownerCharacter;
+    let dead=false,clean=()=>{};
+    imageCollectionCleanup=()=>{dead=true;clean();};
+    const valid=()=>{
+      if(dead||!container.isConnected||!root||page!=='instagram'||subpage!=='story:'+row.id||
+        ownerState!==state||GameState.current!==state||App.activeCharacter!==character)return false;
+      const current=Assets.scope();
+      if(current.storyId!==scope.storyId||current.chapterId!==scope.chapterId||!current.messageIds.includes(ref.messageId))return false;
+      const live=igStoriesFor(phoneSource(),state).find(item=>item.id===row.id);
+      const now=live&&Story.igPhotoRef(live,Chat.messages);
+      return now?.key===ref.key&&now.signature===ref.signature&&now.messageId===ref.messageId;
+    };
+    hint.textContent='讀取照片…';container.append(hint);
+    void Promise.resolve().then(()=>Assets.list(scope.storyId)).then(all=>{
+      if(!valid())return;
+      const record=Assets.visible(all,scope).find(r=>r.messageId===ref.messageId&&r.dmKey===ref.key&&r.dmOffer===ref.signature);
+      if(record){
+        const thumb=Generation.thumbnail(record,true);clean=thumb.cleanup;
+        thumb.img.classList.add('bp-ig-photo-image');hint.replaceWith(thumb.img);return;
+      }
+      const generate=$('button','bp-ig-photo-action');
+      generate.type='button';generate.setAttribute('aria-label','生成限動照片');
+      add(generate,storyHomeIcon('photos'),$('span','','生成照片'));
+      generate.onclick=()=>{
+        if(!valid()||!window.BAOStoryImagePrompts)return;
+        const view=BAOStoryImagePrompts.dialog(row.authorName+' 的限動照片','將故事中已發布的照片描述視覺化。確認本次費用及資料傳送後才生成，預覽確認後保存在這則限動，不會發布至現實社群。');
+        view.overlay.style.zIndex='2147482100';
+        Generation.attach(view,{scene:{id:ref.messageId,context:row.photoDescription},card:character,
+          output:()=>({image_prompt:row.photoDescription}),profile:{value:''},
+          dm:{ig:true,key:ref.key,signature:ref.signature,senderId:row.authorId,name:row.authorName,
+            offer:{kind:'scene',description:row.photoDescription},valid,delivered:()=>{if(valid())render();}}});
+        view.panel.append(view.status,view.close);
+      };
+      hint.replaceWith(generate);
+    }).catch(()=>{if(valid())hint.textContent='照片讀取失敗，重新開啟限動再試。';});
+  }
   function renderInstagram() {
     // One circle per verified author. Keep navigation order independent of
     // read state so viewing a story never moves the next/previous target.
@@ -1288,6 +1332,7 @@
         control.setAttribute('aria-label',label);control.append(storyHomeIcon('back'));return control;
       };
       const copy=$('div','bp-ig-story-copy');copy.tabIndex=0;copy.setAttribute('aria-label','限動內容');
+      if(row.photoDescription){const photo=$('div','bp-ig-photo');copy.classList.add('bp-ig-with-photo');copy.append(photo);mountIgPhoto(photo,row);}
       copy.append($('p','bp-ig-story-text',row.text));
       add(body,navButton(-1,'上一則限動'),copy,navButton(1,'下一則限動'));
       const form=$('form','bp-ig-story-reply');form.dataset.phoneForm='ig-story-reply';

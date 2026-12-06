@@ -1169,3 +1169,32 @@ test('Instagram story navigation preserves unread state until each story is open
   await page.getByRole('button',{name:'返回動態'}).click();
   await expect(page.locator('.bp-ig-unread')).toHaveCount(0);
 });
+
+test('Instagram photo stories require explicit generation and retain the selected source',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await ready(page);
+  await page.evaluate(({OPEN,CLOSE})=>{
+    Chat.add('user','繼續走路');
+    const quote='林曼公開發布照片限時動態。';
+    Chat.add('assistant',quote+OPEN+JSON.stringify({igStories:[{id:'ig-photo',authorId:'林曼',authorName:'林曼',visibility:'public',text:'夜景',quote,photoDescription:'雨夜街景'}]})+CLOSE);
+    App.saveStory(false);
+    const messageId=Chat.messages.at(-1).id;
+    const original=window.BAOImageAssets;
+    window.__igPhotoScope={storyId:'ig-test',chapterId:'chapter-test',messageIds:[messageId]};
+    window.BAOImageAssets={...original,scope:()=>window.__igPhotoScope,list:async()=>[]};
+    const generation=window.BAOImageGeneration;
+    window.__igPhotoAttach=0;
+    window.BAOImageGeneration={...generation,attach:(view,options)=>{window.__igPhotoAttach++;window.__igPhotoOptions=options;}};
+  },{OPEN,CLOSE});
+  await page.locator('#bao-phone-launch').click();
+  await page.locator('.bp-notification').filter({hasText:'有新的限時動態'}).click();
+  const action=page.getByRole('button',{name:'生成限動照片'});
+  await expect(action).toBeVisible();
+  await expect(page.locator('.bp-ig-story-text')).toHaveText('夜景');
+  expect(await page.evaluate(()=>window.__igPhotoAttach)).toBe(0);
+  await page.screenshot({path:'test-results/phone-ig-photo-offer-390.png'});
+  await action.click();
+  const info=await page.evaluate(()=>({count:window.__igPhotoAttach,ig:window.__igPhotoOptions.dm.ig,valid:window.__igPhotoOptions.dm.valid(),prompt:window.__igPhotoOptions.output().image_prompt,key:window.__igPhotoOptions.dm.key}));
+  expect(info).toEqual({count:1,ig:true,valid:true,prompt:'雨夜街景',key:'["ig-story-photo","林曼","ig-photo"]'});
+  expect(await page.evaluate(()=>{window.__igPhotoScope={...window.__igPhotoScope,chapterId:'other'};return window.__igPhotoOptions.dm.valid();})).toBe(false);
+});

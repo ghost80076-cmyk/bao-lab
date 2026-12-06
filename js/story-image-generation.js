@@ -341,17 +341,17 @@
         result.replaceChildren();const img=el('img');img.src=resultUrl;img.alt='本次生成結果';img.className='image-gen-full';
         const title=field('圖片標題');title.input.value=dm?dm.offer.description.slice(0,100):snapshot.kind==='selfie'?`${snapshot.characterName}的照片`:'故事場景';
         const story=check('加入指定回覆的故事畫面'),phone=check('加入本章 Phone 相簿');story.input.checked=true;
-        const autoDeliver=!!dm&&!dm.x;
-         const save=button(dm?(dm.x?'確認發布至 X':'重試保存照片'):'保存圖片',async()=>{
+        const autoDeliver=!!dm&&!dm.x&&!dm.ig;
+         const save=button(dm?(dm.x?'確認發布至 X':dm.ig?'保存限動照片':'重試保存照片'):'保存圖片',async()=>{
           save.disabled=true;
           try{if(!sameScope(current))throw new Error('故事已改變，請下載圖片後在正確故事匯入。');
             if(dm && !dm.valid())throw new Error('分享位置或照片提議已改變。');
-            await Assets.save(prepared,{...current,...snapshot,...(dm?{dmKey:dm.key,dmOffer:dm.signature,characterName:dm.name,characterId:dm.senderId}:{}),title:title.input.value,createdAt:new Date().toISOString(),provider:chosen.provider,model:chosen.model,inStory:!dm?.privateDevice&&story.input.checked,inPhone:!dm?.privateDevice&&phone.input.checked});
+            await Assets.save(prepared,{...current,...snapshot,...(dm?{dmKey:dm.key,dmOffer:dm.signature,characterName:dm.name,characterId:dm.senderId}:{}),title:title.input.value,createdAt:new Date().toISOString(),provider:chosen.provider,model:chosen.model,inStory:!dm?.privateDevice&&!dm?.ig&&story.input.checked,inPhone:!dm?.privateDevice&&!dm?.ig&&phone.input.checked});
             if(dm){dm.delivered();view.dismiss();return;}
             status.textContent='圖片與引用已保存到本機。跨裝置請使用「故事＋生成圖片」備份。';
           }catch(error){statusError(status)(error);}finally{save.disabled=false;}
         });
-        if(dm){story.input.checked=false;story.wrap.hidden=true;if(dm.privateDevice){phone.input.checked=false;phone.wrap.hidden=true;}}
+        if(dm){story.input.checked=false;story.wrap.hidden=true;if(dm.privateDevice||dm.ig){phone.input.checked=false;phone.wrap.hidden=true;}}
          if(autoDeliver){
            // Persist before displaying delivery; on a local write failure keep the paid result for retry/download.
            try{
