@@ -622,3 +622,37 @@ test('Lock screen accepts upward swipe, rejects sideways and cancelled gestures'
   await swipe(4,-120);
   await expect(page.locator('.bp-home-brand')).toBeVisible();
 });
+
+
+for(const width of [320,360,390,430,1440])test('phone conversation keeps message actions compact at '+width+'px',async({page})=>{
+  await page.setViewportSize({width,height:844});
+  await story(page,true);
+  await page.evaluate(()=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'A',apps:['kakao'],chat:[
+      {from:'them',senderId:'A',text:'一般文字訊息'},
+      {from:'me',text:'收到'},
+      {from:'them',senderId:'A',kind:'voice',text:'角色語音訊息'}
+    ]});
+    App.renderChatShell(false);
+  });
+  await page.locator('#bao-phone-launch').click();
+  await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-kakao').click();
+  await page.locator('.bp-friend').last().click();
+  const thread=page.locator('.bp-thread');
+  await expect(thread.locator('[data-phone-message-index]')).toHaveCount(3);
+  await expect(thread.locator('[data-phone-message-index="0"] [data-voice-phone-play]')).toHaveCount(1);
+  await expect(thread.locator('[data-phone-message-index="1"] [data-voice-phone-play]')).toHaveCount(0);
+  await expect(thread.locator('[data-phone-message-index="2"] .bp-voice-bubble [data-voice-phone-play]')).toHaveCount(1);
+  await expect(thread.getByRole('button',{name:'停止朗讀',exact:true})).toHaveCount(0);
+  await expect(page.locator('.bp-status-icons svg')).toHaveCount(2);
+  const send=page.locator('.bp-composer').getByRole('button',{name:'傳送訊息',exact:true});
+  await expect(send.locator('svg')).toHaveCount(1);
+  for(const control of await thread.locator('[data-voice-phone-play]').all()){
+    const bounds=await control.boundingBox();
+    expect(bounds.width).toBeGreaterThanOrEqual(44);
+    expect(bounds.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(await thread.evaluate(n=>n.scrollWidth<=n.clientWidth+1)).toBe(true);
+  await page.screenshot({path:'test-results/phone-message-controls-'+width+'.png'});
+});
