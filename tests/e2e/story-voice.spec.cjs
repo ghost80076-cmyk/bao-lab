@@ -1628,11 +1628,10 @@ test('member Lantern speech uses existing role voice panel and explicit quote',a
  await openVoice(page,390);
  const d=page.getByRole('dialog',{name:'角色語音與語音輸入'});
  await expect(d.getByLabel('配音來源').locator('option[value=lantern]')).toHaveCount(1);
- await expect(d.getByLabel('配音來源')).toHaveValue('device');
- await d.getByLabel('配音來源').selectOption('lantern');
+ await expect(d.getByLabel('配音來源')).toHaveValue('lantern');
  await d.getByLabel('配音角色').selectOption('a');
- await d.getByLabel('語音模型',{exact:true}).selectOption('example/speech');
- await d.getByLabel('角色聲線',{exact:true}).selectOption('fixture');
+ await expect(d.getByLabel('語音模型',{exact:true})).toHaveValue('example/speech');
+ await expect(d.getByLabel('角色聲線',{exact:true})).toHaveValue('fixture');
  await d.getByLabel('實際配音台詞（可編輯／貼上翻譯）').fill('晚安。');
  const generate=d.getByRole('button',{name:'確認費用並生成語音'});
  await generate.click();
@@ -1649,4 +1648,28 @@ test('member Lantern speech uses existing role voice panel and explicit quote',a
  await d.getByLabel('配音來源').selectOption('device');
  await expect(d.getByRole('button',{name:'播放確認的台詞'})).toBeVisible();
  expect(await page.evaluate(()=>window.__hostedSpeechEvents.length)).toBe(3);
+});
+
+test('explicit phone voice confirms Lantern charge and replays cached audio',async({page})=>{
+ await setup(page,390);await page.waitForFunction(()=>window.BAOCreditsPilot);
+ await page.evaluate(()=>{
+   window.__phoneHostedEvents=[];window.__phoneConfirm=false;
+   window.BAOCreditsPilot={...window.BAOCreditsPilot,hasAccountSession:()=>true,refreshMediaAccess:async()=>({}),
+     hostedSpeechModels:()=>[{provider:'openrouter',model:'example/speech',voices:['fixture']}],
+     mediaQuote:async(kind,body)=>{window.__phoneHostedEvents.push({phase:'quote',kind,body});return {model:body.model,max_microusd:5000,wallet_balance_microusd:10000};},
+     confirmMedia:()=>window.__phoneConfirm,
+     mediaExecute:async(kind,body)=>{window.__phoneHostedEvents.push({phase:'generate',kind,body});return {audio:{mime:'audio/mpeg',data:'SUQzBA=='},usage:{charged_microusd:1500}};}};
+   window.confirm=()=>true;
+   window.Audio=class{constructor(){window.__phoneAudio=this;}play(){return Promise.resolve();}pause(){}removeAttribute(){}load(){}};
+   window.__phonePlay=()=>BAOStoryVoice.playPhoneMessage({senderId:'a',senderName:'A',text:'晚安。',target:{group:false,senderId:'a',threadId:'fixture'},active:()=>true,voiceMessage:true,replayIdentity:['message',1,'them','a','A','晚安。','20:00','voice']});
+   window.__phonePlay();
+ });
+ await expect.poll(()=>page.evaluate(()=>window.__phoneHostedEvents.map(e=>e.phase))).toEqual(['quote']);
+ await page.evaluate(()=>{window.__phoneConfirm=true;window.__phonePlay();});
+ await expect.poll(()=>page.evaluate(()=>window.__phoneHostedEvents.map(e=>e.phase))).toEqual(['quote','quote','generate']);
+ await expect.poll(()=>page.evaluate(()=>Boolean(window.__phoneAudio))).toBe(true);
+ await page.evaluate(()=>{window.__phoneAudio.onended();window.__phonePlay();});
+ await expect.poll(()=>page.evaluate(()=>Boolean(window.__phoneAudio.onended))).toBe(true);
+ expect(await page.evaluate(()=>window.__phoneHostedEvents.map(e=>e.phase))).toEqual(['quote','quote','generate']);
+ expect(await page.evaluate(()=>window.__voiceCalls)).toEqual([]);
 });
