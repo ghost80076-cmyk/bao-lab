@@ -6,7 +6,7 @@
   const client=Core.createClient();
   const defaults=()=>({provider:'openai',model:Core.OPENAI[0],key:'',endpoint:''});
   const settings=defaults(); // Single page-only image settings owner.
-  let settingsRevision=0;
+  let settingsRevision=0,settingsExplicit=false;
   const hasPersonal=()=>Boolean(settings.key || (settings.provider==='lantern' && window.BAOCreditsPilot?.hostedImageModels?.().some(m=>m.model===settings.model)));
   const validKey=key=>Boolean(typeof key==='string'&&key.trim()&&!/[\r\n]/.test(key)&&
     key!=='__YORUBAY_ACCOUNT__'&&key!=='BAO_LOCAL_NO_AUTH'&&!/^yb_s_/.test(key));
@@ -59,10 +59,10 @@
     };
     const invalidate=()=>{allowSaved=false;key.input.value='';customConsent.input.checked=false;hint();};
     provider.input.addEventListener('change',()=>{providerEpoch++;invalidate();refresh();});
-    model.input.addEventListener('change',onChange);
-    for(const input of [endpoint.input,customModel.input])input.addEventListener('input',()=>{invalidate();onChange();});
+    model.input.addEventListener('change',()=>{providerEpoch++;onChange();});
+    for(const input of [endpoint.input,customModel.input])input.addEventListener('input',()=>{providerEpoch++;invalidate();onChange();});
     customConsent.input.addEventListener('change',onChange);
-    key.input.addEventListener('input',onChange);
+    key.input.addEventListener('input',()=>{providerEpoch++;onChange();});
     const discover=button('讀取 OpenRouter 生圖目錄',async()=>{
       if(discovery||dead)return;
       discover.disabled=true;status.textContent='正在讀取公開模型能力目錄（不生成圖片）…';
@@ -85,7 +85,7 @@
     });
     const commit=chosen=>{
       Object.assign(settings,{provider:chosen.hosted?'lantern':chosen.provider,model:chosen.model,key:chosen.hosted?'':chosen.key,endpoint:chosen.provider==='custom'?chosen.endpoint:''});
-      revision=++settingsRevision;allowSaved=true;key.input.value='';hint();
+      settingsExplicit=true;revision=++settingsRevision;allowSaved=true;key.input.value='';hint();
     };
     const dispose=()=>{dead=true;discovery?.abort();key.input.value='';};
     // A read-only account lookup on opening the existing panel; never sends a
@@ -93,10 +93,11 @@
     const refreshHosted=async()=>{
       await pilot?.refreshMediaAccess?.();if(dead)return;
       const next=pilot?.hostedImageModels?.()||[];
-      if(JSON.stringify(next)===JSON.stringify(hosted))return;
+      const preferLantern=next.length&&providerEpoch===0&&(settings.provider==='lantern'||(!settingsExplicit&&!settings.key));
+      if(JSON.stringify(next)===JSON.stringify(hosted)&&(!preferLantern||provider.input.value==='lantern'))return;
       hosted=next;const previous=provider.input.value;
       options(provider.input,providerOptions());provider.input.value=previous==='lantern'&&!hosted.length?'openai':previous;
-      if(settings.provider==='lantern'&&hosted.length&&providerEpoch===0)provider.input.value='lantern';
+      if(preferLantern)provider.input.value='lantern';
       if(provider.input.value==='lantern'||previous==='lantern')refresh();
     };
     return {provider,model,customModel,endpoint,customConsent,key,discover,config,refresh,commit,dispose,refreshHosted};
@@ -121,7 +122,7 @@
     const {provider,model,customModel,endpoint,customConsent,key,discover}=connection;
     const form=el('form');form.autocomplete='off';form.className='image-personal-form';
     const save=el('button','保存本頁設定');save.type='submit';
-    const clear=button('清除本頁設定',()=>{Object.assign(settings,defaults());settingsRevision++;closePersonal();});
+    const clear=button('清除本頁設定',()=>{Object.assign(settings,defaults());settingsExplicit=false;settingsRevision++;closePersonal();});
     form.append(provider.wrap,model.wrap,discover,customModel.wrap,endpoint.wrap,customConsent.wrap,key.wrap,status,save,clear,button('取消',()=>closePersonal(true)));
     form.addEventListener('submit',event=>{
       event.preventDefault();
