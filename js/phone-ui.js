@@ -317,19 +317,65 @@
     overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
     overlay.addEventListener('click', onAction);
     overlay.addEventListener('submit', onSubmit);
-    let lockSwipe=null;
+    let lockSwipe=null,suppressLockClick=false;
+    // Keep the wallpaper and status bar stationary while the lock content
+    // follows the finger. A cancelled gesture never unlocks or reads notices.
+    const lockParts=()=>screen?.querySelectorAll(':scope > .bp-lock-main,:scope > .bp-lock-hint,:scope > .bp-notifications')||[];
+    const lockOffset=()=>{
+      const part=screen?.querySelector('.bp-lock-main');
+      if(!part)return 0;
+      const transform=getComputedStyle(part).transform;
+      try{return Math.max(0,-new DOMMatrixReadOnly(transform==='none'?'matrix(1,0,0,1,0,0)':transform).m42);}catch(_){return 0;}
+    };
+    const moveLock=(distance,settle=false)=>{
+      if(page!=='lock')return;
+      const motion=settle&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      for(const part of lockParts()){
+        part.style.transition=motion?'transform 140ms ease-out':'none';
+        part.style.transform=distance>0?'translateY('+(-distance)+'px)':'';
+      }
+    };
+    overlay.addEventListener('click',e=>{
+      if(suppressLockClick&&e.detail>0&&e.target.closest('.bp-home-handle')){
+        e.preventDefault();e.stopImmediatePropagation();
+      }
+    },true);
     overlay.addEventListener('pointerdown',e=>{
-      lockSwipe=null;
-      if(page!=='lock'||!e.isPrimary||e.button!==0||!screen.contains(e.target)||
+      if(!e.isPrimary||e.button!==0)return;
+      suppressLockClick=false;
+      if(page!=='lock'||!screen.contains(e.target)||
         e.target.closest('.bp-notifications,button:not(.bp-home-handle),a,input,textarea,select,summary'))return;
-      lockSwipe={id:e.pointerId,x:e.clientX,y:e.clientY};
+      const offset=lockOffset();
+      lockSwipe={id:e.pointerId,x:e.clientX,y:e.clientY,offset,moved:false};
+      if(offset)moveLock(offset);
     });
-    overlay.addEventListener('pointercancel',()=>{lockSwipe=null;});
-    overlay.addEventListener('pointerup',e=>{
-      const start=lockSwipe;lockSwipe=null;
+    overlay.addEventListener('pointermove',e=>{
+      const start=lockSwipe;
       if(page!=='lock'||!start||e.pointerId!==start.id)return;
       const dy=start.y-e.clientY,dx=Math.abs(e.clientX-start.x);
+      if(!start.moved&&Math.max(Math.abs(dy),dx)>=8){
+        start.moved=true;suppressLockClick=true;
+        // Capture only after motion, so the accessible tap still works.
+        try{screen.setPointerCapture(e.pointerId);}catch(_){}
+      }
+      if(!start.moved)return;
+      moveLock(dx<=Math.abs(dy)*1.5?Math.max(0,start.offset+dy):0);
+    });
+    const cancelLock=e=>{
+      if(lockSwipe?.id!==e.pointerId)return;
+      lockSwipe=null;moveLock(0,true);
+    };
+    overlay.addEventListener('pointercancel',cancelLock);
+    overlay.addEventListener('lostpointercapture',cancelLock);
+    overlay.addEventListener('pointerup',e=>{
+      const start=lockSwipe;
+      if(!start||e.pointerId!==start.id)return;
+      lockSwipe=null;
+      if(page!=='lock')return;
+      const dy=start.y-e.clientY,dx=Math.abs(e.clientX-start.x);
+      if(Math.max(Math.abs(dy),dx)>=8)suppressLockClick=true;
       if(dy>=48&&dy>dx*1.5)enterHome();
+      else moveLock(0,true);
     });
     // Right-swipe on a non-interactive app header only. Never steal a
     // scroll, recorder gesture, draft, or an active call from the player.
