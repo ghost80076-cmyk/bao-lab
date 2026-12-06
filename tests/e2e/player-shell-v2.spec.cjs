@@ -942,3 +942,24 @@ test('official notices hide from guests and signed-in players cannot create supp
   await page.evaluate(()=>localStorage.removeItem('yorubay:session'));
   await launcher.click();await expect(panel).toBeHidden();
 });
+
+test('My shows server-confirmed founder and membership',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await page.goto('/');
+ await page.waitForFunction(()=>window.BAOCreditsPilot&&window.BAOPlayerShellV2);
+ await page.evaluate(()=>{
+   window.__membershipProfile={founder_number:23,membership:{active:true,expires_at:'2099-01-01T00:00:00Z'}};
+   window.BAOCreditsPilot={...window.BAOCreditsPilot,readAccountProfile:async()=>window.__membershipProfile};
+   localStorage.setItem('yorubay:session:active','1');
+ });
+ await page.locator('#bao-mobile-nav [data-player-nav="me"]').click();
+ const summary=page.locator('#bao-player-membership');
+ await expect(summary).toContainText('創始會員 No. 023');
+ await expect(summary).toContainText('會員 · 有效至');
+ await page.evaluate(()=>{window.__membershipProfile={founder_number:23,membership:{active:false}};App.showView('home');App.showView('me');});
+ await expect(summary).toContainText('創始會員 No. 023');
+ await expect(summary).toContainText('未具有效會員資格');
+ await page.evaluate(()=>{window.__membershipProfile=null;App.showView('home');App.showView('me');});
+ await expect(summary).toHaveText('暫時無法確認會員身分');
+ await page.evaluate(()=>{localStorage.removeItem('yorubay:session:active');App.showView('home');App.showView('me');});
+ await expect(summary).toBeHidden();
+});
