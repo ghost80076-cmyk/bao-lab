@@ -1101,3 +1101,27 @@ test('anonymous social reactions depend on accepted publication, not on a reject
   expect(result.prompt).not.toContain('HIDDEN_BODY');
   expect(result.prompt).not.toContain('@secret');
 });
+
+test('public Instagram story notifies on the lock screen and only explicit viewing reads it',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await ready(page);
+  const before=await page.evaluate(({OPEN,CLOSE})=>{
+    Chat.add('user','我繼續走路。');
+    const quote='林曼公開發布限時動態。';
+    Chat.add('assistant',quote+OPEN+JSON.stringify({igStories:[{id:'ig-rain',authorId:'林曼',authorName:'林曼',visibility:'public',text:'雨夜的測試限動',quote,time:'21:15'}]})+CLOSE);
+    App.saveStory(false);
+    return {count:GameState.current.phoneUI.igStories.length,prompt:App.buildSystemPrompt(),unread:GameState.current.phoneUI.notifications[0].read};
+  },{OPEN,CLOSE});
+  expect(before.count).toBe(1);expect(before.unread).toBe(false);expect(before.prompt).not.toContain('雨夜的測試限動');
+  await page.locator('#bao-phone-launch').click();
+  await expect(page.locator('.bp-lock')).toBeVisible();
+  await page.locator('.bp-notification').filter({hasText:'有新的限時動態'}).click();
+  await expect(page.locator('.bp-ig-story-text')).toHaveText('雨夜的測試限動');
+  expect(await page.evaluate(()=>GameState.current.phoneUI.notifications[0].read)).toBe(true);
+  expect(await page.evaluate(()=>App.buildSystemPrompt())).toContain('雨夜的測試限動');
+  await page.screenshot({path:'test-results/phone-ig-story-390.png'});
+  await page.evaluate(()=>{window.__igSend='';App.sendMessage=()=>{window.__igSend=document.getElementById('user-input').value;};});
+  await page.getByRole('textbox',{name:'限動私人回覆'}).fill('晚安');
+  await page.locator('.bp-ig-story-reply button').click();
+  expect(await page.evaluate(()=>window.__igSend)).toBe('【Instagram｜限動回覆：["ig-rain","林曼","林曼"]】晚安');
+});
