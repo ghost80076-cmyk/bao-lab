@@ -633,7 +633,7 @@ for(const width of [320,360,390,430,1440])test('phone conversation keeps message
     App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'林澄',apps:['kakao'],chat:[
       {from:'them',time:'22:41',text:'你到家了嗎？剛剛下雨，我還在想你有沒有帶傘。看到訊息記得跟我說一聲。'},
       {from:'me',time:'22:43',text:'剛到家，別擔心。'},
-      {from:'them',time:'22:44',kind:'voice',text:'那就好。早點休息，明天再聊。'}
+      {from:'them',senderId:'林澄',time:'22:44',kind:'voice',text:'那就好。早點休息，明天再聊。'}
     ]});
     BAOStoryLibrary.beginStory('手機介面測試');
     Chat.add('assistant','開場');
