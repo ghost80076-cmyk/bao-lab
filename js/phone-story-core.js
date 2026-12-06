@@ -293,6 +293,8 @@
       if(matches.length===1 && patch.tweets.filter(t=>t.id===xOffer.postId).length===1)
         patch.xPhotoOffer={postId:xOffer.postId,senderId:xOffer.senderId,kind:xOffer.kind==='selfie'?'selfie':'scene',description:xOffer.description.trim().slice(0,600)};
     }
+    const igStories=PhoneCore.normalizeIgStories(raw.igStories,2);
+    if(igStories.length)patch.igStories=igStories;
     const scheduled=normalizeScheduled(raw.scheduledMessages);
     if(scheduled.length)patch.scheduledMessages=scheduled;
     const revealed=normalizeRevealed(raw.revealedPhones);
@@ -353,7 +355,7 @@
     const start = source.lastIndexOf(OPEN),first=source.indexOf(OPEN);
     // A malformed or oversized private envelope must never become visible
     // prose merely because its structured records could not be accepted.
-    const privateEnvelope=first>=0&&/"privatePhone(?:Updates|Access)"/.test(source.slice(first));
+    const privateEnvelope=first>=0&&/"(?:privatePhone(?:Updates|Access)|igStories)"/.test(source.slice(first));
     const rejected=()=>({text:privateEnvelope?source.slice(0,first).trimEnd():source,patch:null});
     if(start<0||source.length-start>LIMIT+OPEN.length+CLOSE.length+8||(privateEnvelope&&first!==start))return rejected();
     const after = source.slice(start + OPEN.length);
@@ -389,6 +391,16 @@
       label:String(item.label || '新動態').slice(0,100), read:item.read === true
     }));
   }
+  function scopedIgStories(patch,display,prose,ordinary,prior){
+    if(!patch?.igStories)return patch;
+    const {igStories,...rest}=patch;
+    const known=new Set(PhoneCore.normalizeIgStories(prior?.igStories).map(row=>row.id));
+    const accepted=ordinary?PhoneCore.visibleIgStories({...display,igStories}).filter(row=>
+      !known.has(row.id)&&row.quote.includes(row.authorName)&&row.quote.includes('公開')&&row.quote.includes('限時動態')&&
+      typeof prose==='string'&&prose.includes(row.quote)):[];
+    return accepted.length?{...rest,igStories:accepted}:Object.keys(rest).length?rest:null;
+  }
+  const IG_PROMPT='Instagram 已啟用時，NPC 在一般故事回合若確實公開發布限時動態，可附 igStories:[{id:"穩定新ID（英數_-）",authorId:"既有聯絡人ID，主要聯絡人無ID時用姓名",authorName:"對應姓名",visibility:"public",text:"公開限動文字",time:"故事時間",quote:"逐字引用正文中該姓名公開發布限時動態的敘述"}]。每輪最多兩則；不為填欄位編造活動，不代玩家發文，不使用私人內容或隱藏身份，不提供圖片網址。正文只需呈現發布事實，不必揭露尚未閱讀的限動文字。收到【Instagram｜限動回覆：…】為玩家明確傳給該限動發布者的私人回覆，不是公開留言；其他 NPC 不自動知情，不代玩家續發訊息。';
   function newNotifications(patch, sourceId) {
     const items=[];
     const add=(app,targetId,label)=>items.push({id:sourceId+':'+app+':'+targetId,app,targetId,label:String(label).slice(0,100),read:false});
@@ -400,6 +412,7 @@
       notifiedPosts.add(tweet.id);
       add('x',tweet.id,tweet.replyTo?'有新的留言':'有新的貼文');
     }
+    for(const row of patch.igStories||[])add('instagram',row.id,'有新的限時動態');
     if (patch.calls?.length) add('phone','','通話紀錄已更新');
     // Instagram currently presents scripted video overlays, not an inbox.
     // Overlay captions must not imply a new incoming call or message.
@@ -442,7 +455,10 @@
     const newTweets=(patch.tweets || []).map((tweet,index)=>({
       ...tweet,id:tweet.id || 'turn-' + sourceKey + '-' + index
     }));
-    result.notifications = bound([...notifications(prior),...newNotifications({...patch,tweets:newTweets},id)],40);
+    const previousStories=PhoneCore.normalizeIgStories(prior.igStories);
+    const newStories=(patch.igStories||[]).filter(row=>!previousStories.some(old=>old.id===row.id));
+    if(previousStories.length||newStories.length)result.igStories=bound([...previousStories,...newStories],40);
+    result.notifications = bound([...notifications(prior),...newNotifications({...patch,tweets:newTweets,igStories:newStories},id)],40);
     const privateRows=privatePhoneRecords(prior);
     // Take a snapshot of already-existing entries in the apps which the
     // story actually allowed the player to access. No new unlock state or
@@ -504,6 +520,7 @@
     // If all 80 initial slots are pinned, no dynamic post can replace them.
     const input = {
       ...base,
+      ...(Array.isArray(overlay.igStories)?{igStories:PhoneCore.normalizeIgStories(overlay.igStories)}:{}),
       chat:bound([...base.chat,...(Array.isArray(overlay.chat)?overlay.chat:[])],150),
       tweets:seeds.length===80?seeds:tweets,
       calls:bound([...base.calls,...(Array.isArray(overlay.calls)?overlay.calls:[])],25),
@@ -761,5 +778,5 @@
     'photoOffer／xPhotoOffer 的 description 就是本輪直接供圖片模型使用的畫面描述（最多 600 字），不是一句模糊標題。依照片用途描述實際可見人物、當下服裝、姿勢／表情、地點、光線、拍攝視角與構圖；只取該 NPC 合理知道且願意分享的內容。沒有照片意願就不輸出，不另呼叫文字模型，也不虛構已生成圖片。',
     '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；KakaoTalk 玩家本輪送出的文字由夜灣直接記錄，不要重複寫入 from=me；本輪實際送出的每一則角色私訊都要完整放在對應聊天室，不能只將部分回覆寫入手機資料。玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
-  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,groupPhotoTarget,withDMPlayerMessage,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows,xAliasFromHistory,xAliasAvailable});
+  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,IG_PROMPT,scopedIgStories,groupPhotoTarget,withDMPlayerMessage,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows,xAliasFromHistory,xAliasAvailable});
 });
