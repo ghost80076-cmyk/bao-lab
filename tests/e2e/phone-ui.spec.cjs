@@ -80,6 +80,7 @@ test('X, video call and Spotify remain purely optional interactive surfaces',asy
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-instagram').click();
   await expect(page.locator('.bp-ig-home')).toBeVisible();
+  await expect(page.locator('.bp-ig-home h2')).toHaveText('유나');
   await expect(page.locator('.bp-call-ringing')).toHaveCount(0);
   await page.getByRole('button',{name:'視訊通話',exact:true}).click();
   await expect(page.locator('.bp-call-ringing')).toHaveText('來電中…');
