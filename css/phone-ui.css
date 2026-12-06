@@ -502,3 +502,12 @@ section.bp-notifications{position:relative;z-index:2;display:grid;gap:6px;margin
 .bp-ig-story-reply textarea::placeholder{color:var(--bp-native-secondary)}
 .bp-ig-story-reply button{color:var(--bp-native-text)}
 @media(max-height:440px){.bp-ig-story-view{gap:5px}.bp-ig-story-copy{padding-block:8px}}
+
+/* A photo stays inside its story viewer; keep the caption and reply reachable. */
+.bp-ig-story-copy.bp-ig-with-photo{padding:8px 4px;gap:10px;text-align:left}
+.bp-ig-with-photo .bp-ig-story-text{margin:0;font-size:16px;line-height:1.5;flex:none}
+.bp-ig-photo{flex:1;min-height:120px;display:grid;place-items:center;overflow:hidden;border-radius:8px;background:var(--bp-native-bg)}
+.bp-ig-photo .bp-ig-photo-image{width:100%;height:100%;min-height:0;max-height:none;object-fit:contain;margin:0;border:0;border-radius:0;display:block}
+.bp-ig-photo-action{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 14px;color:var(--bp-native-text);background:var(--bp-native-panel);border:1px solid var(--bp-native-line);border-radius:22px;touch-action:manipulation}
+.bp-ig-photo-action svg{width:20px;height:20px;flex:none}.bp-ig-photo-action:active{opacity:.7}.bp-ig-photo-action:focus-visible{outline:2px solid var(--yoru-lantern-bright,#e2b66d);outline-offset:2px}
+.bp-ig-photo-hint{padding:10px;color:var(--bp-native-secondary);text-align:center}
