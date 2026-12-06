@@ -764,15 +764,30 @@ test('phone and story share selected history without reinjecting verified phone 
     const before=JSON.stringify({history:Chat.messages,phone:GameState.current.phoneUI});
     const request=await App.buildMessages(App.config,{contextMessages:[user,reply,latest],sourceMessages:[user,reply,latest]});
     const limited=await App.buildMessages(App.config,{contextMessages:[latest],sourceMessages:[latest]});
+    // Use a second accepted exchange with only one NPC reply: both outgoing
+    // and incoming rows are then in the bounded phone snapshot.
+    const user2=Chat.add('user','【KakaoTalk｜對 A 發送訊息】PLAYER_SECOND_SYNTHETIC_494');
+    const reply2=Chat.add('assistant','A 回覆：「NPC_SECOND_SYNTHETIC_495」'+BAOPhoneStoryCore.OPEN+JSON.stringify({chat:[{from:'them',text:'NPC_SECOND_SYNTHETIC_495',time:'23:47'}]})+BAOPhoneStoryCore.CLOSE);
+    GameState.current.phoneUI.notifications.forEach(n=>n.read=true);
+    const latest2=Chat.add('user','我繼續看書。');
+    const beforeSecond=JSON.stringify({history:Chat.messages,phone:GameState.current.phoneUI});
+    const second=await App.buildMessages(App.config,{contextMessages:[user2,reply2,latest2],sourceMessages:[user2,reply2,latest2]});
+    const secondLimited=await App.buildMessages(App.config,{contextMessages:[latest2],sourceMessages:[latest2]});
+    const secondJoined=second.map(m=>String(m.content||'')).join('\n');
+    const secondLimitedText=secondLimited.map(m=>String(m.content||'')).join('\n');
     const joined=request.map(m=>String(m.content||'')).join('\n');
     const limitedText=limited.map(m=>String(m.content||'')).join('\n');
     return {count:[outgoing,incoming,onlyPhone].map(t=>joined.split(t).length-1),
       limited:[incoming,onlyPhone].map(t=>limitedText.includes(t)),
       owner:BAOPhonePlayerCore.resolve(App.activeCharacter.phone_ui,GameState.current).userName,
-      unchanged:before===JSON.stringify({history:Chat.messages,phone:GameState.current.phoneUI})};
+      secondCount:['PLAYER_SECOND_SYNTHETIC_494','NPC_SECOND_SYNTHETIC_495'].map(t=>secondJoined.split(t).length-1),
+      secondLimited:['PLAYER_SECOND_SYNTHETIC_494','NPC_SECOND_SYNTHETIC_495'].map(t=>secondLimitedText.includes(t)),
+      unchanged:beforeSecond===JSON.stringify({history:Chat.messages,phone:GameState.current.phoneUI})};
   });
   expect(result.owner).toBe('Player');
   expect(result.count).toEqual([1,1,1]);
   expect(result.limited).toEqual([true,true]);
+  expect(result.secondCount).toEqual([1,1]);
+  expect(result.secondLimited).toEqual([true,true]);
   expect(result.unchanged).toBe(true);
 });
