@@ -635,8 +635,12 @@ for(const width of [320,360,390,430,1440])test('phone conversation keeps message
       {from:'me',text:'收到'},
       {from:'them',senderId:'A',kind:'voice',text:'角色語音訊息'}
     ]});
+    BAOStoryLibrary.beginStory('手機介面測試');
+    Chat.add('assistant','開場');
     App.renderChatShell(false);
+    App.saveStory(false);
   });
+  await page.evaluate(()=>BAOStorageWriteGuard.whenIdle());
   await page.locator('#bao-phone-launch').click();
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-kakao').click();
