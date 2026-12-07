@@ -1434,3 +1434,23 @@ test('Instagram public comments use the existing story action and remain on the 
  expect(await page.evaluate(()=>window.__igCommentSends)).toBe(1);
  await page.screenshot({path:'test-results/phone-ig-comment-390.png'});
 });
+
+test('NPC comments reach the existing public post through normal story turns',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await ready(page);
+ await page.evaluate(({OPEN,CLOSE})=>{
+   Chat.add('user','繼續故事');
+   const post={id:'npc-comment-post',authorId:'林曼',authorName:'林曼',visibility:'public',text:'街景',quote:'林曼公開發布貼文。'};
+   Chat.add('assistant',post.quote+OPEN+JSON.stringify({igPosts:[post]})+CLOSE);
+   Chat.add('user','繼續散步');
+   const row={id:'npc-reply-a',postId:post.id,authorId:'林曼',authorName:'林曼',text:'今天的天氣真好',quote:'林曼在林曼的公開貼文留言。'};
+   Chat.add('assistant',row.quote+OPEN+JSON.stringify({igNpcComments:[row]})+CLOSE);App.saveStory(false);
+   window.__npcCommentSends=0;App.sendMessage=()=>{window.__npcCommentSends++;};
+ },{OPEN,CLOSE});
+ await page.locator('#bao-phone-launch').click();
+ await page.locator('.bp-notification').filter({hasText:'Instagram 有新留言'}).click();
+ await expect(page.locator('.bp-ig-comment')).toContainText('今天的天氣真好');
+ await expect(page.locator('.bp-ig-comment')).toContainText('林曼');
+ await expect(page.getByRole('textbox',{name:'公開貼文留言'})).toBeVisible();
+ expect(await page.evaluate(()=>window.__npcCommentSends)).toBe(0);
+ await page.screenshot({path:'test-results/phone-ig-npc-comment-390.png'});
+});

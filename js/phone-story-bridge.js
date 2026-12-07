@@ -41,10 +41,11 @@
       return !!access&&access.exists&&!access.locked&&!access.hidden;
     });
   };
-  const scopedActivity=(patch,user,prose,voiceScope)=>{
+  const scopedActivity=(patch,user,prose,voiceScope,originalPatch)=>{
     const ordinary=user?.role==='user'&&!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(user.content||'').trim())&&!voiceScope;
     let candidate=scopedPresence(patch);
     if(candidate?.igStories||candidate?.igPosts)candidate=Core.scopedIgStories(candidate,inspectionDisplay(),prose,ordinary,GameState.current?.phoneUI);
+    if(candidate?.igNpcComments)candidate=voiceScope?Core.scopedIgNpcComments(candidate,inspectionDisplay(),prose,false,null):Core.scopedIgNpcComments(candidate,inspectionDisplay(),prose,ordinary,user,originalPatch);
     if(candidate?.revealedPhones||candidate?.privatePhoneUpdates||candidate?.privatePhoneAccess){
       const display=inspectionDisplay(),overlay=GameState.current?.phoneUI;
       candidate=Core.visibleRevealed(candidate,display,prose,ordinary,user,overlay);
@@ -188,7 +189,7 @@
     const preceding=user===undefined?Chat.messages.slice().reverse().find(m=>m.role==='user'):user;
     const candidate=Core.retainXPlayerPost(callPatch(parsed.patch,preceding),preceding,originalPatch);
     const voiceScope=window.BAOStoryNativeTurn?.phoneReplyScope?.();
-    const scoped=scopedActivity(candidate,preceding,parsed.text,voiceScope);
+    const scoped=scopedActivity(candidate,preceding,parsed.text,voiceScope,originalPatch??{});
     const retained=voiceScope?scoped:retainDM(scoped,preceding,originalPatch);
     const ordinary=preceding?.role==='user'&&!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(preceding.content||'').trim())&&!voiceScope;
     const friendPatch=voiceScope?retained:Core.scopedFriendActivity(retained,Core.mergeDisplay(activePhone(),GameState.current?.phoneUI),parsed.text,ordinary,preceding,GameState.current?.phoneUI,originalPatch??{});

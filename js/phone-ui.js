@@ -1428,11 +1428,14 @@
       add(detail,heading,identity,article);
       if(row.visibility==='public'){
         const comments=$('section','bp-ig-comments');comments.setAttribute('aria-label','留言');
-        const rows=Core.visibleIgComments(Puzzles?.forPrompt(config,ownerState?.phoneInteractions)||config,row);
+        const display=Puzzles?.forPrompt(config,ownerState?.phoneInteractions)||config;
+        const rows=[...Core.visibleIgComments(display,row),...Core.visibleIgNpcComments(display,row)];
         comments.append($('h3','','留言'));
         for(const comment of rows){
           const line=$('div','bp-ig-comment');
-          add(line,image(ownerAvatar(),'bp-ig-story-avatar',comment.owner.slice(0,1)),add($('div','bp-ig-comment-copy'),$('strong','',comment.owner),$('p','',comment.text)));
+          const name=comment.owner||comment.authorName;
+          const avatar=comment.owner?ownerAvatar():config.contacts.find(c=>c.id===comment.authorId)?.avatar||(comment.authorName===config.contactName?contactAvatar():'');
+          add(line,image(avatar,'bp-ig-story-avatar',name.slice(0,1)),add($('div','bp-ig-comment-copy'),$('strong','',name),$('p','',comment.text)));
           comments.append(line);
         }
         const form=$('form','bp-ig-story-reply bp-ig-comment-form');form.dataset.phoneForm='ig-post-comment';
