@@ -1368,7 +1368,7 @@ for(const width of [320,390,1440])test('call closure keeps narrow controls reach
  await page.evaluate(()=>{
    window.__abortedRecognition=0;
    Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:class{start(){window.__recognitions++;window.__callResult=this.onresult;window.__callEnd=this.onend;}stop(){this.onend?.();}abort(){window.__abortedRecognition++;}}});
-   App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A'}],threads:[{id:'private-a',name:'A 私訊',participants:['a'],messages:[]}]};App.renderChatShell(false);
+   App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A',avatar:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg=='}],threads:[{id:'private-a',name:'A 私訊',participants:['a'],messages:[]}]};App.renderChatShell(false);
  });
  let requests=0;await page.route('https://text.example.invalid/**',route=>{requests++;return route.abort();});
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:'A 私訊'}).click();
@@ -1376,6 +1376,7 @@ for(const width of [320,390,1440])test('call closure keeps narrow controls reach
  await expect(d).toBeVisible();await expect(d.getByRole('button',{name:'掛斷'})).toBeVisible();
  const geometry=await d.evaluate(n=>({w:n.clientWidth,sw:n.scrollWidth,hang:n.querySelector('.yoru-call-hangup').getBoundingClientRect().height}));expect(geometry.sw).toBeLessThanOrEqual(geometry.w+1);expect(geometry.hang).toBeGreaterThanOrEqual(44);
  await expect(d.locator('.yoru-call-transcript')).not.toHaveAttribute('open','');
+ await expect(d.locator('.yoru-call-avatar img')).toHaveAttribute('src',await page.evaluate(()=>App.activeCharacter.phone_ui.contacts[0].avatar));
  await page.screenshot({path:'test-results/phone-call-initial-'+width+'.png',animations:'disabled'});
  await d.getByLabel('我同意使用瀏覽器語音辨識服務（可能連網）').check();
  await d.getByText('通話設定',{exact:true}).click();
