@@ -274,7 +274,7 @@ test('X renders separate NPC accounts and a reply thread, and routes player repl
     window.__xSent.push(document.getElementById('user-input').value);
   };});
   await page.locator('[data-phone-form="x-reply"] textarea').fill('我也在現場');
-  await page.locator('[data-phone-form="x-reply"] button').click();
+  await page.locator('[data-phone-form="x-reply"] button[type=submit]').click();
   expect(await page.evaluate(()=>window.__xSent)).toEqual([expect.stringContaining('｜回覆 ID：festival-1】')]);
   expect((await page.evaluate(()=>window.__xSent[0]))).toContain('我也在現場');
   await expect(page.locator('#bao-phone-stage')).toHaveCount(0);
