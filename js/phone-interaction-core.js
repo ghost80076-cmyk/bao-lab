@@ -189,6 +189,25 @@
   }
   const toggleLike=(phone,state,id,expected)=>toggleReaction(phone,state,id,expected,'xLikes');
   const toggleRepost=(phone,state,id,expected)=>toggleReaction(phone,state,id,expected,'xReposts');
+  const incomingFingerprint=row=>JSON.stringify([row.id,row.authorId,row.authorName,row.owner,row.threadId,row.time,row.quote]);
+  function incomingChoices(phone,value){
+    if(value?.version!==1||!Array.isArray(value.incomingChoices))return [];
+    const calls=list(phone?.incomingCalls,30),out=[];
+    for(const row of value.incomingChoices.slice(-30)){
+      if(!object(row)||!['answer','decline'].includes(row.choice)||typeof row.id!=='string'||out.some(r=>r.id===row.id))continue;
+      const matches=calls.filter(c=>c.id===row.id);
+      if(matches.length===1&&incomingFingerprint(matches[0])===row.fingerprint)out.push({id:row.id,fingerprint:row.fingerprint,choice:row.choice});
+    }
+    return out;
+  }
+  function chooseIncoming(phone,state,row,choice){
+    if(!['answer','decline'].includes(choice)||validate(phone).length||!phone?.apps?.includes('phone')||!phone.apps.includes('kakao')||
+      row.owner!==phone.userName||!list(phone.incomingCalls,30).some(c=>incomingFingerprint(c)===incomingFingerprint(row)))return null;
+    if(row.threadId){const a=access(phone,state,{app:'kakao',id:row.threadId});if(!a.exists||a.hidden||a.locked)return null;}
+    const prior=incomingChoices(phone,state);
+    if(prior.some(c=>c.id===row.id))return null;
+    return {...progress(phone,state),incomingChoices:[...prior,{id:row.id,fingerprint:incomingFingerprint(row),choice}].slice(-30)};
+  }
   function progress(phone,value) {
     const config=normalize(phone?.interactions,phone);
     const known=new Set(apps.flatMap(app=>list(phone?.[fields[app]],150).filter(object).map(item=>key({app,id:item.id}))));
@@ -200,7 +219,8 @@
       unlocked:unique(list(source.unlocked,80).filter(id=>locks.has(id))),
       fired:unique(list(source.fired,40).filter(id=>ids.has(id))),
       ...(Array.isArray(source.xLikes)?{xLikes:reactionRows(phone,source,'xLikes')}:{}),
-      ...(Array.isArray(source.xReposts)?{xReposts:reactionRows(phone,source,'xReposts')}:{})
+      ...(Array.isArray(source.xReposts)?{xReposts:reactionRows(phone,source,'xReposts')}:{}),
+      ...(Array.isArray(source.incomingChoices)?{incomingChoices:incomingChoices(phone,source)}:{})
     };
   }
   function access(phone,state,value) {
@@ -263,5 +283,5 @@
     }
     return {ok:true,error:'',changed:JSON.stringify(next)!==JSON.stringify(progress(phone,state)),progress:next,notifications};
   }
-  return Object.freeze({normalize,validate,progress,access,visibleItems,forPrompt,open,accountProtected,pinnedSocialIds,likeFingerprint,likeTarget,likedPosts,toggleLike,repostedPosts,toggleRepost});
+  return Object.freeze({normalize,validate,progress,access,visibleItems,forPrompt,open,accountProtected,pinnedSocialIds,likeFingerprint,likeTarget,likedPosts,toggleLike,repostedPosts,toggleRepost,incomingChoices,chooseIncoming,incomingFingerprint});
 });

@@ -118,6 +118,25 @@
     if(!post||post.visibility!=='public'||!visibleIgPosts(display).some(row=>igPostKey(row)===igPostKey(post)))return [];
     return normalizeIgNpcComments(display.igNpcComments).filter(row=>row.postId===post.id&&row.postKey===igPostKey(post)&&knownIgCommenter(display,row));
   }
+  function normalizeIncomingCalls(value,max=30){
+    const out=[];
+    for(const row of arr(value,30)){
+      if(!obj(row)||!storyId(row.id)||row.id.length>64||!storyIdentity(row.authorId)||!storyIdentity(row.authorName)||!storyIdentity(row.owner)||
+        typeof row.threadId!=='string'||(row.threadId!==''&&!storyIdentity(row.threadId))||
+        typeof row.quote!=='string'||!row.quote.trim()||row.quote.length>300||out.some(r=>r.id===row.id))continue;
+      out.push({id:row.id,authorId:row.authorId,authorName:row.authorName,owner:row.owner,threadId:row.threadId,time:txt(row.time,30),quote:row.quote});
+      if(out.length>=max)break;
+    }
+    return out;
+  }
+  function incomingCaller(display,row){
+    if(!display?.apps?.includes('phone')||!display.apps.includes('kakao')||display.interactions?.invalid||
+      row.owner!==display.userName||!knownIgCommenter(display,row))return false;
+    if(!row.threadId)return row.authorId===display.contactName&&row.authorName===display.contactName;
+    const threads=(display.threads||[]).filter(t=>t.id===row.threadId);
+    return threads.length===1&&threads[0].participants.length===1&&threads[0].participants[0]===row.authorId;
+  }
+  const visibleIncomingCalls=display=>normalizeIncomingCalls(display?.incomingCalls).filter(row=>incomingCaller(display,row));
   // Requests are fictional proposals, not contacts. Preserve the author's
   // existing address book and never infer friendship from a role name.
   const friendThreadId=id=>'friend-chat-'+id;
@@ -221,6 +240,7 @@
       ...(Array.isArray(value.igComments)?{igComments:normalizeIgComments(value.igComments)}:{}),
       ...(Array.isArray(value.igNpcComments)?{igNpcComments:normalizeIgNpcComments(value.igNpcComments)}:{}),
       ...(Array.isArray(value.friendRequests)?{friendRequests:normalizeFriendRequests(value.friendRequests)}:{}),
+      ...(Array.isArray(value.incomingCalls)?{incomingCalls:normalizeIncomingCalls(value.incomingCalls)}:{}),
       instagram: {
         callerName: txt(ig.callerName || value.contactName, 80), avatar: media(ig.avatar),
         video: media(ig.video), selfVideo: media(ig.selfVideo),
@@ -244,5 +264,5 @@
         ? [...new Set(arr(value.apps, 12).map(item => txt(item, 30)).filter(item => allowedApps.includes(item)))] : [...allowedApps]
     };
   }
-  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories, normalizeIgPosts, visibleIgPosts, igPostKey, normalizeIgComments, visibleIgComments, normalizeIgNpcComments, knownIgCommenter, visibleIgNpcComments, normalizeFriendRequests, visibleFriendRequests, friendAvailable, friendThreadId });
+  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories, normalizeIgPosts, visibleIgPosts, igPostKey, normalizeIgComments, visibleIgComments, normalizeIgNpcComments, knownIgCommenter, visibleIgNpcComments, normalizeFriendRequests, visibleFriendRequests, friendAvailable, friendThreadId, normalizeIncomingCalls, incomingCaller, visibleIncomingCalls });
 });

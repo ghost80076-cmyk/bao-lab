@@ -77,6 +77,7 @@
       photos:new Set((config.photos || []).map(item=>item.id)),
       notes:new Set((config.notes || []).map(item=>item.id)),
       x:new Set((config.tweets || []).map(item=>item.id)),
+      phone:new Set(PhoneCore.visibleIncomingCalls(config).filter(row=>!Interactions?.incomingChoices(config,story?.phoneInteractions).some(c=>c.id===row.id)).map(row=>'incoming:'+row.id)),
       instagram:new Set([...PhoneCore.visibleIgStories(config).map(item=>item.id),...PhoneCore.visibleIgPosts(config).map(item=>'post:'+item.id)])
     };
     return notificationList(story).filter(item => {

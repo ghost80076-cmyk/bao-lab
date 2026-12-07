@@ -833,3 +833,26 @@ test('NPC Instagram comments require known author, exact public parent and story
  assert.equal(UI.visibleIgNpcComments({...merged,igPosts:[changed]},changed).length,0);
  assert.equal(UI.visibleIgNpcComments({...merged,contacts:[]},merged.igPosts[0]).length,0);
 });
+
+test('incoming call evidence is scoped to an exact known caller and phone owner',()=>{
+ const UI=require('../js/phone-ui-core.js'),I=require('../js/phone-interaction-core.js');
+ const display=UI.normalize({userName:'小夏',contactName:'林曼',apps:['phone','kakao']});
+ const row={id:'call-1',authorId:'林曼',authorName:'林曼',owner:'小夏',threadId:'',time:'18:20',quote:'林曼打電話給小夏。'};
+ const raw=Core.normalizePatch({incomingCalls:[row]});
+ const patch=Core.scopedIncomingCalls(raw,display,row.quote,true);
+ assert.equal(patch.incomingCalls.length,1);
+ assert.equal(Core.scopedIncomingCalls(raw,display,'她沒有來電。',true),null);
+ assert.equal(Core.scopedIncomingCalls(raw,{...display,userName:'其他人'},row.quote,true),null);
+ assert.equal(Core.scopedIncomingCalls(raw,display,row.quote,false),null);
+ assert.equal(Core.scopedIncomingCalls(raw,{...display,apps:['phone']},row.quote,true),null);
+ const state={};Core.apply(state,patch,'incoming');
+ const phone=Core.mergeDisplay(display,state.phoneUI);
+ assert.equal(Core.notifications(state.phoneUI)[0].targetId,'incoming:call-1');
+ assert.equal(Core.scopedIncomingCalls(raw,phone,row.quote,true,state.phoneUI),null);
+ const choice=I.chooseIncoming(phone,null,row,'decline');
+ assert.equal(I.incomingChoices(phone,choice)[0].choice,'decline');
+ assert.equal(I.chooseIncoming(phone,choice,row,'answer'),null);
+ assert.equal(I.incomingChoices({...phone,incomingCalls:[{...row,time:'19:00'}]},choice).length,0);
+ Core.apply(state,{chat:[{text:'later'}]},'later');
+ assert.equal(state.phoneUI.incomingCalls.length,1);
+});
