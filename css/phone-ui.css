@@ -91,6 +91,7 @@
 .bp-x-composer textarea,.bp-x-composer .bp-x-anonymous-choice{grid-column:1/-1}
 .bp-x-composer textarea{width:100%;min-height:88px;resize:vertical;background:#17181d;border:1px solid #4a4a59;border-radius:12px;padding:12px;color:#fff;font:inherit;font-size:16px;box-sizing:border-box}
 .bp-x-composer button{min-height:44px;justify-self:end;padding:10px 16px;border:0;border-radius:22px;background:#7164a0;color:#fff;font-weight:650}
+.bp-x-composer button[type=submit]{grid-column:2}
 .bp-x-composer .bp-x-attach{display:grid;place-items:center;width:44px;padding:0;justify-self:start;background:transparent;color:#c8b8ff}
 .bp-x .bp-dm-photo-controls{background:transparent;padding:0;font-size:12px}
 .bp-x .bp-dm-photo-controls small:empty{display:none}
