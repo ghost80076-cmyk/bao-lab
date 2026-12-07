@@ -490,6 +490,7 @@
     lock:['M5 10h14v11H5z','M8 10V7a4 4 0 0 1 8 0v3'],
     menu:['M4 6h16 M4 12h16 M4 18h16'],
     plus:['M12 5v14 M5 12h14'],
+    user:['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2','M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z'],
     mic:['M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z','M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8'],
     battery:['M3 7h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z','M23 10v4 M4 10h14 M4 12h14 M4 14h14'],
     speaker:['M3 9h4l5-4v14l-5-4H3z','M16 9a5 5 0 0 1 0 6 M19 6a9 9 0 0 1 0 12'],
@@ -1158,7 +1159,7 @@
             const draftClear=()=>!input.value.trim()&&!photoDraft?.image&&!photoDraft?.busy;
             if(!target.group&&window.BAOStoryVoice?.openCall){
               const call=$('button','bp-conversation-icon');call.type='button';call.setAttribute('aria-label','開始角色語音通話');call.append(storyHomeIcon('phone'));
-              call.onclick=()=>window.BAOStoryVoice.openCall({target,active,draftClear,closePhone:()=>{if(active())close();},
+              call.onclick=()=>window.BAOStoryVoice.openCall({target,portrait:config.contacts.find(c=>c.id===target.senderId)?.avatar||(!threadId?contactAvatar():''),active,draftClear,closePhone:()=>{if(active())close();},
                 realtimeContext:(details=true)=>{
                   if(!active())return null;
                   const live=phoneSource(),state=GameState.current;
@@ -1323,7 +1324,7 @@
       const input=$('textarea');input.name='text';input.rows=2;input.maxLength=1200;
       input.placeholder=post?'回覆這則貼文…':'分享故事中的生活…';
       input.setAttribute('aria-label',post?'回覆 X 貼文':'發布 X 貼文');input.required=true;
-      const send=$('button','',post?'傳送至故事':'發布至故事內 X');send.type='submit';
+      const send=$('button','',post?'回覆':'發布');send.type='submit';
       form.append(input);
       if(post && publicPost(config,post.id)){
         const choice=$('label','bp-x-anonymous-choice');const anonymous=$('input');
@@ -1334,7 +1335,7 @@
       form.append(send);area.append(form);
       if(photos && (!post || publicPost(config,post.id))){
         const location=subpage;
-        dmPhotos=photos.mount({form,thread:area,target:{x:true,replyTo:post?.id||''},
+        dmPhotos=photos.mount({form,thread:area,target:{x:true,replyTo:post?.id||''},composerIcon:storyHomeIcon('photos'),
           active:()=>active() && subpage===location && (!post || !!publicPost(phoneSource(),post.id)),refresh:render});
       }
     };
@@ -1409,22 +1410,26 @@
       }else renderGate(area,{app:'x',id:opened.id});
       mountPosts();return;
     }
-    add(area,appHeader('X · 動態',true));
-    const banner=$('div','bp-x-banner');
-    const profile=$('div','bp-x-profile');
-    const multiAccount=items.some(tweet=>tweet.authorId || tweet.authorName || tweet.authorHandle || tweet.replyTo);
-    if(multiAccount || !config.twitterHandle.trim()){
-      add(profile,$('h2','','世界動態'),$('div','bp-muted','故事中的公開貼文與討論'));
-    }else{
-      add(profile,image(ownerAvatar(),'bp-profile-avatar',ownerName().slice(0,1)||'X'),
-        $('h2','',ownerName() || '帳號'),
-        $('div','bp-muted',config.twitterHandle || '尚未設定帳號'));
-      if(!ownerName())profile.append($('small','bp-muted','手機主人未指定'));
+    if(subpage==='compose'){
+      area.append(appHeader('發文',true));composer();return;
     }
-    add(area,banner,profile);
-    composer();
+    if(subpage==='profile'){
+      const profile=$('div','bp-x-profile');
+      add(profile,image(ownerAvatar(),'bp-profile-avatar',ownerName().slice(0,1)||'X'),
+        $('h2','',ownerName() || '帳號'),$('div','bp-muted',config.twitterHandle || '尚未設定帳號'));
+      add(area,appHeader('個人資料',true),$('div','bp-x-banner'),profile);
+      const own=items.filter(item=>item.from==='me');
+      if(!own.length)area.append($('p','bp-muted bp-x-empty','目前沒有自己的貼文'));
+      own.forEach(tweet=>area.append(renderPost(tweet,false,true)));mountPosts();return;
+    }
+    const header=appHeader('X',true);
+    const profileButton=button('','x-profile','bp-x-header-action');
+    profileButton.setAttribute('aria-label','個人資料');profileButton.append(storyHomeIcon('user'));
+    const composeButton=button('','x-compose','bp-x-header-action');
+    composeButton.setAttribute('aria-label','發文');composeButton.append(storyHomeIcon('plus'));
+    add(header,profileButton,composeButton);area.append(header);
     const roots=items.filter(item=>!item.replyTo || !ids.has(item.replyTo));
-    if(!roots.length)emptyState(area,'目前沒有貼文','故事中出現的新貼文會顯示在這裡。');
+    if(!roots.length)area.append($('p','bp-muted bp-x-empty','目前沒有貼文'));
     roots.forEach(tweet=>area.append(renderPost(tweet,false,true)));
     mountPosts();
   }
@@ -1901,6 +1906,7 @@
       void Promise.resolve(App.sendMessage()).finally(()=>{
         if(!dm.current())return;
         if(Chat.messages.at(-1)?.role==='assistant' && Chat.messages.at(-1).id!==before){
+          if(medium==='X'&&!post&&subpage==='compose')subpage='';
           config=phoneSource();render();
         }else{
           close(); // The story composer owns the recoverable text/image draft.
@@ -1983,8 +1989,10 @@
     }
     if(page==='revealed'&&revealedKind){revealedKind='';return render();}
     if(page==='x' && subpage.startsWith('post:') && xAccountReturn){
-      const anchor=xAccountAnchor(xAccountReturn);xAccountReturn='';
-      if(anchor){subpage='account:'+anchor.id;return render();}
+      const origin=xAccountReturn;xAccountReturn='';
+      if(origin==='profile'){subpage='profile';return render();}
+      const anchor=xAccountAnchor(origin.slice(8));
+      if(origin.startsWith('account:')&&anchor){subpage=origin;return render();}
     }
     if(['kakao','photos','notes','x','revealed'].includes(page) && subpage){subpage='';xAccountReturn='';return render();}
     return enterHome();
@@ -2052,13 +2060,14 @@
       const item=itemsFor(page)[Number(action.slice(9))];
       if(item)enterTarget(page,item.id);return;
     }
+    if(page==='x'&&(action==='x-profile'||action==='x-compose')){subpage=action==='x-profile'?'profile':'compose';xAccountReturn='';render();return;}
     if(action.startsWith('x-account:') && page==='x'){
       const anchor=xAccountAnchor(action.slice(10));
       if(anchor){subpage='account:'+anchor.id;xAccountReturn='';render();}
       return;
     }
     if (action.startsWith('x-post:')){
-      const accountOrigin=page==='x' && subpage.startsWith('account:') ? subpage.slice(8) : '';
+      const accountOrigin=page==='x' && (subpage.startsWith('account:')||subpage==='profile') ? subpage : '';
       const id=action.slice(7);
       const post=itemsFor('x').find(item=>item.id===id);
       if(!post)return;
