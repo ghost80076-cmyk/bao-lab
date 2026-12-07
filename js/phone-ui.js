@@ -157,7 +157,14 @@
       const entry=button('','notice:'+item.id,'bp-notification');
       const icon=$('span','bp-notification-icon');icon.append(storyHomeIcon(locked?'lock':Object.hasOwn(homeIconPaths,item.app)?item.app:'bell'));
       const missed=item.app==='phone'&&item.label==='未接來電'?incomingFor(config,ownerState).find(row=>'incoming:'+row.id===item.targetId):null;
-      add(entry,icon,$('span','bp-notification-copy',locked?'有一項鎖定內容更新':missed?missed.authorName+' 未接來電':item.label));section.append(entry);
+      // Only already-visible public publications may identify their publisher
+      // on the lock screen. Never expose the publication body or selected audience.
+      const publication=item.app==='instagram'&&item.label==='有新的限時動態'
+        ?igStoriesFor(config,ownerState).find(row=>row.id===item.targetId&&row.visibility==='public')
+        :item.app==='instagram'&&item.label==='有新的 Instagram 貼文'
+          ?igPostsFor(config,ownerState).find(row=>'post:'+row.id===item.targetId&&row.visibility==='public'):null;
+      const label=locked?'有一項鎖定內容更新':missed?missed.authorName+' 未接來電':publication?publication.authorName+' '+item.label:item.label;
+      add(entry,icon,$('span','bp-notification-copy',label));section.append(entry);
     });
     parent.append(section);
   }
