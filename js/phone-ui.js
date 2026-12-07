@@ -2130,6 +2130,9 @@
     if((dmPhotos && !dmPhotos.x && !dmPhotos.current()) || (voicePanel && !voicePanel.current())){render();return;}
     void voicePanel?.refresh();
     if(page==='kakao'&&subpage==='chat')updateContactPresence(root.querySelector('[data-phone-presence]'),config,ownerState,activeThread);
+    // Keep the X compose form alive across story-state refreshes. Its
+    // existing submission callback owns the return to the feed.
+    if(page==='x' && subpage==='compose' && config.apps.includes('x') && dmPhotos?.x && dmPhotos.current())return;
     // Keep active media and focused messaging surfaces intact.
     if ((page === 'photos' || page === 'notes') || page === 'home' || page === 'lock' || page === 'phone' || page === 'x' || page === 'revealed' ||
         (page === 'kakao' && subpage !== 'chat')) render();
