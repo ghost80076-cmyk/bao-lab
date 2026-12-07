@@ -673,3 +673,29 @@ test('IG photo visualization is bound to exact public publication and selected r
   assert.equal(Core.igPhotoRef(saved,[{...source,variants:[{phonePatch:patch},{phonePatch:null}],activeVariant:1}]),null);
   assert.equal(Core.igPhotoRef(saved,[{...source,role:'user'}]),null);
 });
+
+test('public Instagram posts have independent identity, notices, storage and photo links',()=>{
+  const UI=require('../js/phone-ui-core.js');
+  const display=UI.normalize({contactName:'林曼',userName:'玩家',apps:['instagram']});
+  const story={id:'same',authorId:'林曼',authorName:'林曼',visibility:'public',text:'短暫動態',quote:'林曼公開發布限時動態。'};
+  const post={...story,text:'一般貼文',quote:'林曼公開發布照片貼文。',photoDescription:'海邊'};
+  const patch=Core.normalizePatch({igPosts:[post],igStories:[story]});
+  const accepted=Core.scopedIgStories(patch,display,story.quote+post.quote,true);
+  assert.equal(accepted.igPosts.length,1);
+  assert.equal(accepted.igStories.length,1);
+  assert.equal(Core.scopedIgStories(Core.normalizePatch({igPosts:[{...post,quote:story.quote}]}),display,story.quote,true),null);
+  assert.equal(Core.scopedIgStories(Core.normalizePatch({igPosts:[{...post,authorId:'unknown'}]}),display,post.quote,true),null);
+  assert.equal(Core.scopedIgStories(Core.normalizePatch({igPosts:[post]}),display,post.quote,false),null);
+  assert.equal(Core.normalizePatch({igPosts:[{...post,visibility:'private'}]}),null);
+  const state={};Core.apply(state,accepted,'ig-both');
+  const merged=Core.mergeDisplay(display,state.phoneUI);
+  assert.deepEqual(Core.notifications(state.phoneUI).map(n=>n.targetId),['same','post:same']);
+  assert.equal(merged.igPosts[0].text,'一般貼文');
+  assert.equal(merged.igStories[0].text,'短暫動態');
+  const message={role:'assistant',id:'ig-both',phonePatch:accepted};
+  assert.equal(Core.igPhotoRef(merged.igPosts[0],[message]),null);
+  assert.equal(Core.igPhotoRef(merged.igPosts[0],[message],'post').key,'["ig-post-photo","林曼","same"]');
+  Core.apply(state,{chat:[{text:'later'}]},'later');
+  assert.equal(state.phoneUI.igPosts.length,1);
+  assert.equal(Core.scopedIgStories(Core.normalizePatch({igPosts:[post]}),display,post.quote,true,state.phoneUI),null);
+});

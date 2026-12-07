@@ -1239,3 +1239,31 @@ test('saved Instagram photo loads locally without generating again and respects 
   await page.screenshot({path:'test-results/phone-ig-photo-saved-390.png'});
   await expect(page.getByRole('textbox',{name:'限動私人回覆'})).toBeVisible();
 });
+
+test('public Instagram post opens separately from same-ID story and preserves unread boundaries',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await ready(page);
+  const prompt=await page.evaluate(({OPEN,CLOSE})=>{
+    Chat.add('user','繼續故事');
+    const base={id:'same',authorId:'林曼',authorName:'林曼',visibility:'public'};
+    const story={...base,text:'未讀的限動',quote:'林曼公開發布限時動態。'};
+    const post={...base,text:'今天的街景貼文',quote:'林曼公開發布貼文。',time:'21:20'};
+    Chat.add('assistant',story.quote+post.quote+OPEN+JSON.stringify({igStories:[story],igPosts:[post]})+CLOSE);
+    App.saveStory(false);return App.buildSystemPrompt();
+  },{OPEN,CLOSE});
+  expect(prompt).not.toContain('今天的街景貼文');
+  await page.locator('#bao-phone-launch').click();
+  await page.locator('.bp-notification').filter({hasText:'有新的 Instagram 貼文'}).click();
+  await expect(page.locator('.bp-ig-post-text')).toHaveText('今天的街景貼文');
+  await expect(page.locator('.bp-ig-story-progress')).toHaveCount(0);
+  expect(await page.evaluate(()=>GameState.current.phoneUI.notifications.filter(n=>!n.read).map(n=>n.targetId))).toEqual(['same']);
+  const after=await page.evaluate(()=>App.buildSystemPrompt());
+  expect(after).toContain('今天的街景貼文');expect(after).not.toContain('未讀的限動');
+  await page.screenshot({path:'test-results/phone-ig-post-390.png'});
+  await page.locator('.bp-ig-post-detail .bp-app-header button').first().click();
+  await expect(page.locator('.bp-ig-post-entry')).toHaveCount(1);
+  await expect(page.locator('.bp-ig-unread')).toHaveCount(1);
+  await page.screenshot({path:'test-results/phone-ig-feed-390.png'});
+  await page.locator('.bp-ig-story-entry').click();
+  await expect(page.locator('.bp-ig-story-text')).toHaveText('未讀的限動');
+});
