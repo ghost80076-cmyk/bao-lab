@@ -882,3 +882,28 @@ test('missed calls are explicit story outcomes for an existing exact pending cal
  Core.apply(state,patch,'duplicate');
  assert.equal(Core.notifications(state.phoneUI).filter(n=>n.label==='未接來電').length,1);
 });
+
+test('voicemail is optional, attached to an exact missed call and never implied by silence',()=>{
+ const UI=require('../js/phone-ui-core.js'),I=require('../js/phone-interaction-core.js'),Player=require('../js/phone-player-core.js');
+ const base=UI.normalize({userName:'小夏',contactName:'林曼',apps:['phone','kakao']});
+ const call={id:'voice-a',authorId:'林曼',authorName:'林曼',owner:'小夏',threadId:'',time:'18:20',quote:'林曼打電話給小夏。'};
+ const state={};Core.apply(state,Core.scopedIncomingCalls(Core.normalizePatch({incomingCalls:[call]}),base,call.quote,true),'call');
+ const phone=Core.mergeDisplay(base,state.phoneUI);
+ const missed={id:call.id,quote:'林曼打給小夏的電話無人接聽，響鈴結束。',voicemail:'晚點見。'};
+ const raw=Core.normalizePatch({missedIncoming:[missed]});
+ assert.equal(Core.scopedMissedIncoming(raw,phone,missed.quote,true).missedIncoming[0].voicemail,undefined);
+ const left={...missed,quote:'林曼打給小夏的電話無人接聽，留下語音留言。'};
+ const negative={...missed,quote:'林曼打給小夏的電話無人接聽，沒有留下語音留言。'};
+ assert.equal(Core.scopedMissedIncoming(Core.normalizePatch({missedIncoming:[negative]}),phone,negative.quote,true).missedIncoming[0].voicemail,undefined);
+ const candidate=Core.normalizePatch({missedIncoming:[left]});
+ assert.equal(Core.scopedMissedIncoming(candidate,phone,left.quote,true,I.chooseIncoming(phone,null,call,'decline')),null);
+ assert.equal(Core.scopedMissedIncoming(candidate,{...phone,userName:'其他人'},left.quote,true),null);
+ const patch=Core.scopedMissedIncoming(candidate,phone,left.quote,true);
+ assert.equal(patch.missedIncoming[0].voicemail,'晚點見。');
+ Core.apply(state,patch,'missed');
+ const merged=Core.mergeDisplay(base,state.phoneUI);
+ assert.equal(UI.visibleMissedIncoming(merged)[0].voicemail,'晚點見。');
+ assert.equal(UI.visibleMissedIncoming({...merged,incomingCalls:[{...call,time:'19:00'}]}).length,0);
+ assert.equal(Player.ownerDescription(state,base,merged).includes('晚點見。'),false);
+ assert.equal(Core.scopedMissedIncoming(candidate,merged,left.quote,true),null);
+});

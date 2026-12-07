@@ -775,6 +775,42 @@
     makeLauncher();
     if(choice==='decline'){config=phoneSource();subpage='';render();}
   }
+  function mountIncomingVoicemail(view,call){
+    const message=Core.visibleMissedIncoming(Puzzles?.forPrompt(config,ownerState?.phoneInteractions)||config).find(row=>row.id===call.id&&row.voicemail);
+    if(!message)return;
+    const state=ownerState,character=ownerCharacter,voice=window.BAOStoryVoice;
+    const card=$('section','bp-incoming-voicemail');
+    add(card,$('strong','','語音留言'),$('p','bp-muted','角色留下的留言，可用目前的聲線播放。'));
+    const transcript=$('details','bp-voice-transcript');
+    add(transcript,$('summary','','查看留言文字'),$('div','bp-document',message.voicemail));
+    card.append(transcript);
+    const status=$('small','bp-muted');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+    if(!voice?.playPhoneMessage){add(card,$('p','bp-muted','目前無法播放，仍可查看留言文字。'));view.append(card);return;}
+    const play=$('button','bp-empty-action','播放語音'),stop=$('button','bp-empty-action','停止播放');
+    play.type=stop.type='button';stop.disabled=true;
+    const controls=$('div','bp-voice-read-controls');add(controls,play,stop);add(card,controls,status);view.append(card);
+    let cancel=null,dead=false;
+    const active=()=>{
+      if(dead||!card.isConnected||!root||page!=='phone'||subpage!=='incoming:'+call.id||ownerState!==state||GameState.current!==state||App.activeCharacter!==character||App.__requestPending)return false;
+      const live=phoneSource();
+      if(!live||incomingChoice(live,state,call.id)!=='missed')return false;
+      const exact=incomingFor(live,state).find(row=>row.id===call.id&&Puzzles.incomingFingerprint(row)===Puzzles.incomingFingerprint(call));
+      if(!exact)return false;
+      return Core.visibleMissedIncoming(Puzzles?.forPrompt(live,state.phoneInteractions)||live).some(row=>row.id===message.id&&row.fingerprint===message.fingerprint&&row.quote===message.quote&&row.voicemail===message.voicemail);
+    };
+    const playbackState=playing=>{if(active()){play.disabled=playing;stop.disabled=!playing;}};
+    play.onclick=()=>{
+      if(!active())return;
+      const target=chatPhotoTarget(phoneSource(),call.threadId,state);
+      if(!target||target.group||target.senderId!==call.authorId)return;
+      cancel?.();
+      cancel=voice.playPhoneMessage({senderId:call.authorId,senderName:call.authorName,text:message.voicemail,target,
+        active,status:t=>{if(active())status.textContent=t;},voiceMessage:true,
+        replayIdentity:['voicemail',message.fingerprint,message.quote,message.voicemail],onPlaybackState:playbackState})||null;
+    };
+    stop.onclick=()=>{cancel?.();cancel=null;play.disabled=false;stop.disabled=true;status.textContent='已停止播放。';};
+    imageCollectionCleanup=()=>{dead=true;cancel?.();cancel=null;};
+  }
   function renderBasicApp() {
     const conversation=page==='kakao'&&subpage==='chat';
     const nativeApp=['notifications','phone','kakao','photos','notes'].includes(page);
@@ -812,6 +848,7 @@
           callback.disabled=!window.BAOStoryVoice?.openCall;
           add(callback,storyHomeIcon('phone'),$('span','','回撥'));actions.append(callback);view.append(actions);
         }
+        if(choice==='missed')mountIncomingVoicemail(view,selected);
         area.append(view);add(screen,area);return;
       }
       if(subpage.startsWith('incoming:'))subpage='';

@@ -1543,3 +1543,53 @@ test('a missed call follows explicit story evidence, retains a notice and offers
  await page.screenshot({path:'test-results/phone-missed-call-390.png'});
  expect(await page.evaluate(()=>window.__missedSends)).toBe(0);
 });
+
+test('optional voicemail is visible on the missed call and never plays automatically',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await ready(page);
+ await page.evaluate(({OPEN,CLOSE})=>{
+   Chat.add('user','繼續散步。');
+   const call={id:'voice-a',authorId:'林曼',authorName:'林曼',owner:'小夏',threadId:'',time:'18:20',quote:'林曼打電話給小夏。'};
+   Chat.add('assistant',call.quote+OPEN+JSON.stringify({incomingCalls:[call]})+CLOSE);
+   Chat.add('user','繼續走路。');
+   const missed={id:call.id,quote:'林曼打給小夏的電話無人接聽，留下語音留言。',voicemail:'晚點見。'};
+   Chat.add('assistant',missed.quote+OPEN+JSON.stringify({missedIncoming:[missed]})+CLOSE);App.saveStory(false);
+   window.__voicemailPlays=[];window.__voicemailStops=0;
+   window.BAOStoryVoice={...window.BAOStoryVoice,playPhoneMessage:args=>{
+     window.__voicemailPlays.push({text:args.text,senderId:args.senderId,valid:args.active(),voiceMessage:args.voiceMessage});args.onPlaybackState(true);
+     return ()=>{window.__voicemailStops++;};
+   }};
+ },{OPEN,CLOSE});
+ await page.locator('#bao-phone-launch').click();
+ await page.locator('.bp-notification').filter({hasText:'林曼 未接來電'}).click();
+ const card=page.locator('.bp-incoming-voicemail');
+ await expect(card).toBeVisible();
+ await expect(card.getByText('晚點見。',{exact:true})).toBeHidden();
+ expect(await page.evaluate(()=>window.__voicemailPlays.length)).toBe(0);
+ await card.getByText('查看留言文字').click();
+ await expect(card.getByText('晚點見。',{exact:true})).toBeVisible();
+ for(const [width,height] of [[320,568],[390,844]]){
+   await page.setViewportSize({width,height});
+   const detail=page.locator('.bp-incoming-call');
+   const avatar=detail.locator('.bp-incoming-avatar');
+   const play=card.getByRole('button',{name:'播放語音',exact:true}),stop=card.getByRole('button',{name:'停止播放',exact:true});
+   await detail.evaluate(node=>{node.scrollTop=0;});
+   await expect(avatar).toBeInViewport({ratio:1});
+   await page.screenshot({path:'test-results/phone-voicemail-'+width+'.png'});
+   await card.locator('.bp-voice-read-controls').evaluate(node=>node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+   await expect(play).toBeInViewport({ratio:1});
+   await expect(stop).toBeInViewport({ratio:1});
+   const bounds=await detail.evaluate(node=>{
+     const rect=node.getBoundingClientRect(),controls=[...node.querySelectorAll('.bp-voice-read-controls button')];
+     return {count:controls.length,allReachable:controls.every(c=>{const r=c.getBoundingClientRect();return r.top>=rect.top+2&&r.bottom<=rect.bottom-2&&r.left>=rect.left-1&&r.right<=rect.right+1&&r.height>=44;})};
+   });
+   expect(bounds).toEqual({count:2,allReachable:true});
+   await page.screenshot({path:'test-results/phone-voicemail-controls-'+width+'.png'});
+ }
+ await card.getByRole('button',{name:'播放語音',exact:true}).click();
+ expect(await page.evaluate(()=>window.__voicemailPlays)).toEqual([{text:'晚點見。',senderId:'林曼',valid:true,voiceMessage:true}]);
+ await card.getByRole('button',{name:'停止播放',exact:true}).click();
+ expect(await page.evaluate(()=>window.__voicemailStops)).toBe(1);
+ await card.getByRole('button',{name:'播放語音',exact:true}).click();
+ await page.locator('[data-phone-action="close"]').first().click();
+ expect(await page.evaluate(()=>window.__voicemailStops)).toBe(2);
+});
