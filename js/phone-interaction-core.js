@@ -142,6 +142,48 @@
     });
     return errors;
   }
+  // Keep likes bound to the exact visible post, not a reused ID after a
+  // story rewind. The fingerprint is local-only; it is not prompt context.
+  const likeFingerprint=post=>JSON.stringify([post.id,post.from||'',post.authorId||'',post.authorName||'',post.authorHandle||'',post.replyTo||'',post.text||'']);
+  function likedRows(phone,value){
+    if(!phone?.apps?.includes('x')||!Array.isArray(value?.xLikes)||value.version!==1)return [];
+    const out=[];
+    for(const row of value.xLikes.slice(-80)){
+      if(!object(row)||typeof row.id!=='string'||typeof row.fingerprint!=='string'||out.some(item=>item.id===row.id))continue;
+      const matches=list(phone.tweets,150).filter(post=>post?.id===row.id);
+      if(matches.length===1&&likeFingerprint(matches[0])===row.fingerprint)out.push({id:row.id,fingerprint:row.fingerprint});
+    }
+    return out;
+  }
+  function likeTarget(phone,state,id){
+    if(!phone?.apps?.includes('x')||validate(phone).length)return null;
+    const seen=new Set();let next=id,post=null;
+    while(next){
+      if(seen.has(next)||seen.size>=80)return null;
+      seen.add(next);
+      const matches=list(phone.tweets,150).filter(item=>item?.id===next);
+      if(matches.length!==1)return null;
+      const item=matches[0],a=access(phone,state,{app:'x',id:next});
+      // Do not widen the author's existing protected-account/locked-content
+      // contract, including when a reply has a protected ancestor.
+      if(!a.exists||a.hidden||a.locked||accountProtected(phone,item)||
+        (phone.interactions?.locks||[]).some(lock=>lock?.target?.app==='x'&&lock.target.id===next))return null;
+      if(!post)post=item;
+      next=item.replyTo;
+    }
+    return post&&post.from!=='me'?post:null;
+  }
+  function likedPosts(phone,state){
+    return likedRows(phone,state).map(row=>likeTarget(phone,state,row.id)).filter(Boolean);
+  }
+  function toggleLike(phone,state,id,expected){
+    const post=likeTarget(phone,state,id);
+    if(!post||likeFingerprint(post)!==expected)return null;
+    const next=progress(phone,state),rows=likedRows(phone,state),index=rows.findIndex(row=>row.id===id);
+    if(index>=0)rows.splice(index,1);
+    else rows.push({id,fingerprint:likeFingerprint(post)});
+    return {...next,xLikes:rows.slice(-80)};
+  }
   function progress(phone,value) {
     const config=normalize(phone?.interactions,phone);
     const known=new Set(apps.flatMap(app=>list(phone?.[fields[app]],150).filter(object).map(item=>key({app,id:item.id}))));
@@ -151,7 +193,8 @@
     return {version:1,
       read:unique(list(source.read,190).filter(id=>known.has(id))),
       unlocked:unique(list(source.unlocked,80).filter(id=>locks.has(id))),
-      fired:unique(list(source.fired,40).filter(id=>ids.has(id)))
+      fired:unique(list(source.fired,40).filter(id=>ids.has(id))),
+      ...(Array.isArray(source.xLikes)?{xLikes:likedRows(phone,source)}:{})
     };
   }
   function access(phone,state,value) {
@@ -214,5 +257,5 @@
     }
     return {ok:true,error:'',changed:JSON.stringify(next)!==JSON.stringify(progress(phone,state)),progress:next,notifications};
   }
-  return Object.freeze({normalize,validate,progress,access,visibleItems,forPrompt,open,accountProtected,pinnedSocialIds});
+  return Object.freeze({normalize,validate,progress,access,visibleItems,forPrompt,open,accountProtected,pinnedSocialIds,likeFingerprint,likeTarget,likedPosts,toggleLike});
 });
