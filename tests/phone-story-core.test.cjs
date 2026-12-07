@@ -893,6 +893,8 @@ test('voicemail is optional, attached to an exact missed call and never implied 
  const raw=Core.normalizePatch({missedIncoming:[missed]});
  assert.equal(Core.scopedMissedIncoming(raw,phone,missed.quote,true).missedIncoming[0].voicemail,undefined);
  const left={...missed,quote:'林曼打給小夏的電話無人接聽，留下語音留言。'};
+ const negative={...missed,quote:'林曼打給小夏的電話無人接聽，沒有留下語音留言。'};
+ assert.equal(Core.scopedMissedIncoming(Core.normalizePatch({missedIncoming:[negative]}),phone,negative.quote,true).missedIncoming[0].voicemail,undefined);
  const candidate=Core.normalizePatch({missedIncoming:[left]});
  assert.equal(Core.scopedMissedIncoming(candidate,phone,left.quote,true,I.chooseIncoming(phone,null,call,'decline')),null);
  assert.equal(Core.scopedMissedIncoming(candidate,{...phone,userName:'其他人'},left.quote,true),null);
