@@ -1487,3 +1487,30 @@ test('incoming calls notify without interrupting the story and reuse the existin
  expect(await page.evaluate(()=>window.__callSends)).toBe(0);
  expect(await page.evaluate(()=>GameState.current.phoneInteractions.incomingChoices.length)).toBe(2);
 });
+
+test('callback from a resolved incoming call preserves its original outcome and opens only the existing voice dialog',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await ready(page);
+ await page.evaluate(({OPEN,CLOSE})=>{
+   Chat.add('user','繼續散步。');
+   const row={id:'callback-a',authorId:'林曼',authorName:'林曼',owner:'小夏',threadId:'',time:'18:20',quote:'林曼打電話給小夏。'};
+   Chat.add('assistant',row.quote+OPEN+JSON.stringify({incomingCalls:[row]})+CLOSE);App.saveStory(false);
+   window.__callbackSends=0;App.sendMessage=()=>{window.__callbackSends++;};
+ },{OPEN,CLOSE});
+ await page.locator('#bao-phone-launch').click();
+ await page.locator('.bp-notification').filter({hasText:'林曼 來電'}).click();
+ await expect(page.getByRole('button',{name:'回撥',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'拒接',exact:true}).click();
+ await page.locator('.bp-incoming-history').filter({hasText:'已拒接'}).click();
+ await expect(page.getByRole('button',{name:'回撥',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'接聽',exact:true})).toHaveCount(0);
+ for(const [width,height] of [[320,568],[390,844]]){
+   await page.setViewportSize({width,height});
+   await expect(page.getByRole('button',{name:'回撥',exact:true})).toBeVisible();
+   await page.screenshot({path:'test-results/phone-incoming-callback-'+width+'.png'});
+ }
+ const before=await page.evaluate(()=>JSON.stringify(GameState.current.phoneInteractions.incomingChoices));
+ await page.getByRole('button',{name:'回撥',exact:true}).click();
+ await expect(page.locator('dialog.yoru-voice-call[open]')).toBeVisible();
+ expect(await page.evaluate(()=>JSON.stringify(GameState.current.phoneInteractions.incomingChoices))).toBe(before);
+ expect(await page.evaluate(()=>window.__callbackSends)).toBe(0);
+});
