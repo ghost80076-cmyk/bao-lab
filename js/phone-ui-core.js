@@ -118,6 +118,22 @@
     if(!post||post.visibility!=='public'||!visibleIgPosts(display).some(row=>igPostKey(row)===igPostKey(post)))return [];
     return normalizeIgNpcComments(display.igNpcComments).filter(row=>row.postId===post.id&&row.postKey===igPostKey(post)&&knownIgCommenter(display,row));
   }
+  // Existing saves have no cross-author chronology; preserve their former
+  // display order and append subsequent accepted events in actual turn order.
+  function igCommentOrder(value,players,npcs){
+    const known=[...normalizeIgComments(players),...normalizeIgNpcComments(npcs)].map(row=>row.id);
+    const allowed=new Set(known),seen=new Set(),out=[];
+    for(const id of [...arr(value,160),...known]){
+      if(typeof id!=='string'||!allowed.has(id)||seen.has(id))continue;
+      seen.add(id);out.push(id);
+    }
+    return out;
+  }
+  function orderedIgComments(display,post){
+    const rows=[...visibleIgComments(display,post),...visibleIgNpcComments(display,post)];
+    const byId=new Map(rows.map(row=>[row.id,row]));
+    return igCommentOrder(display?.igCommentOrder,display?.igComments,display?.igNpcComments).map(id=>byId.get(id)).filter(Boolean);
+  }
   function normalizeIncomingCalls(value,max=30){
     const out=[];
     for(const row of arr(value,30)){
@@ -256,6 +272,7 @@
       ...(Array.isArray(value.igPosts)?{igPosts:normalizeIgPosts(value.igPosts)}:{}),
       ...(Array.isArray(value.igComments)?{igComments:normalizeIgComments(value.igComments)}:{}),
       ...(Array.isArray(value.igNpcComments)?{igNpcComments:normalizeIgNpcComments(value.igNpcComments)}:{}),
+      ...(Array.isArray(value.igCommentOrder)?{igCommentOrder:igCommentOrder(value.igCommentOrder,value.igComments,value.igNpcComments)}:{}),
       ...(Array.isArray(value.friendRequests)?{friendRequests:normalizeFriendRequests(value.friendRequests)}:{}),
       ...(Array.isArray(value.incomingCalls)?{incomingCalls:normalizeIncomingCalls(value.incomingCalls)}:{}),
       ...(Array.isArray(value.missedIncoming)?{missedIncoming:normalizeMissedIncoming(value.missedIncoming)}:{}),
@@ -282,5 +299,5 @@
         ? [...new Set(arr(value.apps, 12).map(item => txt(item, 30)).filter(item => allowedApps.includes(item)))] : [...allowedApps]
     };
   }
-  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories, normalizeIgPosts, visibleIgPosts, igPostKey, normalizeIgComments, visibleIgComments, normalizeIgNpcComments, knownIgCommenter, visibleIgNpcComments, normalizeFriendRequests, visibleFriendRequests, friendAvailable, friendThreadId, normalizeIncomingCalls, incomingCaller, visibleIncomingCalls, normalizeMissedIncoming, visibleMissedIncoming });
+  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories, normalizeIgPosts, visibleIgPosts, igPostKey, normalizeIgComments, visibleIgComments, normalizeIgNpcComments, knownIgCommenter, visibleIgNpcComments, igCommentOrder, orderedIgComments, normalizeFriendRequests, visibleFriendRequests, friendAvailable, friendThreadId, normalizeIncomingCalls, incomingCaller, visibleIncomingCalls, normalizeMissedIncoming, visibleMissedIncoming });
 });
