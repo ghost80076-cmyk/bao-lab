@@ -79,6 +79,22 @@
   // publishing posts does not displace a character's existing stories.
   const normalizeIgPosts=(value,max=40)=>normalizeIgStories(value,max);
   const visibleIgPosts=display=>visibleIgStories({...display,igStories:display?.igPosts});
+  const igPostKey=row=>JSON.stringify([row.id,row.authorId,row.authorName,row.text,row.quote,row.time,row.visibility,row.audience||null]);
+  function normalizeIgComments(value,max=80){
+    const out=[];
+    for(const row of arr(value,80)){
+      if(!obj(row)||typeof row.id!=='string'||!/^player-ig-[a-f0-9-]{36}$/.test(row.id)||
+        !storyId(row.postId)||!storyIdentity(row.owner)||typeof row.postKey!=='string'||row.postKey.length>1800||
+        typeof row.text!=='string'||!row.text.trim()||row.text.length>1000||out.some(c=>c.id===row.id))continue;
+      out.push({id:row.id,postId:row.postId,owner:row.owner,postKey:row.postKey,text:row.text.trim()});
+      if(out.length>=max)break;
+    }
+    return out;
+  }
+  function visibleIgComments(display,post){
+    if(!post||post.visibility!=='public'||!visibleIgPosts(display).some(row=>igPostKey(row)===igPostKey(post)))return [];
+    return normalizeIgComments(display.igComments).filter(row=>row.postId===post.id&&row.owner===display.userName&&row.postKey===igPostKey(post));
+  }
   // Requests are fictional proposals, not contacts. Preserve the author's
   // existing address book and never infer friendship from a role name.
   const friendThreadId=id=>'friend-chat-'+id;
@@ -179,6 +195,7 @@
       }).filter(item => item && item.text.trim()),
       ...(Array.isArray(value.igStories)?{igStories:normalizeIgStories(value.igStories)}:{}),
       ...(Array.isArray(value.igPosts)?{igPosts:normalizeIgPosts(value.igPosts)}:{}),
+      ...(Array.isArray(value.igComments)?{igComments:normalizeIgComments(value.igComments)}:{}),
       ...(Array.isArray(value.friendRequests)?{friendRequests:normalizeFriendRequests(value.friendRequests)}:{}),
       instagram: {
         callerName: txt(ig.callerName || value.contactName, 80), avatar: media(ig.avatar),
@@ -203,5 +220,5 @@
         ? [...new Set(arr(value.apps, 12).map(item => txt(item, 30)).filter(item => allowedApps.includes(item)))] : [...allowedApps]
     };
   }
-  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories, normalizeIgPosts, visibleIgPosts, normalizeFriendRequests, visibleFriendRequests, friendAvailable, friendThreadId });
+  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories, normalizeIgPosts, visibleIgPosts, igPostKey, normalizeIgComments, visibleIgComments, normalizeFriendRequests, visibleFriendRequests, friendAvailable, friendThreadId });
 });
