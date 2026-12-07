@@ -1412,3 +1412,25 @@ test('selected Instagram publications only reach the named phone owner',async({p
   expect(await page.evaluate(()=>App.buildSystemPrompt())).not.toContain('只給小夏看的動態');
   await page.screenshot({path:'test-results/phone-ig-selected-390.png'});
 });
+
+test('Instagram public comments use the existing story action and remain on the exact post',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await ready(page);
+ await page.evaluate(({OPEN,CLOSE})=>{
+   Chat.add('user','繼續故事');
+   const row={id:'comment-post',authorId:'林曼',authorName:'林曼',visibility:'public',text:'街景',quote:'林曼公開發布貼文。'};
+   Chat.add('assistant',row.quote+OPEN+JSON.stringify({igPosts:[row]})+CLOSE);App.saveStory(false);
+   window.__igCommentSends=0;
+   App.sendMessage=async()=>{const input=document.getElementById('user-input'),content=input.value;input.value='';window.__igCommentSends++;Chat.add('user',content);Chat.add('assistant','她看見了留言。');App.saveStory(false);};
+ },{OPEN,CLOSE});
+ await page.locator('#bao-phone-launch').click();
+ await page.locator('.bp-notification').filter({hasText:'有新的 Instagram 貼文'}).click();
+ await page.getByRole('textbox',{name:'公開貼文留言'}).fill('好漂亮');
+ expect(await page.evaluate(()=>window.__igCommentSends)).toBe(0);
+ await page.getByRole('button',{name:'發送公開留言'}).click();
+ await expect.poll(()=>page.evaluate(()=>GameState.current.phoneUI.igComments?.[0]?.text)).toBe('好漂亮');
+ await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-instagram').click();
+ await page.locator('.bp-ig-post-entry').click();
+ await expect(page.locator('.bp-ig-comment')).toContainText('好漂亮');
+ expect(await page.evaluate(()=>window.__igCommentSends)).toBe(1);
+ await page.screenshot({path:'test-results/phone-ig-comment-390.png'});
+});
