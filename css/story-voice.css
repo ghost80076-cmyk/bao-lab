@@ -40,11 +40,11 @@
 
 
 /* Product closure: keep the hang-up control visible in a narrow call dialog. */
-.yoru-voice-call{overflow-wrap:anywhere}
-.yoru-call-header{position:sticky;top:-16px;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--panel,#20212b);padding:8px 0}
+.yoru-voice-call{overflow-wrap:anywhere;background:linear-gradient(160deg,#30283e,#1c1d29 60%);color:#f5f1fa}
+.yoru-call-header{position:sticky;top:-16px;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#272536;padding:8px 0}
 .yoru-call-header h2{min-width:0;margin:0;font-size:1.125rem;overflow-wrap:anywhere}
-.yoru-call-hangup{flex:0 0 auto;min-width:64px;border:1px solid #a84a57;border-radius:10px;color:#fff;background:#a33143}
-.yoru-call-hold{width:100%;min-height:52px!important;touch-action:none;margin:8px 0;border-radius:10px;border:1px solid var(--yoru-border,#647082)}
+.yoru-call-hangup{flex:0 0 auto;min-width:64px;padding:8px 16px;border:0;border-radius:24px;color:#fff;background:#a33143}
+.yoru-call-hold{width:100%;min-height:52px;touch-action:none;margin:8px 0;border-radius:26px;border:1px solid #a99ae9;background:#514069;color:#fff;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .yoru-call-hold[aria-pressed=true]{outline:2px solid #a99ae9;outline-offset:2px}
 .yoru-call-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .yoru-call-actions button{flex:1 1 90px;min-width:0}
@@ -71,10 +71,14 @@
 .bp-voice-transcript summary{cursor:pointer;min-height:32px;padding:6px 0}
 
 /* Call presentation: identity and current turn first, advanced controls collapsed. */
-.yoru-voice-call .yoru-call-avatar{display:grid;place-items:center;width:76px;height:76px;margin:16px auto 8px;border-radius:50%;font-size:32px;font-weight:600;background:#514069;color:#fff;border:1px solid #a99ae9}
-.yoru-voice-call>[role=status]{text-align:center;min-height:1.6em;overflow-wrap:anywhere}
+.yoru-voice-call .yoru-call-avatar{display:grid;place-items:center;width:112px;height:112px;margin:18px auto 12px;border-radius:50%;font-size:36px;font-weight:600;background:#514069;color:#fff;border:1px solid #a99ae9;overflow:hidden}
+.yoru-call-avatar img{width:100%;height:100%;object-fit:cover}
+.yoru-call-legacy>[role=status]{text-align:center;min-height:1.6em;overflow-wrap:anywhere;margin:12px 0 4px}
+.yoru-call-mode-hint{text-align:center;color:#d6cbdc;font-size:13px;margin:4px 0 12px}
+.yoru-voice-dialog .yoru-call-choice{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13px;line-height:1.5;cursor:pointer}
+.yoru-call-choice input[type=checkbox]{flex:0 0 18px;width:18px;height:18px;margin:0;accent-color:#b9a9ed}
 .yoru-call-transcript{margin:6px 0}
-.yoru-call-hold{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.yoru-voice-call .yoru-call-legacy details>summary{font-size:14px;border-top:1px solid #ffffff24}
 
 /* Optional realtime mode stays in the existing call dialog. */
 .yoru-call-realtime{min-width:0;display:grid;gap:8px}
