@@ -1426,7 +1426,7 @@ for(const width of [320,834,1440])test('optional realtime call uses single conse
  });
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:'A 私訊'}).click();
  await page.getByRole('button',{name:'開始角色語音通話'}).click();const d=page.getByRole('dialog',{name:'角色語音通話'});
- await d.getByRole('button',{name:'試用即時通話（選配）'}).click();
+ await d.getByRole('button',{name:'即時通話（需相容服務）'}).click();
  await expect(d.getByRole('button',{name:'按住說話'})).toBeHidden();
  const context=d.getByLabel('即時通話上下文（送出前可檢查）');
  await expect(context).toHaveValue(/只屬於 A 的訊息/);await expect(context).toHaveValue(/A_CALL_PERSONALITY/);await expect(context).toHaveValue(/A_AUTHORED_PERSONALITY/);await expect(context).toHaveValue(/A_AUTHORED_VOICE/);expect(await context.inputValue()).not.toMatch(/PRIVATE_B_ONLY|B_CALL_PRIVATE|B_AUTHORED_PRIVATE|PLAYER_LOCATION_PRIVATE|AUTHOR_PROMPT_PRIVATE/);
