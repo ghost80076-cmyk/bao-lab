@@ -1575,12 +1575,12 @@ test('optional voicemail is visible on the missed call and never plays automatic
    await detail.evaluate(node=>{node.scrollTop=0;});
    await expect(avatar).toBeInViewport({ratio:1});
    await page.screenshot({path:'test-results/phone-voicemail-'+width+'.png'});
-   await stop.evaluate(node=>node.scrollIntoView({block:'nearest'}));
+   await card.locator('.bp-voice-read-controls').evaluate(node=>node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
    await expect(play).toBeInViewport({ratio:1});
    await expect(stop).toBeInViewport({ratio:1});
    const bounds=await detail.evaluate(node=>{
      const rect=node.getBoundingClientRect(),controls=[...node.querySelectorAll('.bp-voice-read-controls button')];
-     return {count:controls.length,allReachable:controls.every(c=>{const r=c.getBoundingClientRect();return r.top>=rect.top-1&&r.bottom<=rect.bottom+1&&r.left>=rect.left-1&&r.right<=rect.right+1&&r.height>=44;})};
+     return {count:controls.length,allReachable:controls.every(c=>{const r=c.getBoundingClientRect();return r.top>=rect.top+2&&r.bottom<=rect.bottom-2&&r.left>=rect.left-1&&r.right<=rect.right+1&&r.height>=44;})};
    });
    expect(bounds).toEqual({count:2,allReachable:true});
    await page.screenshot({path:'test-results/phone-voicemail-controls-'+width+'.png'});
