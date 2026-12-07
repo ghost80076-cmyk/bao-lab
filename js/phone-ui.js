@@ -121,11 +121,14 @@
   const igPostsFor=(source,state)=>source&&(!source.interactions||!Puzzles?.validate(source).length)
     ?Core.visibleIgPosts(Puzzles?.forPrompt(source,state?.phoneInteractions)||source):[];
   const incomingFor=(source,state)=>source&&(!source.interactions||!Puzzles?.validate(source).length)?Core.visibleIncomingCalls(Puzzles?.forPrompt(source,state?.phoneInteractions)||source):[];
-  const incomingChoice=(source,state,id)=>Puzzles?.incomingChoices(source,state?.phoneInteractions).find(row=>row.id===id)?.choice||'';
+  const incomingChoice=(source,state,id)=>Puzzles?.incomingChoices(source,state?.phoneInteractions).find(row=>row.id===id)?.choice||(Core.visibleMissedIncoming(Puzzles?.forPrompt(source,state?.phoneInteractions)||source).some(row=>row.id===id)?'missed':'');
   const noticesFor = (source, state) => (window.BAOPhoneStoryCore?.notifications?.(state?.phoneUI) || []).filter(item => {
     if (!source?.apps.includes(item.app)) return false;
     if (!item.targetId) return true;
-    if(item.app==='phone'&&item.targetId.startsWith('incoming:'))return incomingFor(source,state).some(row=>'incoming:'+row.id===item.targetId&&!incomingChoice(source,state,row.id));
+    if(item.app==='phone'&&item.targetId.startsWith('incoming:'))return incomingFor(source,state).some(row=>{
+      const choice=incomingChoice(source,state,row.id);
+      return 'incoming:'+row.id===item.targetId&&(!choice||choice==='missed'&&item.label==='未接來電');
+    });
     if(item.app==='kakao'&&item.targetId.startsWith('friend-request:')&&Core.visibleFriendRequests(source).some(row=>'friend-request:'+row.id===item.targetId))return true;
     if(item.app==='instagram')return item.targetId.startsWith('post:')?igPostsFor(source,state).some(row=>'post:'+row.id===item.targetId):igStoriesFor(source,state).some(row=>row.id===item.targetId);
     const access=Puzzles?.access(source,state?.phoneInteractions,{app:item.app,id:item.targetId});
@@ -152,7 +155,8 @@
       const locked=!request&&item.app!=='instagram' && item.app!=='phone' && item.targetId && accessFor({app:item.app,id:item.targetId}).locked;
       const entry=button('','notice:'+item.id,'bp-notification');
       const icon=$('span','bp-notification-icon');icon.append(storyHomeIcon(locked?'lock':Object.hasOwn(homeIconPaths,item.app)?item.app:'bell'));
-      add(entry,icon,$('span','bp-notification-copy',locked?'有一項鎖定內容更新':item.label));section.append(entry);
+      const missed=item.app==='phone'&&item.label==='未接來電'?incomingFor(config,ownerState).find(row=>'incoming:'+row.id===item.targetId):null;
+      add(entry,icon,$('span','bp-notification-copy',locked?'有一項鎖定內容更新':missed?missed.authorName+' 未接來電':item.label));section.append(entry);
     });
     parent.append(section);
   }
@@ -735,7 +739,8 @@
   }
   function openIncoming(id){
     if(ownerState!==GameState.current||ownerCharacter!==App.activeCharacter||!incomingFor(phoneSource(),ownerState).some(row=>row.id===id))return;
-    page='phone';subpage='incoming:'+id;render();
+    if(incomingChoice(phoneSource(),ownerState,id)==='missed'&&!markNotices(n=>n.app==='phone'&&n.targetId==='incoming:'+id))return;
+    config=phoneSource();page='phone';subpage='incoming:'+id;render();
   }
   function openIncomingVoice(live,row){
     const target=chatPhotoTarget(live,row.threadId,ownerState);
@@ -793,7 +798,7 @@
         const view=$('section','bp-incoming-call');
         const contact=config.contacts.find(c=>c.id===selected.authorId);
         const portrait=contact?.avatar||(selected.authorName===config.contactName?contactAvatar():'');
-        add(view,image(portrait,'bp-incoming-avatar',selected.authorName.slice(0,1)),$('h2','',selected.authorName),$('p','',choice==='answer'?'已開啟通話':choice==='decline'?'已拒接':'語音來電'),selected.time?$('small','bp-muted',selected.time):null);
+        add(view,image(portrait,'bp-incoming-avatar',selected.authorName.slice(0,1)),$('h2','',selected.authorName),$('p','',choice==='answer'?'已開啟通話':choice==='decline'?'已拒接':choice==='missed'?'未接來電':'語音來電'),selected.time?$('small','bp-muted',selected.time):null);
         if(!choice){
           const actions=$('div','bp-incoming-actions');
           const control=(label,action,cls)=>{const b=button('',action+selected.id,'bp-incoming-control '+cls);b.setAttribute('aria-label',label);add(b,storyHomeIcon('phone'),$('span','',label));return b;};
@@ -815,7 +820,7 @@
       for(const row of incoming.slice().reverse()){
         const choice=incomingChoice(config,ownerState,row.id),entry=button('','incoming-open:'+row.id,'bp-list-row bp-incoming-history');
         const contact=config.contacts.find(c=>c.id===row.authorId);
-        add(entry,image(contact?.avatar||(row.authorName===config.contactName?contactAvatar():''),'bp-call-avatar',row.authorName.slice(0,1)),add($('div','bp-flex bp-call-info'),$('strong','',row.authorName),$('small',choice==='decline'?'bp-missed-call':'bp-muted',choice==='decline'?'已拒接':choice==='answer'?'已開啟通話':'待接來電')),$('small','bp-muted',row.time));calls.append(entry);
+        add(entry,image(contact?.avatar||(row.authorName===config.contactName?contactAvatar():''),'bp-call-avatar',row.authorName.slice(0,1)),add($('div','bp-flex bp-call-info'),$('strong','',row.authorName),$('small',choice==='decline'||choice==='missed'?'bp-missed-call':'bp-muted',choice==='decline'?'已拒接':choice==='answer'?'已開啟通話':choice==='missed'?'未接來電':'待接來電')),$('small','bp-muted',row.time));calls.append(entry);
       }
       if(!config.calls.length&&!incoming.length)calls.append($('p','bp-muted bp-list-empty','目前沒有通話紀錄'));
       config.calls.forEach(group => {
