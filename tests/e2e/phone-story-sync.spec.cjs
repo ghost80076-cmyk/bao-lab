@@ -1593,3 +1593,28 @@ test('optional voicemail is visible on the missed call and never plays automatic
  await page.locator('[data-phone-action="close"]').first().click();
  expect(await page.evaluate(()=>window.__voicemailStops)).toBe(2);
 });
+
+test('mixed Instagram comments stay in story order across phone reopening',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await ready(page);
+ await page.evaluate(({OPEN,CLOSE})=>{
+   Chat.add('user','繼續故事');
+   const post={id:'order-post',authorId:'林曼',authorName:'林曼',visibility:'public',text:'街景',quote:'林曼公開發布貼文。'};
+   Chat.add('assistant',post.quote+OPEN+JSON.stringify({igPosts:[post]})+CLOSE);
+   Chat.add('user','繼續走路');
+   const first={id:'first-comment',postId:post.id,authorId:'林曼',authorName:'林曼',text:'第一則留言',quote:'林曼在林曼的公開貼文留言。'};
+   Chat.add('assistant',first.quote+OPEN+JSON.stringify({igNpcComments:[first]})+CLOSE);App.saveStory(false);
+   window.__orderSends=0;
+   App.sendMessage=async()=>{const input=document.getElementById('user-input'),content=input.value;input.value='';window.__orderSends++;Chat.add('user',content);const next={...first,id:'last-comment',text:'第三則留言'};Chat.add('assistant',next.quote+OPEN+JSON.stringify({igNpcComments:[next]})+CLOSE);App.saveStory(false);};
+ },{OPEN,CLOSE});
+ await page.locator('#bao-phone-launch').click();
+ await page.locator('.bp-notification').filter({hasText:'Instagram 有新留言'}).click();
+ await expect(page.locator('.bp-ig-comment p')).toHaveText(['第一則留言']);
+ await page.getByRole('textbox',{name:'公開貼文留言'}).fill('第二則留言');
+ await page.getByRole('button',{name:'發送公開留言'}).click();
+ await expect.poll(()=>page.evaluate(()=>GameState.current.phoneUI.igCommentOrder?.length)).toBe(3);
+ await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-instagram').click();
+ await page.locator('.bp-ig-post-entry').click();
+ await expect(page.locator('.bp-ig-comment p')).toHaveText(['第一則留言','第二則留言','第三則留言']);
+ expect(await page.evaluate(()=>window.__orderSends)).toBe(1);
+ await page.screenshot({path:'test-results/phone-ig-comment-order-390.png'});
+});

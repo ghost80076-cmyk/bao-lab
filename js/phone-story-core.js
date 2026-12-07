@@ -658,6 +658,9 @@
     const previousNpcComments=PhoneCore.normalizeIgNpcComments(prior.igNpcComments);
     const newNpcComments=(patch.igNpcComments||[]).filter(row=>row.postKey&&!previousNpcComments.some(old=>old.id===row.id));
     if(previousNpcComments.length||newNpcComments.length)result.igNpcComments=bound([...previousNpcComments,...newNpcComments],80);
+    const previousCommentOrder=PhoneCore.igCommentOrder(prior.igCommentOrder,priorComments,previousNpcComments);
+    const commentOrder=PhoneCore.igCommentOrder([...previousCommentOrder.filter(id=>(result.igComments||[]).some(row=>row.id===id)||(result.igNpcComments||[]).some(row=>row.id===id)),...comments.map(row=>row.id),...newNpcComments.map(row=>row.id)],result.igComments,result.igNpcComments);
+    if(commentOrder.length)result.igCommentOrder=commentOrder;
     const oldIncoming=PhoneCore.normalizeIncomingCalls(prior.incomingCalls);
     const newIncoming=(patch.incomingCalls||[]).filter(row=>!oldIncoming.some(old=>old.id===row.id));
     if(oldIncoming.length||newIncoming.length)result.incomingCalls=bound([...oldIncoming,...newIncoming],30);
@@ -756,6 +759,7 @@
       ...(Array.isArray(overlay.igPosts)?{igPosts:PhoneCore.normalizeIgPosts(overlay.igPosts)}:{}),
       igComments:PhoneCore.normalizeIgComments(overlay.igComments),
       igNpcComments:PhoneCore.normalizeIgNpcComments(overlay.igNpcComments),
+      igCommentOrder:PhoneCore.igCommentOrder(overlay.igCommentOrder,overlay.igComments,overlay.igNpcComments),
       ...(Array.isArray(overlay.incomingCalls)?{incomingCalls:PhoneCore.normalizeIncomingCalls(overlay.incomingCalls)}:{incomingCalls:undefined}),
       missedIncoming:PhoneCore.normalizeMissedIncoming(overlay.missedIncoming),
       ...(Array.isArray(overlay.friendRequests)?{friendRequests:PhoneCore.normalizeFriendRequests(overlay.friendRequests).filter(row=>!normalizeFriendDecisions(overlay.friendDecisions).some(item=>item.id===row.id))}:{friendRequests:undefined}),
