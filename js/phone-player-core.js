@@ -73,7 +73,7 @@
   const targetWasRead = (story,app,id) => readTargets(story).has(app+':'+id) || readNoticeTarget(story,app,id);
   const visibleNotices = (story,config) => {
     const ids = {
-      kakao:new Set((config.threads || []).map(item=>item.id)),
+      kakao:new Set([...(config.threads || []).map(item=>item.id),...PhoneCore.visibleFriendRequests(config).map(item=>'friend-request:'+item.id)]),
       photos:new Set((config.photos || []).map(item=>item.id)),
       notes:new Set((config.notes || []).map(item=>item.id)),
       x:new Set((config.tweets || []).map(item=>item.id)),

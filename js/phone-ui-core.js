@@ -60,6 +60,29 @@
   // publishing posts does not displace a character's existing stories.
   const normalizeIgPosts=(value,max=40)=>normalizeIgStories(value,max);
   const visibleIgPosts=display=>visibleIgStories({...display,igStories:display?.igPosts});
+  // Requests are fictional proposals, not contacts. Preserve the author's
+  // existing address book and never infer friendship from a role name.
+  const friendThreadId=id=>'friend-chat-'+id;
+  function normalizeFriendRequests(value,max=30){
+    const out=[];
+    for(const row of arr(value,30)){
+      if(!obj(row)||!storyId(row.id)||row.id.length>48||!storyIdentity(row.name)||
+        typeof row.quote!=='string'||!row.quote.trim()||row.quote.length>300||
+        out.some(item=>item.id===row.id||item.name===row.name))continue;
+      out.push({id:row.id,name:row.name,quote:row.quote,time:txt(row.time,30)});
+      if(out.length>=max)break;
+    }
+    return out;
+  }
+  function friendAvailable(display,row){
+    if(!display?.apps?.includes('kakao')||display.interactions?.invalid||!row||
+      row.name===display.userName||row.name===display.contactName||row.id===display.contactName||row.id===display.userName)return false;
+    if((display.contacts||[]).some(c=>c.id===row.id||c.name===row.name))return false;
+    if((display.threads||[]).some(t=>t.id===friendThreadId(row.id)||t.id==='friend-request:'+row.id||t.id===row.id||t.name===row.name||(t.participants||[]).includes(row.id)||
+      (t.messages||[]).some(m=>m.senderId===row.id||m.senderName===row.name)))return false;
+    return !(display.chat||[]).some(m=>m.senderId===row.id||m.senderName===row.name);
+  }
+  const visibleFriendRequests=display=>normalizeFriendRequests(display?.friendRequests).filter(row=>friendAvailable(display,row));
   // IDs are compared as values, never used as object properties or HTML.
   function mergeRecords(base, updates, max, thread = false) {
     const result = arr(base, max).map(item => ({...item}));
@@ -137,6 +160,7 @@
       }).filter(item => item && item.text.trim()),
       ...(Array.isArray(value.igStories)?{igStories:normalizeIgStories(value.igStories)}:{}),
       ...(Array.isArray(value.igPosts)?{igPosts:normalizeIgPosts(value.igPosts)}:{}),
+      ...(Array.isArray(value.friendRequests)?{friendRequests:normalizeFriendRequests(value.friendRequests)}:{}),
       instagram: {
         callerName: txt(ig.callerName || value.contactName, 80), avatar: media(ig.avatar),
         video: media(ig.video), selfVideo: media(ig.selfVideo),
@@ -160,5 +184,5 @@
         ? [...new Set(arr(value.apps, 12).map(item => txt(item, 30)).filter(item => allowedApps.includes(item)))] : [...allowedApps]
     };
   }
-  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories, normalizeIgPosts, visibleIgPosts });
+  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories, normalizeIgPosts, visibleIgPosts, normalizeFriendRequests, visibleFriendRequests, friendAvailable, friendThreadId });
 });

@@ -123,6 +123,7 @@
   const noticesFor = (source, state) => (window.BAOPhoneStoryCore?.notifications?.(state?.phoneUI) || []).filter(item => {
     if (!source?.apps.includes(item.app)) return false;
     if (!item.targetId) return true;
+    if(item.app==='kakao'&&item.targetId.startsWith('friend-request:')&&Core.visibleFriendRequests(source).some(row=>'friend-request:'+row.id===item.targetId))return true;
     if(item.app==='instagram')return item.targetId.startsWith('post:')?igPostsFor(source,state).some(row=>'post:'+row.id===item.targetId):igStoriesFor(source,state).some(row=>row.id===item.targetId);
     const access=Puzzles?.access(source,state?.phoneInteractions,{app:item.app,id:item.targetId});
     return !access || (access.exists && !access.hidden);
@@ -144,7 +145,8 @@
     const section=$('section','bp-notifications');section.setAttribute('aria-label','手機新動態');
     section.append($('strong','','新動態 · '+items.length));
     (page==='notifications'?items:items.slice(-6)).slice().reverse().forEach(item=>{
-      const locked=item.app!=='instagram' && item.targetId && accessFor({app:item.app,id:item.targetId}).locked;
+      const request=item.app==='kakao'&&Core.visibleFriendRequests(config).some(row=>'friend-request:'+row.id===item.targetId);
+      const locked=!request&&item.app!=='instagram' && item.targetId && accessFor({app:item.app,id:item.targetId}).locked;
       const entry=button('','notice:'+item.id,'bp-notification');
       const icon=$('span','bp-notification-icon');icon.append(storyHomeIcon(locked?'lock':Object.hasOwn(homeIconPaths,item.app)?item.app:'bell'));
       add(entry,icon,$('span','bp-notification-copy',locked?'有一項鎖定內容更新':item.label));section.append(entry);
@@ -155,6 +157,7 @@
     const item=currentNotices().find(item=>item.id===id);
     if(!item)return;
     if(item.app==='instagram'&&item.targetId){if(item.targetId.startsWith('post:'))openIgPost(item.targetId.slice(5));else openIgStory(item.targetId);return;}
+    if(item.app==='kakao'&&Core.visibleFriendRequests(config).some(row=>'friend-request:'+row.id===item.targetId)){openFriendRequest(item.targetId.slice(15));return;}
     if(item.targetId){enterTarget(item.app,item.targetId);return;}
     if(!markNotices(notice=>notice.app===item.app && !notice.targetId))return;
     clearTimers();stopMedia();page=item.app;subpage='';
@@ -762,8 +765,22 @@
       if(config.apps.includes('kakao'))tabs.append(add(button('','app:kakao','bp-phone-tab'),storyHomeIcon('kakao'),$('span','','聯絡人')));
       area.append(tabs);
     } else if (page === 'kakao') {
+      const request=Core.visibleFriendRequests(config).find(row=>subpage==='friend:'+row.id);
+      if(subpage.startsWith('friend:')&&!request)subpage='';
       const chat = subpage === 'chat', profile = subpage === 'profile';
-      if (chat && selectedThread() && renderGate(area,{app:'kakao',id:activeThread})) {
+      if(request){
+        add(area,appHeader('好友申請'));
+        const detail=$('section','bp-friend-request-detail');
+        add(detail,image('','bp-friend-request-avatar',request.name.slice(0,1)),
+          $('h2','',request.name),$('p','bp-muted','想加你為好友'),request.time?$('small','bp-muted',request.time):null);
+        const choices=$('div','bp-friend-request-actions');
+        const decline=button('拒絕','friend-decline:'+request.id,'bp-friend-decline');
+        const accept=button('接受','friend-accept:'+request.id,'bp-friend-accept');
+        accept.disabled=config.contacts.length>=30||config.threads.length>=30;
+        add(choices,decline,accept);detail.append(choices);
+        if(accept.disabled)detail.append($('p','bp-muted','目前聯絡人或聊天室已滿。'));
+        detail.append($('small','bp-muted','選擇後會在故事中繼續。'));area.append(detail);
+      }else if (chat && selectedThread() && renderGate(area,{app:'kakao',id:activeThread})) {
         // Locked threads never mount messages or a composer.
       } else if (chat) {
         const header=appHeader(threadName(selectedThread()));
@@ -1057,6 +1074,15 @@
         const mine = button('', 'kakao-profile','bp-friend');
         add(mine,image(ownerAvatar(),'bp-friend-avatar',ownerName().slice(0,1)||'●'),
           $('span','',ownerName() || '手機主人未指定')); area.append(mine);
+        const requests=Core.visibleFriendRequests(config);
+        if(requests.length){
+          add(area,$('h4','bp-group-heading','好友申請'));
+          for(const row of requests){
+            const entry=button('','friend-open:'+row.id,'bp-friend');
+            entry.setAttribute('aria-label','查看 '+row.name+' 的好友申請');
+            add(entry,image('','bp-friend-avatar',row.name.slice(0,1)),add($('span','bp-track-meta'),$('strong','',row.name),$('small','bp-muted','想加你為好友')),$('small','bp-list-time',row.time||''));area.append(entry);
+          }
+        }
         add(area,$('h4','bp-group-heading','聯絡人'));
         if (config.chat.length || config.contactName || !config.threads.length) {
           const friend = button('', 'kakao-chat','bp-friend');
@@ -1243,6 +1269,11 @@
     if(!roots.length)emptyState(area,'目前沒有貼文','故事中出現的新貼文會顯示在這裡。');
     roots.forEach(tweet=>area.append(renderPost(tweet,false,true)));
     mountPosts();
+  }
+  function openFriendRequest(id){
+    if(ownerState!==GameState.current||ownerCharacter!==App.activeCharacter||!Core.visibleFriendRequests(phoneSource()).some(row=>row.id===id))return;
+    if(!markNotices(item=>item.app==='kakao'&&item.targetId==='friend-request:'+id))return;
+    page='kakao';subpage='friend:'+id;render();
   }
   function openIgStory(id){
     if(ownerState!==GameState.current||ownerCharacter!==App.activeCharacter||!igStoriesFor(phoneSource(),ownerState).some(row=>row.id===id))return;
@@ -1612,6 +1643,12 @@
     }
     let nextText='';
     if(xPrefix){nextText=xPrefix+text;}
+    else if(medium==='好友申請'){
+      const live=phoneSource(),row=Core.visibleFriendRequests(live).find(item=>item.id===post?.id&&item.name===post?.name);
+      if(!row||ownerState!==GameState.current||ownerCharacter!==App.activeCharacter||!['accept','decline'].includes(post.choice))return;
+      if(post.choice==='accept'&&(live.contacts.length>=30||live.threads.length>=30))return;
+      nextText=window.BAOPhoneStoryCore.friendChoiceText(row,post.choice);
+    }
     else if(medium==='Instagram 限動'){
       const row=igStoriesFor(phoneSource(),ownerState).find(item=>item.id===post?.id&&item.authorId===post?.authorId&&item.authorName===post?.authorName&&item.text===post?.text);
       if(!row||ownerState!==GameState.current||ownerCharacter!==App.activeCharacter)return;
@@ -1796,6 +1833,13 @@
       if(!config.apps.includes(next))return;
       if(['x','phone','instagram'].includes(next) && !markNotices(item=>item.app===next && !item.targetId))return;
       page=next;subpage='';render();return;
+    }
+    if(action.startsWith('friend-open:')&&page==='kakao')return openFriendRequest(action.slice(12));
+    if(page==='kakao'&&(action.startsWith('friend-accept:')||action.startsWith('friend-decline:'))){
+      const choice=action.startsWith('friend-accept:')?'accept':'decline',id=action.slice(choice==='accept'?14:15);
+      const row=Core.visibleFriendRequests(config).find(item=>item.id===id&&subpage==='friend:'+id);
+      if(row)sendToStory('','好友申請',{...row,choice});
+      return;
     }
     if (action==='kakao-profile'){subpage='profile';return render();}
     if (action==='kakao-chat'){if(!markNotices(item=>item.app==='kakao' && !item.targetId))return;activeThread='';subpage='chat';return render();}

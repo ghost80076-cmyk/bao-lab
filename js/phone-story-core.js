@@ -297,6 +297,10 @@
     if(igStories.length)patch.igStories=igStories;
     const igPosts=PhoneCore.normalizeIgPosts(raw.igPosts,2);
     if(igPosts.length)patch.igPosts=igPosts;
+    const friendRequests=PhoneCore.normalizeFriendRequests(raw.friendRequests,2);
+    if(friendRequests.length)patch.friendRequests=friendRequests;
+    const friendDecisions=normalizeFriendDecisions(raw.friendDecisions);
+    if(friendDecisions.length)patch.friendDecisions=friendDecisions.slice(0,1);
     const scheduled=normalizeScheduled(raw.scheduledMessages);
     if(scheduled.length)patch.scheduledMessages=scheduled;
     const revealed=normalizeRevealed(raw.revealedPhones);
@@ -357,7 +361,7 @@
     const start = source.lastIndexOf(OPEN),first=source.indexOf(OPEN);
     // A malformed or oversized private envelope must never become visible
     // prose merely because its structured records could not be accepted.
-    const privateEnvelope=first>=0&&/"(?:privatePhone(?:Updates|Access)|igStories|igPosts)"/.test(source.slice(first));
+    const privateEnvelope=first>=0&&/"(?:privatePhone(?:Updates|Access)|igStories|igPosts|friendRequests|friendDecisions)"/.test(source.slice(first));
     const rejected=()=>({text:privateEnvelope?source.slice(0,first).trimEnd():source,patch:null});
     if(start<0||source.length-start>LIMIT+OPEN.length+CLOSE.length+8||(privateEnvelope&&first!==start))return rejected();
     const after = source.slice(start + OPEN.length);
@@ -377,6 +381,10 @@
         !xAliasPattern.test(normalizedId(t.authorHandle))));
       stripped=safe.length!==raw.tweets.length;
       if(stripped)raw={...raw,tweets:safe};
+    }
+    if(object(raw)&&Object.hasOwn(raw,'friendDecisions')){
+      // Only a verified player choice may create a relationship decision.
+      const {friendDecisions,...safe}=raw;raw=safe;stripped=true;
     }
     const patch = normalizePatch(raw);
     if (!patch&&!stripped) return rejected();
@@ -427,6 +435,55 @@
   }
   const IG_PROMPT='Instagram 已啟用時，NPC 在一般故事回合若確實公開發布限時動態，可附 igStories:[{id:"穩定新ID（英數_-）",authorId:"既有聯絡人ID，主要聯絡人無ID時用姓名",authorName:"對應姓名",visibility:"public",text:"公開限動文字",time:"故事時間",quote:"逐字引用正文中該姓名公開發布限時動態的敘述"}]。每輪最多兩則；不為填欄位編造活動，不代玩家發文，不使用私人內容或隱藏身份，不提供圖片網址。若本輪確實公開發布照片限動，且 quote 明確包含發布照片／圖片／相片的敘述，可選附 photoDescription（該照片的具體可見畫面，最多600字）。純文字限動不附；不額外呼叫模型或聲稱圖片已生成。正文只需呈現發布事實，不必揭露尚未閱讀的限動文字。收到【Instagram｜限動回覆：…】為玩家明確傳給該限動發布者的私人回覆，不是公開留言；其他 NPC 不自動知情，不代玩家續發訊息。';
   const IG_POST_PROMPT='若 NPC 在一般故事回合確實公開發布 Instagram 一般貼文（非限時動態），可附 igPosts，格式與 igStories 相同，但 quote 須逐字引用正文中該姓名公開發布貼文的敘述。最多兩則，不與限動重複，不代玩家發布；可選 photoDescription 只限正文確實公開發布照片的貼文。無發布事件時省略。';
+  function normalizeFriendDecisions(value){
+    const out=[];
+    for(const row of Array.isArray(value)?value.slice(-30):[]){
+      if(!object(row)||!['accept','decline'].includes(row.choice)||
+        !PhoneCore.normalizeFriendRequests([{id:row.id,name:row.name,quote:'decision'}]).length||
+        out.some(item=>item.id===row.id))continue;
+      out.push({id:row.id,name:row.name,choice:row.choice});
+    }
+    return out;
+  }
+  const friendChoiceText=(row,choice)=>'【KakaoTalk｜好友申請】'+(choice==='accept'?'接受':'拒絕')+'「'+row.name+'」的好友申請。';
+  function scopedFriendActivity(patch,display,prose,ordinary,user,prior,originalPatch){
+    if(!patch?.friendRequests&&!patch?.friendDecisions&&!prior?.friendRequests?.length&&!originalPatch?.friendDecisions?.length)return patch;
+    const {friendRequests,friendDecisions,...rest}=patch||{};
+    const decisions=normalizeFriendDecisions(prior?.friendDecisions);
+    const recorded=PhoneCore.normalizeFriendRequests(prior?.friendRequests);
+    const pending=recorded.filter(row=>!decisions.some(item=>item.id===row.id));
+    const available=pending.filter(row=>PhoneCore.friendAvailable(display,row));
+    const text=String(user?.content||'').trim();
+    let decision=null;
+    if(user?.role==='user'&&display?.apps?.includes('kakao')){
+      // Regenerating the reply retains only the verified original choice,
+      // never a new choice manufactured by the model.
+      const choices=originalPatch!==undefined&&originalPatch!==null?
+        normalizeFriendDecisions(originalPatch.friendDecisions):available.flatMap(row=>['accept','decline'].map(choice=>({id:row.id,name:row.name,choice})));
+      decision=choices.find(row=>text===friendChoiceText(row,row.choice))||null;
+      if(decision?.choice==='accept'&&!originalPatch&&((display.contacts||[]).length>=30||(display.threads||[]).length>=30))decision=null;
+    }
+    const proposed=ordinary&&!decision?PhoneCore.normalizeFriendRequests(friendRequests,2).filter(row=>
+      PhoneCore.friendAvailable(display,row)&&!recorded.some(old=>old.id===row.id||old.name===row.name)&&
+      !decisions.some(old=>old.id===row.id||old.name===row.name)&&typeof prose==='string'&&
+      row.quote.includes(row.name)&&/好友申請|好友邀請/.test(row.quote)&&prose.includes(row.quote)):[];
+    const accepted=proposed.slice(0,Math.max(0,30-pending.length));
+    // A pending applicant cannot also be silently installed as a contact
+    // or chat in the same reply. Preserve unrelated legacy phone updates.
+    const held=[...available,...accepted,...(decision?[decision]:[])];
+    if(!held.length&&!friendRequests&&!friendDecisions)return patch;
+    if(held.length){
+      const matches=(id,name)=>held.some(row=>id===row.id||name===row.name);
+      if(rest.contacts)rest.contacts=rest.contacts.filter(row=>!matches(row.id,row.name));
+      if(rest.threads)rest.threads=rest.threads.filter(row=>!held.some(item=>row.id===item.id||row.id===PhoneCore.friendThreadId(item.id)||row.id==='friend-request:'+item.id||row.name===item.name||
+        (row.participants||[]).includes(item.id)||(row.messages||[]).some(m=>matches(m.senderId,m.senderName))));
+      if(rest.chat)rest.chat=rest.chat.filter(row=>!matches(row.senderId,row.senderName));
+    }
+    if(accepted.length)rest.friendRequests=accepted;
+    if(decision)rest.friendDecisions=[decision];
+    return normalizePatch(rest);
+  }
+  const FRIEND_PROMPT='KakaoTalk 已啟用且一般故事回合中，只有 NPC 與玩家確實相識、並實際向此手機發出好友申請，才可選附 friendRequests:[{id:"新聯絡人穩定英數ID（最多48字）",name:"角色姓名",quote:"逐字引用本輪正文中該角色已發出好友申請的敘述",time:"故事時間"}]，每輪最多兩筆。出現在角色名單、世界書、開場介紹或同一地點不代表相識或申請；不得為填欄位而編造活動。申請未被玩家接受前，不把該人寫入 contacts、threads 或 chat。收到【KakaoTalk｜好友申請】接受／拒絕某人的明確玩家行動時，照其選擇延續故事；夜灣直接記錄決定，模型不輸出 friendDecisions、不重複新增對應聯絡人及聊天室、不代玩家傳訊。原本作者提供或已有劇情依據的聯絡人保持原行為，不要求所有作品重新申請。';
   function newNotifications(patch, sourceId) {
     const items=[];
     const add=(app,targetId,label)=>items.push({id:sourceId+':'+app+':'+targetId,app,targetId,label:String(label).slice(0,100),read:false});
@@ -440,6 +497,7 @@
     }
     for(const row of patch.igStories||[])add('instagram',row.id,'有新的限時動態');
     for(const row of patch.igPosts||[])add('instagram','post:'+row.id,'有新的 Instagram 貼文');
+    for(const row of patch.friendRequests||[])add('kakao','friend-request:'+row.id,'收到新的好友申請');
     if (patch.calls?.length) add('phone','','通話紀錄已更新');
     // Instagram currently presents scripted video overlays, not an inbox.
     // Overlay captions must not imply a new incoming call or message.
@@ -488,7 +546,28 @@
     const previousPosts=PhoneCore.normalizeIgPosts(prior.igPosts);
     const newPosts=(patch.igPosts||[]).filter(row=>!previousPosts.some(old=>old.id===row.id));
     if(previousPosts.length||newPosts.length)result.igPosts=bound([...previousPosts,...newPosts],40);
-    result.notifications = bound([...notifications(prior),...newNotifications({...patch,tweets:newTweets,igStories:newStories,igPosts:newPosts},id)],40);
+    const priorRequests=PhoneCore.normalizeFriendRequests(prior.friendRequests);
+    const priorDecisions=normalizeFriendDecisions(prior.friendDecisions);
+    const newRequests=(patch.friendRequests||[]).filter(row=>!priorRequests.some(old=>old.id===row.id||old.name===row.name)&&!priorDecisions.some(old=>old.id===row.id||old.name===row.name));
+    const requests=[...priorRequests,...newRequests];
+    const newDecisions=normalizeFriendDecisions(patch.friendDecisions).filter(row=>
+      priorRequests.some(item=>item.id===row.id&&item.name===row.name)&&!priorDecisions.some(item=>item.id===row.id));
+    const decisions=bound([...priorDecisions,...newDecisions],30);
+    while(requests.length>30){
+      const oldestResolved=requests.findIndex(row=>decisions.some(item=>item.id===row.id));
+      requests.splice(oldestResolved>=0?oldestResolved:0,1);
+    }
+    if(requests.length)result.friendRequests=requests;
+    if(decisions.length)result.friendDecisions=decisions;
+    // Only a stored, exact player acceptance materializes a contact and
+    // an empty private thread, with no invented greeting or media.
+    for(const row of newDecisions.filter(item=>item.choice==='accept')){
+      if((prior.contacts||[]).some(c=>c.id===row.id||c.name===row.name)||(prior.threads||[]).some(t=>t.id===PhoneCore.friendThreadId(row.id)))continue;
+      patch.contacts=[...(patch.contacts||[]),{id:row.id,name:row.name,avatar:''}];
+      patch.threads=[...(patch.threads||[]),{id:PhoneCore.friendThreadId(row.id),name:row.name,participants:[row.id],messages:[]}];
+    }
+    const resolved=new Set(newDecisions.map(row=>'friend-request:'+row.id));
+    result.notifications = bound([...notifications(prior).map(n=>n.app==='kakao'&&resolved.has(n.targetId)?{...n,read:true}:n),...newNotifications({...patch,tweets:newTweets,igStories:newStories,igPosts:newPosts,friendRequests:newRequests},id)],40);
     const privateRows=privatePhoneRecords(prior);
     // Take a snapshot of already-existing entries in the apps which the
     // story actually allowed the player to access. No new unlock state or
@@ -542,7 +621,8 @@
   }
   function mergeDisplay(card, overlay) {
     const base = PhoneCore?.normalize(card);
-    if (!base || !object(overlay) || overlay.version!==1) return base;
+    if(!base)return base;
+    if(!object(overlay)||overlay.version!==1){const {friendRequests,...original}=base;return original;}
     const pinned=Interactions?.pinnedSocialIds(base)||new Set();
     const seeds=base.tweets.filter(post=>pinned.has(post.id));
     const stream=[...base.tweets,...(Array.isArray(overlay.tweets)?overlay.tweets:[])];
@@ -552,6 +632,7 @@
       ...base,
       ...(Array.isArray(overlay.igStories)?{igStories:PhoneCore.normalizeIgStories(overlay.igStories)}:{}),
       ...(Array.isArray(overlay.igPosts)?{igPosts:PhoneCore.normalizeIgPosts(overlay.igPosts)}:{}),
+      ...(Array.isArray(overlay.friendRequests)?{friendRequests:PhoneCore.normalizeFriendRequests(overlay.friendRequests).filter(row=>!normalizeFriendDecisions(overlay.friendDecisions).some(item=>item.id===row.id))}:{friendRequests:undefined}),
       chat:bound([...base.chat,...(Array.isArray(overlay.chat)?overlay.chat:[])],150),
       tweets:seeds.length===80?seeds:tweets,
       calls:bound([...base.calls,...(Array.isArray(overlay.calls)?overlay.calls:[])],25),
@@ -809,5 +890,5 @@
     'photoOffer／xPhotoOffer 的 description 就是本輪直接供圖片模型使用的畫面描述（最多 600 字），不是一句模糊標題。依照片用途描述實際可見人物、當下服裝、姿勢／表情、地點、光線、拍攝視角與構圖；只取該 NPC 合理知道且願意分享的內容。沒有照片意願就不輸出，不另呼叫文字模型，也不虛構已生成圖片。',
     '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；KakaoTalk 玩家本輪送出的文字由夜灣直接記錄，不要重複寫入 from=me；本輪實際送出的每一則角色私訊都要完整放在對應聊天室，不能只將部分回覆寫入手機資料。玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
-  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,IG_PROMPT,IG_POST_PROMPT,scopedIgStories,igPhotoRef,groupPhotoTarget,withDMPlayerMessage,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows,xAliasFromHistory,xAliasAvailable});
+  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,IG_PROMPT,IG_POST_PROMPT,FRIEND_PROMPT,friendChoiceText,scopedFriendActivity,scopedIgStories,igPhotoRef,groupPhotoTarget,withDMPlayerMessage,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows,xAliasFromHistory,xAliasAvailable});
 });
