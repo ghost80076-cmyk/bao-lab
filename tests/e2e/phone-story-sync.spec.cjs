@@ -274,7 +274,7 @@ test('X renders separate NPC accounts and a reply thread, and routes player repl
     window.__xSent.push(document.getElementById('user-input').value);
   };});
   await page.locator('[data-phone-form="x-reply"] textarea').fill('我也在現場');
-  await page.locator('[data-phone-form="x-reply"] button').click();
+  await page.locator('[data-phone-form="x-reply"] button[type=submit]').click();
   expect(await page.evaluate(()=>window.__xSent)).toEqual([expect.stringContaining('｜回覆 ID：festival-1】')]);
   expect((await page.evaluate(()=>window.__xSent[0]))).toContain('我也在現場');
   await expect(page.locator('#bao-phone-stage')).toHaveCount(0);
@@ -294,12 +294,12 @@ test('X read state rolls back when story saving fails',async({page})=>{
   await page.locator('.bp-apps .bp-icon-x').click();
   await page.evaluate(()=>{App.saveStory=()=>false;});
   await page.locator('[data-phone-action="x-post:new-post"]').click();
-  // A failed read-state save must leave the player on the feed. The new
-  // independent public-post composer is allowed there, but not a reply form.
+  // A failed read-state save must leave the player on the feed.
   await expect(page.locator('[data-phone-form="x-reply"]')).toHaveCount(0);
   await expect(page.getByLabel('回覆 X 貼文')).toHaveCount(0);
   await expect(page.locator('[data-phone-action="x-post:new-post"]')).toBeVisible();
-  await expect(page.locator('[data-phone-form="x-publish"]')).toBeVisible();
+  await expect(page.locator('[data-phone-form="x-publish"]')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'發文',exact:true})).toBeVisible();
   const after=await page.evaluate(()=>GameState.current.phoneInteractions?.read || []);
   expect(after).not.toContain('x:new-post');
 });
@@ -718,20 +718,49 @@ test('public text replies and root posts use explicit X intent without media hel
   await page.locator('[data-phone-form="x-reply"] button[type=submit]').click();
   await expect(page.locator('.bao-phone-overlay')).toHaveCount(0);
   await openX();
-  await page.locator('[data-phone-form="x-publish"] textarea').fill('我去散步');
+  await page.getByRole('button',{name:'發文',exact:true}).click();
+  const draft=page.getByLabel('發布 X 貼文');
+  await draft.fill('我去散步');
+  await page.evaluate(()=>BAOPhoneUI.refreshFromState());
+  await expect(draft).toHaveValue('我去散步');
+  await expect(draft).toBeFocused();
   await page.locator('[data-phone-form="x-publish"] button[type=submit]').click();
   await expect(page.locator('.bao-phone-overlay')).toHaveCount(0);
-  const result=await page.evaluate(()=>{
+  const result=await page.evaluate(async()=>{
     const messages=window.__publicTextSends.map(content=>BAOPhoneStoryCore.xPlayerIntent({role:'user',content}));
     const latest=Chat.messages.at(-1);
     BAOStoryReader.addVariant(latest,'角色稍後才看到。','regenerate');
-    return {messages,tweets:GameState.current.phoneUI.tweets.filter(t=>t.from==='me'),
+    // Match the real revision lifecycle before reopening the phone. A direct
+    // addVariant alone leaves its reconciliation pending until the next save.
+    // Keep this synthetic test independent of external model requests.
+    const send=API.send;
+    let saved;
+    try {
+      API.send=async()=>({text:'{}',usage:{}});
+      saved=App.saveStory(false);
+      await BAOStoryRevisionState.whenIdle();
+    } finally { API.send=send; }
+    App.renderChatShell(false);
+    return {saved,messages,tweets:GameState.current.phoneUI.tweets.filter(t=>t.from==='me'),
       variant:latest.variants[latest.activeVariant].phonePatch};
   });
+  expect(result.saved).toBe(true);
   expect(result.messages).toHaveLength(2);
   expect(result.messages.map(m=>[m.replyTo,m.text])).toEqual([['daily-root','今天也下雨了'],['','我去散步']]);
   expect(result.tweets.map(t=>[t.id,t.replyTo,t.text])).toEqual(result.messages.map(m=>[m.id,m.replyTo,m.text]));
   expect(result.variant.tweets[0].id).toBe(result.messages[1].id);
+  await openX();
+  await page.getByRole('button',{name:'個人資料',exact:true}).click();
+  await expect(page.locator('.bp-tweet')).toHaveCount(2);
+  await expect(page.locator('.bp-x')).not.toContainText('雨港的日常');
+  await page.locator('.bp-tweet').filter({hasText:'我去散步'}).locator('.bp-x-open').click();
+  await expect(page.locator('.bp-x .bp-app-header')).toContainText('貼文與回覆');
+  await expect(page.locator('.bp-x .bp-tweet')).toContainText('我去散步');
+  await page.goBack();
+  await expect(page.locator('.bp-x-profile')).toBeVisible();
+  await page.getByRole('button',{name:'返回',exact:true}).click();
+  await expect(page.locator('.bp-x')).toContainText('雨港的日常');
+  expect(await page.evaluate(()=>window.__publicTextSends.length)).toBe(2);
 });
 
 test('story social accounts browse only visible posts of the selected explicit identity',async({page})=>{
@@ -1052,7 +1081,12 @@ test('player can explicitly reply with a story-only anonymous account and reuse 
   expect(state.intents[0].authorHandle).toMatch(/^@night_[a-f0-9]{12}$/);
   expect(state.intents[1].authorHandle).toBe(state.intents[0].authorHandle);
   expect(state.posts.map(t=>t.authorHandle)).toEqual(state.intents.map(t=>t.authorHandle));
-  await openX();await overlay.locator('[data-phone-action="x-post:public-root"]').click();
+  await openX();
+  await overlay.getByRole('button',{name:'個人資料',exact:true}).click();
+  await expect(overlay.locator('.bp-tweet')).toHaveCount(0);
+  await expect(overlay).not.toContainText(state.intents[0].authorHandle);
+  await overlay.getByRole('button',{name:'返回',exact:true}).click();
+  await overlay.locator('[data-phone-action="x-post:public-root"]').click();
   await expect(overlay.locator('.bp-x-comment')).toHaveCount(2);
   await expect(overlay.locator('.bp-x-comment').first()).toContainText('匿名使用者');
   await expect(overlay.locator('.bp-x-comment').first()).not.toContainText('玩家真名');

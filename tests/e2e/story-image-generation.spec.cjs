@@ -251,7 +251,7 @@ test('X photo exchange publishes only explicit public attachments and NPC confir
  await page.locator('.bp-dm-photo-controls input[type=file]').setInputFiles({name:'public.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  await expect(page.getByAltText('待公開發布的 X 照片')).toBeVisible();
  await expect(page.locator('.bp-dm-photo-controls')).toContainText('故事內公開 X 留言');
- await page.getByRole('button',{name:'傳送至故事',exact:true}).click();
+ await page.getByRole('button',{name:'回覆',exact:true}).click();
  await expect(page.getByAltText('你公開發布的 X 照片')).toBeVisible();
  expect(vision.filter(body=>body.messages?.some(m=>Array.isArray(m.content)&&m.content.some(p=>p.type==='image_url')))).toHaveLength(1);
  const offer=page.getByRole('button',{name:'查看公開照片提議'});
@@ -287,11 +287,12 @@ test('X photo exchange root publication does not depend on model echo',async({pa
  });
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
  await page.locator('[data-phone-action="app:x"]').first().click();
+ await page.getByRole('button',{name:'發文',exact:true}).click();
  await page.getByLabel('發布 X 貼文').fill('分享今天的晚餐');
  const png=await page.evaluate(()=>document.createElement('canvas').toDataURL('image/png').split(',')[1]);
  await page.locator('.bp-dm-photo-controls input[type=file]').setInputFiles({name:'dinner.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  await expect(page.getByAltText('待公開發布的 X 照片')).toBeVisible();
- await page.getByRole('button',{name:'發布至故事內 X'}).click();
+ await page.getByRole('button',{name:'發布',exact:true}).click();
  await expect(page.locator('.bp-tweet').filter({hasText:'分享今天的晚餐'}).getByAltText('你公開發布的 X 照片')).toBeVisible();
  expect(await page.evaluate(()=>GameState.current.phoneUI.tweets.filter(t=>t.from==='me').map(t=>t.text))).toEqual(['分享今天的晚餐']);
 });

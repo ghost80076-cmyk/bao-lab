@@ -77,6 +77,23 @@ test('X, video call and Spotify remain purely optional interactive surfaces',asy
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-x').click();
   await expect(page.locator('.bp-tweet')).toContainText('오늘은 맑음');
+  await expect(page.locator('.bp-x-profile')).toHaveCount(0);
+  await expect(page.locator('[data-phone-form="x-publish"]')).toHaveCount(0);
+  const checkX=async view=>{
+    for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[1280,800]]){
+      await page.setViewportSize({width,height});
+      const area=page.locator('.bp-x .bp-app-page');
+      expect(await area.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+      await page.screenshot({path:'test-results/phone-x-'+view+'-'+width+'.png',animations:'disabled'});
+    }
+  };
+  await checkX('feed');
+  await page.getByRole('button',{name:'發文',exact:true}).click();
+  await expect(page.locator('[data-phone-form="x-publish"]')).toBeVisible();
+  await expect(page.locator('[data-phone-form="x-publish"]').getByRole('button',{name:'附照片'})).toBeVisible();
+  await checkX('compose');
+  await page.getByRole('button',{name:'返回',exact:true}).click();
+  await expect(page.locator('.bp-tweet')).toContainText('오늘은 맑음');
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-instagram').click();
   await expect(page.locator('.bp-ig-home')).toBeVisible();
@@ -612,6 +629,9 @@ test('Phone owner, legacy caller and X profile never share an inferred portrait'
   await expect(page.locator('.bp-profile-avatar')).toHaveClass(/bp-image-fallback/);
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-x').click();
+  await expect(page.locator('.bp-x-profile')).toHaveCount(0);
+  await expect(page.locator('[data-phone-form="x-publish"]')).toHaveCount(0);
+  await page.getByRole('button',{name:'個人資料',exact:true}).click();
   await expect(page.locator('.bp-x-profile')).toContainText('@fiction');
   await expect(page.locator('.bp-x-profile')).toContainText('Player');
   await expect(page.locator('.bp-x-profile img')).toHaveCount(0);
@@ -629,6 +649,7 @@ test('Phone owner, legacy caller and X profile never share an inferred portrait'
   expect(await owner.locator('img').getAttribute('src')).not.toBe(await contact.locator('img').getAttribute('src'));
   await page.locator('.bp-home-handle').click();
   await page.locator('.bp-apps .bp-icon-x').click();
+  await page.getByRole('button',{name:'個人資料',exact:true}).click();
   await expect(page.locator('.bp-x-profile')).toContainText('Player');
   await expect(page.locator('.bp-x-profile')).toContainText('@player');
   await expect(page.locator('.bp-x-profile img')).toHaveAttribute('src',await page.evaluate(()=>GameState.current.config.persona.avatar));
