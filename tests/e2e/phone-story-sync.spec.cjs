@@ -726,13 +726,25 @@ test('public text replies and root posts use explicit X intent without media hel
   await expect(draft).toBeFocused();
   await page.locator('[data-phone-form="x-publish"] button[type=submit]').click();
   await expect(page.locator('.bao-phone-overlay')).toHaveCount(0);
-  const result=await page.evaluate(()=>{
+  const result=await page.evaluate(async()=>{
     const messages=window.__publicTextSends.map(content=>BAOPhoneStoryCore.xPlayerIntent({role:'user',content}));
     const latest=Chat.messages.at(-1);
     BAOStoryReader.addVariant(latest,'角色稍後才看到。','regenerate');
-    return {messages,tweets:GameState.current.phoneUI.tweets.filter(t=>t.from==='me'),
+    // Match the real revision lifecycle before reopening the phone. A direct
+    // addVariant alone leaves its reconciliation pending until the next save.
+    // Keep this synthetic test independent of external model requests.
+    const send=API.send;
+    let saved;
+    try {
+      API.send=async()=>({text:'{}',usage:{}});
+      saved=App.saveStory(false);
+      await BAOStoryRevisionState.whenIdle();
+    } finally { API.send=send; }
+    App.renderChatShell(false);
+    return {saved,messages,tweets:GameState.current.phoneUI.tweets.filter(t=>t.from==='me'),
       variant:latest.variants[latest.activeVariant].phonePatch};
   });
+  expect(result.saved).toBe(true);
   expect(result.messages).toHaveLength(2);
   expect(result.messages.map(m=>[m.replyTo,m.text])).toEqual([['daily-root','今天也下雨了'],['','我去散步']]);
   expect(result.tweets.map(t=>[t.id,t.replyTo,t.text])).toEqual(result.messages.map(m=>[m.id,m.replyTo,m.text]));
@@ -742,6 +754,8 @@ test('public text replies and root posts use explicit X intent without media hel
   await expect(page.locator('.bp-tweet')).toHaveCount(2);
   await expect(page.locator('.bp-x')).not.toContainText('雨港的日常');
   await page.locator('.bp-tweet').filter({hasText:'我去散步'}).locator('.bp-x-open').click();
+  await expect(page.locator('.bp-x .bp-app-header')).toContainText('貼文與回覆');
+  await expect(page.locator('.bp-x .bp-tweet')).toContainText('我去散步');
   await page.goBack();
   await expect(page.locator('.bp-x-profile')).toBeVisible();
   await page.getByRole('button',{name:'返回',exact:true}).click();
