@@ -44,7 +44,7 @@
   const scopedActivity=(patch,user,prose,voiceScope)=>{
     const ordinary=user?.role==='user'&&!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(user.content||'').trim())&&!voiceScope;
     let candidate=scopedPresence(patch);
-    if(candidate?.igStories)candidate=Core.scopedIgStories(candidate,inspectionDisplay(),prose,ordinary,GameState.current?.phoneUI);
+    if(candidate?.igStories||candidate?.igPosts)candidate=Core.scopedIgStories(candidate,inspectionDisplay(),prose,ordinary,GameState.current?.phoneUI);
     if(candidate?.revealedPhones||candidate?.privatePhoneUpdates||candidate?.privatePhoneAccess){
       const display=inspectionDisplay(),overlay=GameState.current?.phoneUI;
       candidate=Core.visibleRevealed(candidate,display,prose,ordinary,user,overlay);
@@ -140,7 +140,7 @@
       const targets=scheduleTargets();
       const visible=window.BAOPhoneInteractionCore?.forPrompt(display,state?.phoneInteractions);
       const observed=Core.revealedIndex(state?.phoneUI,visible);
-      return text + '\n\n' + Core.PROMPT + (display?.apps.includes('instagram')?'\n'+Core.IG_PROMPT:'') +
+      return text + '\n\n' + Core.PROMPT + (display?.apps.includes('instagram')?'\n'+Core.IG_PROMPT+'\n'+Core.IG_POST_PROMPT:'') +
         (detail ? '\n\n【本輪人物覆寫】\n'+detail : '')+
         (targets.length?'\n\n【可引用的日程手機活動】（僅 ID 對應，非事件已發生）\n'+JSON.stringify(targets.map(({actor,...row})=>row)):'')+
         (observed.length?'\n\n【已查看角色手機紀錄索引】（僅 ID，非持續查看權限）\n'+JSON.stringify(observed):'');
