@@ -1541,7 +1541,7 @@
       if(row.visibility==='public'){
         const comments=$('section','bp-ig-comments');comments.setAttribute('aria-label','留言');
         const display=Puzzles?.forPrompt(config,ownerState?.phoneInteractions)||config;
-        const rows=[...Core.visibleIgComments(display,row),...Core.visibleIgNpcComments(display,row)];
+        const rows=Core.orderedIgComments(display,row);
         comments.append($('h3','','留言'));
         for(const comment of rows){
           const line=$('div','bp-ig-comment');
