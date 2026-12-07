@@ -143,7 +143,8 @@
       if(!obj(row)||!storyId(row.id)||row.id.length>64||
         typeof row.quote!=='string'||!row.quote.trim()||row.quote.length>300||out.some(r=>r.id===row.id))continue;
       const fingerprint=typeof row.fingerprint==='string'&&row.fingerprint.length<=1800?row.fingerprint:'';
-      out.push({id:row.id,quote:row.quote,fingerprint});
+      const voicemail=typeof row.voicemail==='string'&&row.voicemail.trim()&&row.voicemail.length<=600?row.voicemail.trim():'';
+      out.push({id:row.id,quote:row.quote,fingerprint,...(voicemail?{voicemail}:{})});
       if(out.length>=max)break;
     }
     return out;
