@@ -1354,3 +1354,39 @@ test('X likes update only the selected control, persist locally and never send a
   await expect(like).toHaveText('5');
   expect(await page.evaluate(()=>window.__likeSends)).toBe(0);
 });
+
+test('X reposts preserve the original author and are reversible without extra requests',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await ready(page);
+  await page.evaluate(({OPEN,CLOSE})=>{
+    Chat.add('user','繼續故事');
+    Chat.add('assistant','林曼發布了貼文。'+OPEN+JSON.stringify({tweets:[{id:'repost-test',authorId:'npc-a',authorName:'林曼',authorHandle:'@lin',text:'今日街景',likes:'5',reposts:'3'}]})+CLOSE);
+    App.saveStory(false);
+    window.__repostSends=0;App.sendMessage=()=>{window.__repostSends++;};
+  },{OPEN,CLOSE});
+  const openX=async()=>{
+    await page.locator('#bao-phone-launch').click();
+    await page.locator('.bp-home-handle').click();
+    await page.locator('.bp-apps .bp-icon-x').click();
+  };
+  await openX();
+  const control=page.locator('[data-phone-action="x-repost:repost-test"]');
+  const like=page.locator('[data-phone-action="x-like:repost-test"]');
+  const card=page.locator('.bp-tweet').filter({hasText:'今日街景'});
+  await expect(control).toHaveText('3');
+  await control.click();
+  await expect(control).toHaveAttribute('aria-pressed','true');
+  await expect(control).toHaveText('4');
+  await expect(card.locator('.bp-x-repost-note')).toBeVisible();
+  await expect(card).toContainText('@lin');
+  await expect(like).toHaveText('5');
+  expect(await page.evaluate(()=>window.__repostSends)).toBe(0);
+  await page.screenshot({path:'test-results/phone-x-repost-390.png'});
+  await page.locator('[data-phone-action="close"]').first().click();
+  await openX();
+  await expect(control).toHaveAttribute('aria-pressed','true');
+  await control.click();
+  await expect(control).toHaveText('3');
+  await expect(card.locator('.bp-x-repost-note')).toBeHidden();
+  expect(await page.evaluate(()=>window.__repostSends)).toBe(0);
+});
