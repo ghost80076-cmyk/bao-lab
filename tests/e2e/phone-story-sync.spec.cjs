@@ -1053,7 +1053,12 @@ test('player can explicitly reply with a story-only anonymous account and reuse 
   expect(state.intents[0].authorHandle).toMatch(/^@night_[a-f0-9]{12}$/);
   expect(state.intents[1].authorHandle).toBe(state.intents[0].authorHandle);
   expect(state.posts.map(t=>t.authorHandle)).toEqual(state.intents.map(t=>t.authorHandle));
-  await openX();await overlay.locator('[data-phone-action="x-post:public-root"]').click();
+  await openX();
+  await overlay.getByRole('button',{name:'個人資料',exact:true}).click();
+  await expect(overlay.locator('.bp-tweet')).toHaveCount(0);
+  await expect(overlay).not.toContainText(state.intents[0].authorHandle);
+  await overlay.getByRole('button',{name:'返回',exact:true}).click();
+  await overlay.locator('[data-phone-action="x-post:public-root"]').click();
   await expect(overlay.locator('.bp-x-comment')).toHaveCount(2);
   await expect(overlay.locator('.bp-x-comment').first()).toContainText('匿名使用者');
   await expect(overlay.locator('.bp-x-comment').first()).not.toContainText('玩家真名');
