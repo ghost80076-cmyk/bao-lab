@@ -342,7 +342,7 @@
         const title=field('圖片標題');title.input.value=dm?dm.offer.description.slice(0,100):snapshot.kind==='selfie'?`${snapshot.characterName}的照片`:'故事場景';
         const story=check('加入指定回覆的故事畫面'),phone=check('加入本章 Phone 相簿');story.input.checked=true;
         const autoDeliver=!!dm&&!dm.x&&!dm.ig;
-         const save=button(dm?(dm.x?'確認發布至 X':dm.ig?'保存限動照片':'重試保存照片'):'保存圖片',async()=>{
+         const save=button(dm?(dm.x?'確認發布至 X':dm.ig?(dm.igPost?'保存貼文照片':'保存限動照片'):'重試保存照片'):'保存圖片',async()=>{
           save.disabled=true;
           try{if(!sameScope(current))throw new Error('故事已改變，請下載圖片後在正確故事匯入。');
             if(dm && !dm.valid())throw new Error('分享位置或照片提議已改變。');
