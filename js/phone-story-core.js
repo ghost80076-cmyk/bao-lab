@@ -295,6 +295,8 @@
     }
     const igStories=PhoneCore.normalizeIgStories(raw.igStories,2);
     if(igStories.length)patch.igStories=igStories;
+    const igPosts=PhoneCore.normalizeIgPosts(raw.igPosts,2);
+    if(igPosts.length)patch.igPosts=igPosts;
     const scheduled=normalizeScheduled(raw.scheduledMessages);
     if(scheduled.length)patch.scheduledMessages=scheduled;
     const revealed=normalizeRevealed(raw.revealedPhones);
@@ -355,7 +357,7 @@
     const start = source.lastIndexOf(OPEN),first=source.indexOf(OPEN);
     // A malformed or oversized private envelope must never become visible
     // prose merely because its structured records could not be accepted.
-    const privateEnvelope=first>=0&&/"(?:privatePhone(?:Updates|Access)|igStories)"/.test(source.slice(first));
+    const privateEnvelope=first>=0&&/"(?:privatePhone(?:Updates|Access)|igStories|igPosts)"/.test(source.slice(first));
     const rejected=()=>({text:privateEnvelope?source.slice(0,first).trimEnd():source,patch:null});
     if(start<0||source.length-start>LIMIT+OPEN.length+CLOSE.length+8||(privateEnvelope&&first!==start))return rejected();
     const after = source.slice(start + OPEN.length);
@@ -387,22 +389,30 @@
   function notifications(overlay) {
     if (!object(overlay) || overlay.version !== 1) return [];
     return bound(overlay.notifications,40).filter(item => object(item) && noticeApps.includes(item.app) && typeof item.id === 'string').map(item => ({
-      id:item.id.slice(0,220), app:item.app, targetId:String(item.targetId || '').slice(0,80),
+      id:item.id.slice(0,220), app:item.app, targetId:String(item.targetId || '').slice(0,item.app==='instagram'&&String(item.targetId||'').startsWith('post:')?85:80),
       label:String(item.label || '新動態').slice(0,100), read:item.read === true
     }));
   }
   function scopedIgStories(patch,display,prose,ordinary,prior){
-    if(!patch?.igStories)return patch;
-    const {igStories,...rest}=patch;
-    const known=new Set(PhoneCore.normalizeIgStories(prior?.igStories).map(row=>row.id));
-    const accepted=ordinary?PhoneCore.visibleIgStories({...display,igStories}).filter(row=>
-      !known.has(row.id)&&row.quote.includes(row.authorName)&&row.quote.includes('公開')&&row.quote.includes('限時動態')&&
-      typeof prose==='string'&&prose.includes(row.quote)):[];
-    return accepted.length?{...rest,igStories:accepted}:Object.keys(rest).length?rest:null;
+    if(!patch?.igStories&&!patch?.igPosts)return patch;
+    const {igStories,igPosts,...rest}=patch;
+    for(const [key,rows,visible,publication] of [
+      ['igStories',igStories,PhoneCore.visibleIgStories,'限時動態'],
+      ['igPosts',igPosts,PhoneCore.visibleIgPosts,'貼文']
+    ]){
+      const known=new Set(PhoneCore.normalizeIgStories(prior?.[key]).map(row=>row.id));
+      const accepted=ordinary?visible({...display,[key]:rows}).filter(row=>
+        !known.has(row.id)&&row.quote.includes(row.authorName)&&row.quote.includes('公開')&&row.quote.includes(publication)&&
+        (key!=='igPosts'||!row.quote.includes('限時動態'))&&
+        typeof prose==='string'&&prose.includes(row.quote)):[];
+      if(accepted.length)rest[key]=accepted;
+    }
+    return Object.keys(rest).length?rest:null;
   }
   // A visualized story photo must belong to the exact accepted public
   // publication and selected source reply, not another phone or variant.
-  function igPhotoRef(row,messages){
+  function igPhotoRef(row,messages,kind='story'){
+    const post=kind==='post';
     const photo=PhoneCore.normalizeIgStories([row],1)[0];
     if(!photo?.photoDescription||!Array.isArray(messages))return null;
     const signature=JSON.stringify([photo.authorId,photo.authorName,photo.id,photo.text,photo.quote,photo.time,photo.photoDescription]);
@@ -410,12 +420,13 @@
       if(message?.role!=='assistant'||typeof message.id!=='string'||!message.id)continue;
       const selected=message.variants?.[message.activeVariant||0];
       const patch=selected?selected.phonePatch:message.phonePatch;
-      if(PhoneCore.normalizeIgStories(patch?.igStories).some(item=>JSON.stringify([item.authorId,item.authorName,item.id,item.text,item.quote,item.time,item.photoDescription])===signature))
-        return {messageId:message.id,key:JSON.stringify(['ig-story-photo',photo.authorId,photo.id]),signature};
+      if(PhoneCore.normalizeIgStories(post?patch?.igPosts:patch?.igStories).some(item=>JSON.stringify([item.authorId,item.authorName,item.id,item.text,item.quote,item.time,item.photoDescription])===signature))
+        return {messageId:message.id,key:JSON.stringify([post?'ig-post-photo':'ig-story-photo',photo.authorId,photo.id]),signature};
     }
     return null;
   }
   const IG_PROMPT='Instagram 已啟用時，NPC 在一般故事回合若確實公開發布限時動態，可附 igStories:[{id:"穩定新ID（英數_-）",authorId:"既有聯絡人ID，主要聯絡人無ID時用姓名",authorName:"對應姓名",visibility:"public",text:"公開限動文字",time:"故事時間",quote:"逐字引用正文中該姓名公開發布限時動態的敘述"}]。每輪最多兩則；不為填欄位編造活動，不代玩家發文，不使用私人內容或隱藏身份，不提供圖片網址。若本輪確實公開發布照片限動，且 quote 明確包含發布照片／圖片／相片的敘述，可選附 photoDescription（該照片的具體可見畫面，最多600字）。純文字限動不附；不額外呼叫模型或聲稱圖片已生成。正文只需呈現發布事實，不必揭露尚未閱讀的限動文字。收到【Instagram｜限動回覆：…】為玩家明確傳給該限動發布者的私人回覆，不是公開留言；其他 NPC 不自動知情，不代玩家續發訊息。';
+  const IG_POST_PROMPT='若 NPC 在一般故事回合確實公開發布 Instagram 一般貼文（非限時動態），可附 igPosts，格式與 igStories 相同，但 quote 須逐字引用正文中該姓名公開發布貼文的敘述。最多兩則，不與限動重複，不代玩家發布；可選 photoDescription 只限正文確實公開發布照片的貼文。無發布事件時省略。';
   function newNotifications(patch, sourceId) {
     const items=[];
     const add=(app,targetId,label)=>items.push({id:sourceId+':'+app+':'+targetId,app,targetId,label:String(label).slice(0,100),read:false});
@@ -428,6 +439,7 @@
       add('x',tweet.id,tweet.replyTo?'有新的留言':'有新的貼文');
     }
     for(const row of patch.igStories||[])add('instagram',row.id,'有新的限時動態');
+    for(const row of patch.igPosts||[])add('instagram','post:'+row.id,'有新的 Instagram 貼文');
     if (patch.calls?.length) add('phone','','通話紀錄已更新');
     // Instagram currently presents scripted video overlays, not an inbox.
     // Overlay captions must not imply a new incoming call or message.
@@ -473,7 +485,10 @@
     const previousStories=PhoneCore.normalizeIgStories(prior.igStories);
     const newStories=(patch.igStories||[]).filter(row=>!previousStories.some(old=>old.id===row.id));
     if(previousStories.length||newStories.length)result.igStories=bound([...previousStories,...newStories],40);
-    result.notifications = bound([...notifications(prior),...newNotifications({...patch,tweets:newTweets,igStories:newStories},id)],40);
+    const previousPosts=PhoneCore.normalizeIgPosts(prior.igPosts);
+    const newPosts=(patch.igPosts||[]).filter(row=>!previousPosts.some(old=>old.id===row.id));
+    if(previousPosts.length||newPosts.length)result.igPosts=bound([...previousPosts,...newPosts],40);
+    result.notifications = bound([...notifications(prior),...newNotifications({...patch,tweets:newTweets,igStories:newStories,igPosts:newPosts},id)],40);
     const privateRows=privatePhoneRecords(prior);
     // Take a snapshot of already-existing entries in the apps which the
     // story actually allowed the player to access. No new unlock state or
@@ -536,6 +551,7 @@
     const input = {
       ...base,
       ...(Array.isArray(overlay.igStories)?{igStories:PhoneCore.normalizeIgStories(overlay.igStories)}:{}),
+      ...(Array.isArray(overlay.igPosts)?{igPosts:PhoneCore.normalizeIgPosts(overlay.igPosts)}:{}),
       chat:bound([...base.chat,...(Array.isArray(overlay.chat)?overlay.chat:[])],150),
       tweets:seeds.length===80?seeds:tweets,
       calls:bound([...base.calls,...(Array.isArray(overlay.calls)?overlay.calls:[])],25),
@@ -793,5 +809,5 @@
     'photoOffer／xPhotoOffer 的 description 就是本輪直接供圖片模型使用的畫面描述（最多 600 字），不是一句模糊標題。依照片用途描述實際可見人物、當下服裝、姿勢／表情、地點、光線、拍攝視角與構圖；只取該 NPC 合理知道且願意分享的內容。沒有照片意願就不輸出，不另呼叫文字模型，也不虛構已生成圖片。',
     '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；KakaoTalk 玩家本輪送出的文字由夜灣直接記錄，不要重複寫入 from=me；本輪實際送出的每一則角色私訊都要完整放在對應聊天室，不能只將部分回覆寫入手機資料。玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
-  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,IG_PROMPT,scopedIgStories,igPhotoRef,groupPhotoTarget,withDMPlayerMessage,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows,xAliasFromHistory,xAliasAvailable});
+  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,IG_PROMPT,IG_POST_PROMPT,scopedIgStories,igPhotoRef,groupPhotoTarget,withDMPlayerMessage,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows,xAliasFromHistory,xAliasAvailable});
 });
