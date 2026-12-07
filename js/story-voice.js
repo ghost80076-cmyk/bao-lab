@@ -1415,7 +1415,7 @@
  }
  // A call uses the existing story transport and shared voice playback. No
  // continuous microphone, additional RP model, or background conversation.
- function openCall({target,active:targetActive,draftClear,refreshPhone,realtimeContext,closePhone}){
+ function openCall({target,portrait,active:targetActive,draftClear,refreshPhone,realtimeContext,closePhone}){
    if(active||target.group||!inStory()||App.__requestPending||!targetActive()||!draftClear())return;
    cancelQuickInput();
    const current=scope(),sourceInput=document.getElementById('user-input'),focus=document.activeElement;
@@ -1538,12 +1538,23 @@
    autoSend.input.addEventListener('change',()=>{transcript.open=!autoSend.input.checked||!!draft.input.value.trim();});
    const hangup=btn('掛斷',finish);hangup.className='yoru-call-hangup';
    const header=el('div');header.className='yoru-call-header';header.append(title,hangup);
-   const settings=el('details');settings.append(el('summary','通話設定'),language.wrap,autoPlay.wrap,el('p','逐字稿送往原故事模型，依原模型計費。掛斷停止錄音與播放，已送出的回合仍可能完成。未送出的逐字稿會捨棄。'));
-   const avatar=el('div',String(target.name||'角色').slice(0,1));avatar.className='yoru-call-avatar';avatar.setAttribute('aria-hidden','true');
-   const transcript=el('details');transcript.className='yoru-call-transcript';transcript.append(el('summary','逐字稿與手動輸入'),draft.wrap);transcript.open=true;
+   const settings=el('details');settings.append(el('summary','通話設定'),language.wrap,autoSend.wrap,autoPlay.wrap,el('p','逐字稿送往原故事模型，依原模型計費。掛斷停止錄音與播放，已送出的回合仍可能完成。未送出的逐字稿會捨棄。'));
+   for(const choice of [micConsent,autoSend,autoPlay]){
+     choice.wrap.classList.add('yoru-call-choice');choice.wrap.prepend(choice.input);
+   }
+   const initial=String(target.name||'角色').slice(0,1);
+   const avatar=el('div',initial);avatar.className='yoru-call-avatar';avatar.setAttribute('aria-hidden','true');
+   const url=window.BAOPhoneUICore?.media(portrait);
+   if(url){
+     const picture=el('img');picture.alt='';picture.addEventListener('error',()=>{avatar.textContent=initial;},{once:true});
+     avatar.replaceChildren(picture);picture.src=url;
+   }
+   const transcript=el('details');transcript.className='yoru-call-transcript';transcript.append(el('summary','文字與通話紀錄'),draft.wrap);
    answer.className='yoru-call-answer';
    const controls=el('div');controls.className='yoru-call-actions';controls.append(send,replay,btn('停止播放',()=>{stopSequence();report('已停止播放。');}));
-   const legacy=el('div');legacy.append(status,el('p','輪流語音對話 · 不是持續即時音訊通話。'),micConsent.wrap,autoSend.wrap,hold,transcript,controls,answer,settings);
+   transcript.append(controls,answer);
+   const modeHint=el('p','按住說話，角色會逐句回覆。');modeHint.className='yoru-call-mode-hint';
+   const legacy=el('div');legacy.className='yoru-call-legacy';legacy.append(status,modeHint,micConsent.wrap,hold,transcript,settings);
    if(!Recognition)legacy.append(el('p','此瀏覽器不支援語音辨識，仍可使用鍵盤語音輸入或直接打字。'));
    modal.append(header,avatar);
    realtime=window.BAOStoryRealtimeCallUI?.mount({host:modal,legacy,target,context:realtimeContext,
