@@ -190,6 +190,6 @@
     const scoped=scopedActivity(candidate,preceding,parsed.text,voiceScope);
     const retained=voiceScope?scoped:retainDM(scoped,preceding,originalPatch);
     const ordinary=preceding?.role==='user'&&!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(preceding.content||'').trim())&&!voiceScope;
-    return {...parsed,patch:voiceScope?retained:Core.scopedFriendActivity(retained,Core.mergeDisplay(activePhone(),GameState.current?.phoneUI),parsed.text,ordinary,preceding,GameState.current?.phoneUI,originalPatch)};
+    return {...parsed,patch:voiceScope?retained:Core.scopedFriendActivity(retained,Core.mergeDisplay(activePhone(),GameState.current?.phoneUI),parsed.text,ordinary,preceding,GameState.current?.phoneUI,originalPatch??{})};
   }});
 })();
