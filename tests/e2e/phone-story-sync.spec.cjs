@@ -1317,3 +1317,40 @@ test('friend requests stay on the existing phone and only explicit choices estab
   await expect(page.locator('.bp-friend').filter({hasText:'阿青'})).toBeVisible();
   await expect(page.locator('.bp-friend').filter({hasText:'阿禾'})).toHaveCount(0);
 });
+
+test('X likes update only the selected control, persist locally and never send a model request',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await ready(page);
+  await page.evaluate(({OPEN,CLOSE})=>{
+    Chat.add('user','繼續故事');
+    Chat.add('assistant','林曼發布了貼文。'+OPEN+JSON.stringify({tweets:[{id:'like-post',authorId:'npc-a',authorName:'林曼',authorHandle:'@lin',text:'今日街景',likes:'5'}]})+CLOSE);
+    App.saveStory(false);
+    window.__likeSends=0;App.sendMessage=()=>{window.__likeSends++;};
+  },{OPEN,CLOSE});
+  const openX=async()=>{
+    await page.locator('#bao-phone-launch').click();
+    await page.locator('.bp-home-handle').click();
+    await page.locator('.bp-apps .bp-icon-x').click();
+  };
+  await openX();
+  const like=page.locator('[data-phone-action="x-like:like-post"]');
+  await expect(like).toHaveAttribute('aria-pressed','false');
+  await expect(like).toHaveText('5');
+  await like.click();
+  await expect(like).toHaveAttribute('aria-pressed','true');
+  await expect(like).toHaveText('6');
+  await expect(page.locator('[data-phone-action="x-post:like-post"]')).toBeVisible();
+  expect(await page.evaluate(()=>window.__likeSends)).toBe(0);
+  await page.screenshot({path:'test-results/phone-x-like-390.png'});
+  await page.locator('[data-phone-action="close"]').first().click();
+  await openX();
+  await expect(like).toHaveAttribute('aria-pressed','true');
+  await page.evaluate(()=>{window.__realLikeSave=App.saveStory;App.saveStory=()=>false;});
+  await like.click();
+  await expect(like).toHaveAttribute('aria-pressed','true');
+  await page.evaluate(()=>{App.saveStory=window.__realLikeSave;});
+  await like.click();
+  await expect(like).toHaveAttribute('aria-pressed','false');
+  await expect(like).toHaveText('5');
+  expect(await page.evaluate(()=>window.__likeSends)).toBe(0);
+});

@@ -178,6 +178,10 @@
       const handle=snapshotText(recentTweet.authorHandle,80);
       if(body)lines.push('最近已讀貼文：'+name+(handle&&handle!==name?'（'+handle+'）':'')+'：'+body);
     }
+    if(Array.isArray(story?.phoneInteractions?.xLikes)&&raw.apps.includes('x')){
+      const liked=Interactions?.likedPosts(raw,story.phoneInteractions)||[];
+      lines.push('玩家目前的 X 按讚狀態（角色不因此自動知情）：'+JSON.stringify(liked.slice(-3).map(({id,authorHandle})=>({id,authorHandle}))));
+    }
     const recentIg=PhoneCore.visibleIgStories(config).slice().reverse().find(item=>readNoticeTarget(story,'instagram',item.id));
     if(recentIg)lines.push('最近已讀公開限動：'+snapshotText(recentIg.authorName,80)+'：'+snapshotText(recentIg.text,180));
     const recentIgPost=PhoneCore.visibleIgPosts(config).slice().reverse().find(item=>readNoticeTarget(story,'instagram','post:'+item.id));
@@ -216,6 +220,8 @@
     // A public reply may remain independently readable, but its hidden or
     // missing parent is not a model-visible reference. Do not change the save.
     const visiblePostIds=new Set(config.tweets.map(post=>post.id));
+    const puzzleProgress=Interactions?.progress(raw,story?.phoneInteractions);
+    const publicProgress=puzzleProgress?{version:puzzleProgress.version,read:puzzleProgress.read,unlocked:puzzleProgress.unlocked,fired:puzzleProgress.fired}:null;
     return [
       '手機主人：'+owner,
       '主要聯絡人：'+contact,
@@ -227,7 +233,7 @@
       ] : []),
       '照片 ID：'+JSON.stringify(config.photos.map(({id,title})=>({id,title}))),
       '筆記 ID：'+JSON.stringify(config.notes.map(({id,title})=>({id,title}))),
-      ...(config.interactions || raw?.interactions ? ['手機機關進度：'+JSON.stringify(Interactions?.progress(raw,story?.phoneInteractions))] : []),
+      ...(config.interactions || raw?.interactions ? ['手機機關進度：'+JSON.stringify(publicProgress)] : []),
       clock?'故事手機時間：'+clock.time+' '+clock.date:'故事手機時間：未設定（介面裝置時鐘不代表故事時間）',
       snapshot,
       explicitOwner(author,story)||raw.userName!==defaultOwner(story)?'尊重本故事明確指定的手機主人，不得擅自替換其身分。':'本手機預設屬於故事中的玩家身分；其他角色的私人手機是獨立裝置。',

@@ -216,3 +216,33 @@ test('handle-only protected seeds do not silently lose their boundary when a lat
   assert.equal(Core.access(phone,null,target('x','later')).hidden,true);
   assert.equal(Core.access(phone,Core.open(phone,null,target('notes','clue')).progress,target('x','later')).hidden,false);
 });
+
+test('X likes are explicit, reversible and scoped to the exact public post',()=>{
+  const phone=Phone.normalize({userName:'玩家',apps:['x','notes'],tweets:[
+    {id:'public',authorId:'npc-a',authorHandle:'@a',text:'今日街景',likes:'5'},
+    {id:'secret',authorId:'npc-b',text:'隱藏秘密'},
+    {id:'reply',replyTo:'secret',text:'公開回覆'},
+    {id:'mine',from:'me',text:'自己的留言'}
+  ],notes:[{id:'clue',text:'線索'}],interactions:{version:1,locks:[{target:target('x','secret'),code:'1234'}],events:[]}});
+  const post=Core.likeTarget(phone,null,'public');
+  const state=Core.toggleLike(phone,null,'public',Core.likeFingerprint(post));
+  assert.equal(Core.likedPosts(phone,state).length,1);
+  assert.deepEqual(Core.progress(phone,null),{version:1,read:[],unlocked:[],fired:[]});
+  assert.equal(Core.likedPosts(phone,Core.open(phone,state,target('notes','clue')).progress).length,1);
+  assert.equal(Core.likeTarget(phone,state,'reply'),null);
+  assert.equal(Core.likeTarget(phone,state,'mine'),null);
+  const unlocked=Core.open(phone,state,target('x','secret'),'1234').progress;
+  assert.equal(Core.likeTarget(phone,unlocked,'secret'),null);
+  const revised={...phone,tweets:phone.tweets.map(p=>p.id==='public'?{...p,text:'不同正文'}:p)};
+  assert.equal(Core.likedPosts(revised,state).length,0);
+  assert.equal(Core.toggleLike(revised,state,'public',Core.likeFingerprint(post)),null);
+  const prompt=Player.ownerDescription({phoneInteractions:state},phone,phone);
+  assert.ok(prompt.includes('玩家目前的 X 按讚狀態'));
+  assert.ok(prompt.includes('"id":"public","authorHandle":"@a"'));
+  assert.equal(prompt.includes('今日街景'),false);
+  assert.equal(prompt.includes('隱藏秘密'),false);
+  assert.equal(prompt.includes('fingerprint'),false);
+  const removed=Core.toggleLike(phone,state,'public',Core.likeFingerprint(post));
+  assert.equal(Core.likedPosts(phone,removed).length,0);
+  assert.ok(Player.ownerDescription({phoneInteractions:removed},phone,phone).includes('角色不因此自動知情）：[]'));
+});
