@@ -907,3 +907,26 @@ test('voicemail is optional, attached to an exact missed call and never implied 
  assert.equal(Player.ownerDescription(state,base,merged).includes('晚點見。'),false);
  assert.equal(Core.scopedMissedIncoming(candidate,merged,left.quote,true),null);
 });
+
+test('Instagram comments preserve accepted turn order without inventing legacy chronology',()=>{
+ const UI=require('../js/phone-ui-core.js');
+ const base=UI.normalize({userName:'小夏',contactName:'林曼',apps:['instagram']});
+ const post={id:'p-order',authorId:'林曼',authorName:'林曼',visibility:'public',text:'街景',quote:'林曼公開發布貼文。'};
+ const state={};Core.apply(state,{igPosts:[post]},'post');
+ const display=()=>Core.mergeDisplay(base,state.phoneUI);
+ const npc=(id,text)=>({id,postId:post.id,authorId:'林曼',authorName:'林曼',text,quote:'林曼在林曼的公開貼文留言。',postKey:UI.igPostKey(display().igPosts[0])});
+ const first=npc('npc-first','先留言');
+ Core.apply(state,{igNpcComments:[first]},'npc-first');
+ const player={id:'player-ig-12345678-1234-4123-8123-123456789abc',postId:post.id,owner:'小夏',text:'玩家回應',postKey:UI.igPostKey(display().igPosts[0])};
+ const second=npc('npc-second','再回應');
+ Core.apply(state,{igComments:[player],igNpcComments:[second]},'response');
+ const ordered=()=>UI.orderedIgComments(display(),display().igPosts[0]).map(row=>row.id);
+ assert.deepEqual(ordered(),[first.id,player.id,second.id]);
+ Core.apply(state,{chat:[{text:'later'}]},'later');
+ assert.deepEqual(ordered(),[first.id,player.id,second.id]);
+ const copied=JSON.parse(JSON.stringify(display()));
+ assert.deepEqual(UI.orderedIgComments(copied,copied.igPosts[0]).map(row=>row.id),ordered());
+ assert.deepEqual(UI.orderedIgComments({...copied,userName:'其他玩家'},copied.igPosts[0]).map(row=>row.id),[first.id,second.id]);
+ assert.deepEqual(UI.orderedIgComments({...copied,igCommentOrder:undefined},copied.igPosts[0]).map(row=>row.id),[player.id,first.id,second.id]);
+ assert.deepEqual(UI.igCommentOrder(['unknown',first.id,first.id],copied.igComments,copied.igNpcComments),[first.id,player.id,second.id]);
+});
