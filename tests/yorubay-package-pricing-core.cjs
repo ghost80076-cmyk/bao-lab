@@ -23,8 +23,8 @@ for (const item of packages) {
     accountPricing.includes(`NT${twd} → ${points} 燈火`),
     `account TWD package mismatch for ${item.points} points`
   );
-  assert.ok(lights.includes(`<b>${points} 燈火</b><span>NT${twd}</span>`), `public package mismatch for ${item.points} points`);
-  assert.ok(policy.includes(`NT${twd} → ${points} 燈火`), `policy package mismatch for ${item.points} points`);
+  assert.ok(lights.includes(`<b>${points} 燈火</b><span>NT$${twd}</span>`), `public package mismatch for ${item.points} points`);
+  assert.ok(policy.includes(`NT$${twd} → ${points} 燈火`), `policy package mismatch for ${item.points} points`);
   assert.equal(
     accountPricing.includes(`NT${twd} / US${item.usd} → ${points} 燈火`),
     false,
