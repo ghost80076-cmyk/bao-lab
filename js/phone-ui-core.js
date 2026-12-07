@@ -56,6 +56,10 @@
         !matches.length&&!names.length&&row.authorId===display.contactName&&row.authorName===display.contactName;
     });
   }
+  // Keep permanent public posts separate from the story collection so
+  // publishing posts does not displace a character's existing stories.
+  const normalizeIgPosts=(value,max=40)=>normalizeIgStories(value,max);
+  const visibleIgPosts=display=>visibleIgStories({...display,igStories:display?.igPosts});
   // IDs are compared as values, never used as object properties or HTML.
   function mergeRecords(base, updates, max, thread = false) {
     const result = arr(base, max).map(item => ({...item}));
@@ -132,6 +136,7 @@
         };
       }).filter(item => item && item.text.trim()),
       ...(Array.isArray(value.igStories)?{igStories:normalizeIgStories(value.igStories)}:{}),
+      ...(Array.isArray(value.igPosts)?{igPosts:normalizeIgPosts(value.igPosts)}:{}),
       instagram: {
         callerName: txt(ig.callerName || value.contactName, 80), avatar: media(ig.avatar),
         video: media(ig.video), selfVideo: media(ig.selfVideo),
@@ -155,5 +160,5 @@
         ? [...new Set(arr(value.apps, 12).map(item => txt(item, 30)).filter(item => allowedApps.includes(item)))] : [...allowedApps]
     };
   }
-  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories });
+  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories, normalizeIgPosts, visibleIgPosts });
 });
