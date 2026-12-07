@@ -549,10 +549,14 @@
     const priorRequests=PhoneCore.normalizeFriendRequests(prior.friendRequests);
     const priorDecisions=normalizeFriendDecisions(prior.friendDecisions);
     const newRequests=(patch.friendRequests||[]).filter(row=>!priorRequests.some(old=>old.id===row.id||old.name===row.name)&&!priorDecisions.some(old=>old.id===row.id||old.name===row.name));
-    const requests=bound([...priorRequests,...newRequests],30);
+    const requests=[...priorRequests,...newRequests];
     const newDecisions=normalizeFriendDecisions(patch.friendDecisions).filter(row=>
       priorRequests.some(item=>item.id===row.id&&item.name===row.name)&&!priorDecisions.some(item=>item.id===row.id));
     const decisions=bound([...priorDecisions,...newDecisions],30);
+    while(requests.length>30){
+      const oldestResolved=requests.findIndex(row=>decisions.some(item=>item.id===row.id));
+      requests.splice(oldestResolved>=0?oldestResolved:0,1);
+    }
     if(requests.length)result.friendRequests=requests;
     if(decisions.length)result.friendDecisions=decisions;
     // Only a stored, exact player acceptance materializes a contact and
