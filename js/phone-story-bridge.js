@@ -79,7 +79,8 @@
     const scoped=scopedActivity(candidate,user,parsed.text,voiceScope);
     const retained=voiceScope?scoped:retainDM(scoped,user);
     const ordinary=user?.role==='user'&&!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(user.content||'').trim())&&!voiceScope;
-    const patch=voiceScope?retained:Core.scopedFriendActivity(retained,Core.mergeDisplay(activePhone(),GameState.current?.phoneUI),parsed.text,ordinary,user,GameState.current?.phoneUI);
+    const friendPatch=voiceScope?retained:Core.scopedFriendActivity(retained,Core.mergeDisplay(activePhone(),GameState.current?.phoneUI),parsed.text,ordinary,user,GameState.current?.phoneUI);
+    const patch=voiceScope?friendPatch:Core.withIgComment(friendPatch,user,inspectionDisplay());
     const message = originalAdd(role, parsed.text);
     if (patch) {
       message.phonePatch = patch;
@@ -190,6 +191,7 @@
     const scoped=scopedActivity(candidate,preceding,parsed.text,voiceScope);
     const retained=voiceScope?scoped:retainDM(scoped,preceding,originalPatch);
     const ordinary=preceding?.role==='user'&&!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(preceding.content||'').trim())&&!voiceScope;
-    return {...parsed,patch:voiceScope?retained:Core.scopedFriendActivity(retained,Core.mergeDisplay(activePhone(),GameState.current?.phoneUI),parsed.text,ordinary,preceding,GameState.current?.phoneUI,originalPatch??{})};
+    const friendPatch=voiceScope?retained:Core.scopedFriendActivity(retained,Core.mergeDisplay(activePhone(),GameState.current?.phoneUI),parsed.text,ordinary,preceding,GameState.current?.phoneUI,originalPatch??{});
+    return {...parsed,patch:voiceScope?friendPatch:Core.withIgComment(friendPatch,preceding,inspectionDisplay(),originalPatch??{})};
   }});
 })();
