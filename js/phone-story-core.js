@@ -578,8 +578,7 @@
         !(originalPatch?.missedIncoming||[]).some(old=>old.id===row.id&&old.fingerprint===Interactions.incomingFingerprint(call))||
         typeof prose!=='string'||!prose.includes(row.quote)||
         !row.quote.includes(call.authorName)||!row.quote.includes(call.owner)||
-        !/未接通|未能接通|無人接聽|未接來電|沒有接通|響鈴結束/.test(row.quote)||
-        !/掛斷|停止|結束|未接通|未能接通|無人接聽|未接來電|沒有接通/.test(row.quote))continue;
+        !/未接通|未能接通|無人接聽|未接來電|沒有接通/.test(row.quote))continue;
       rows.push({...row,fingerprint:Interactions.incomingFingerprint(call)});
     }
     if(rows.length)rest.missedIncoming=rows;
