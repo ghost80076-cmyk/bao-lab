@@ -79,11 +79,19 @@ test('X, video call and Spotify remain purely optional interactive surfaces',asy
   await expect(page.locator('.bp-tweet')).toContainText('오늘은 맑음');
   await expect(page.locator('.bp-x-profile')).toHaveCount(0);
   await expect(page.locator('[data-phone-form="x-publish"]')).toHaveCount(0);
-  await page.screenshot({path:'test-results/phone-x-feed-390.png',animations:'disabled'});
+  const checkX=async view=>{
+    for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[1280,800]]){
+      await page.setViewportSize({width,height});
+      const area=page.locator('.bp-x .bp-app-page');
+      expect(await area.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+      await page.screenshot({path:'test-results/phone-x-'+view+'-'+width+'.png',animations:'disabled'});
+    }
+  };
+  await checkX('feed');
   await page.getByRole('button',{name:'發文',exact:true}).click();
   await expect(page.locator('[data-phone-form="x-publish"]')).toBeVisible();
   await expect(page.locator('[data-phone-form="x-publish"]').getByRole('button',{name:'附照片'})).toBeVisible();
-  await page.screenshot({path:'test-results/phone-x-compose-390.png',animations:'disabled'});
+  await checkX('compose');
   await page.getByRole('button',{name:'返回',exact:true}).click();
   await expect(page.locator('.bp-tweet')).toContainText('오늘은 맑음');
   await page.locator('.bp-home-handle').click();

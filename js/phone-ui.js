@@ -18,6 +18,7 @@
   let readingThread=null;
   const HISTORY_PAGE_SIZE=50;
   let previousView='', revealedKind='', xAccountReturn='', inspectionReturn='';
+  let xDraftScope='';
   function rememberReading(){
     const view=readingThread;readingThread=null;
     view?.cleanup?.();
@@ -282,6 +283,7 @@
   }
   function close() {
     readingThread?.cleanup?.();readingThread=null;readingPositions.clear();previousView='';revealedKind='';xAccountReturn='';inspectionReturn='';
+    xDraftScope='';
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
     voicePanel?.cleanup();voicePanel=null;
     imageCollectionCleanup(); imageCollectionCleanup=()=>{};
@@ -445,6 +447,7 @@
   function handle() { const node=button('', 'home', 'bp-home-handle');node.setAttribute('aria-label',page==='lock'?'解鎖手機':'返回手機桌面');return node; }
   function render() {
     rememberReading();
+    xDraftScope='';
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
     voicePanel?.cleanup();voicePanel=null;
     imageCollectionCleanup(); imageCollectionCleanup=()=>{};
@@ -1171,7 +1174,12 @@
                     readTimeline:id=>window.BAONPCTimeline?.snapshot(id),
                     worldbookCore:window.YoruWorldbookLibraryCore,
                     canReadActors:(entry,actors)=>window.BAOEpisodicMemory?.canRead(entry,actors,state)===true})||null;
-                },refreshPhone:()=>{if(active()){config=phoneSource();render();}}});
+                },refreshPhone:()=>{
+                  if(!active())return;
+                  config=phoneSource();render();
+                  // Rendering replaces the button that opened the call.
+                  screen.querySelector('[aria-label="開始角色語音通話"]')?.focus({preventScroll:true});
+                }});
               header.insertBefore(call,more);
             }
             voicePanel=window.BAOStoryVoiceMessages?.mountPhone({form,thread,target,active,recipientValid,draftClear,composerIcon:storyHomeIcon('mic'),
@@ -1289,6 +1297,10 @@
       }
     }
   }
+  function xComposeScope(source){
+    const refs=window.BAOStoryLibrary?.refs?.()||{};
+    return JSON.stringify([refs.storyId,refs.chapterId,source.userName,source.twitterHandle]);
+  }
   function renderX(area) {
     const items=itemsFor('x');
     // An invisible parent must not swallow replies that are visible on their own.
@@ -1325,6 +1337,7 @@
       input.placeholder=post?'回覆這則貼文…':'分享故事中的生活…';
       input.setAttribute('aria-label',post?'回覆 X 貼文':'發布 X 貼文');input.required=true;
       const send=$('button','',post?'回覆':'發布');send.type='submit';
+      if(!post)xDraftScope=xComposeScope(config);
       form.append(input);
       if(post && publicPost(config,post.id)){
         const choice=$('label','bp-x-anonymous-choice');const anonymous=$('input');
@@ -2130,9 +2143,11 @@
     if((dmPhotos && !dmPhotos.x && !dmPhotos.current()) || (voicePanel && !voicePanel.current())){render();return;}
     void voicePanel?.refresh();
     if(page==='kakao'&&subpage==='chat')updateContactPresence(root.querySelector('[data-phone-presence]'),config,ownerState,activeThread);
-    // Keep the X compose form alive across story-state refreshes. Its
-    // existing submission callback owns the return to the feed.
-    if(page==='x' && subpage==='compose' && config.apps.includes('x') && dmPhotos?.x && dmPhotos.current())return;
+    // Text drafts also exist without the optional photo controls. Keep the
+    // live form (including selection) only for this chapter and account.
+    if(page==='x' && subpage==='compose' && config.apps.includes('x')){
+      if(xDraftScope===xComposeScope(config) && (!dmPhotos || dmPhotos.current()))return;
+    }
     // Keep active media and focused messaging surfaces intact.
     if ((page === 'photos' || page === 'notes') || page === 'home' || page === 'lock' || page === 'phone' || page === 'x' || page === 'revealed' ||
         (page === 'kakao' && subpage !== 'chat')) render();

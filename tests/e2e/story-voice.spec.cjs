@@ -1364,8 +1364,9 @@ for(const auto of [false,true])test('one-to-one push to talk uses the existing s
 });
 
 
-for(const width of [320,390,1440])test('call closure keeps narrow controls reachable and canceled recognition sends nothing at '+width,async({page})=>{
+for(const width of [320,360,390,430,1440])test('call closure keeps narrow controls reachable and canceled recognition sends nothing at '+width,async({page})=>{
  await setup(page,width);
+ if(width===320)await page.setViewportSize({width,height:568});
  await page.evaluate(()=>{
    window.__abortedRecognition=0;
    Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:class{start(){window.__recognitions++;window.__callResult=this.onresult;window.__callEnd=this.onend;}stop(){this.onend?.();}abort(){window.__abortedRecognition++;}}});
@@ -1386,7 +1387,12 @@ for(const width of [320,390,1440])test('call closure keeps narrow controls reach
  await d.getByRole('button',{name:'按住說話'}).focus();await page.keyboard.down('Space');await expect(d.getByRole('button',{name:'正在聆聽 · 放開停止'})).toBeVisible();
  await page.evaluate(()=>window.__callResult({results:[{isFinal:true,0:{transcript:'取消的台詞'}}]}));
  await expect(d.getByLabel('通話逐字稿（可修改）')).toHaveValue('取消的台詞');
- await d.getByRole('button',{name:'掛斷'}).click();await page.keyboard.up('Space');await expect(d).toHaveCount(0);
+ if(width===360)await page.goBack();
+ else if(width===430)await page.keyboard.press('Escape');
+ else await d.getByRole('button',{name:'掛斷'}).click();
+ await page.keyboard.up('Space');await expect(d).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'開始角色語音通話'})).toBeFocused();
+ await expect(page.locator('.bp-chat-page')).toBeVisible();
  await page.evaluate(()=>{window.__callResult({results:[{isFinal:true,0:{transcript:'遲到的台詞'}}]});window.__callEnd();});
  expect(await page.evaluate(()=>window.__abortedRecognition)).toBe(1);expect(requests).toBe(0);
 });

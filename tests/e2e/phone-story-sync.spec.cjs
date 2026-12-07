@@ -719,7 +719,11 @@ test('public text replies and root posts use explicit X intent without media hel
   await expect(page.locator('.bao-phone-overlay')).toHaveCount(0);
   await openX();
   await page.getByRole('button',{name:'發文',exact:true}).click();
-  await page.locator('[data-phone-form="x-publish"] textarea').fill('我去散步');
+  const draft=page.getByLabel('發布 X 貼文');
+  await draft.fill('我去散步');
+  await page.evaluate(()=>BAOPhoneUI.refreshFromState());
+  await expect(draft).toHaveValue('我去散步');
+  await expect(draft).toBeFocused();
   await page.locator('[data-phone-form="x-publish"] button[type=submit]').click();
   await expect(page.locator('.bao-phone-overlay')).toHaveCount(0);
   const result=await page.evaluate(()=>{
@@ -733,6 +737,16 @@ test('public text replies and root posts use explicit X intent without media hel
   expect(result.messages.map(m=>[m.replyTo,m.text])).toEqual([['daily-root','今天也下雨了'],['','我去散步']]);
   expect(result.tweets.map(t=>[t.id,t.replyTo,t.text])).toEqual(result.messages.map(m=>[m.id,m.replyTo,m.text]));
   expect(result.variant.tweets[0].id).toBe(result.messages[1].id);
+  await openX();
+  await page.getByRole('button',{name:'個人資料',exact:true}).click();
+  await expect(page.locator('.bp-tweet')).toHaveCount(2);
+  await expect(page.locator('.bp-x')).not.toContainText('雨港的日常');
+  await page.locator('.bp-tweet').filter({hasText:'我去散步'}).locator('.bp-x-open').click();
+  await page.goBack();
+  await expect(page.locator('.bp-x-profile')).toBeVisible();
+  await page.getByRole('button',{name:'返回',exact:true}).click();
+  await expect(page.locator('.bp-x')).toContainText('雨港的日常');
+  expect(await page.evaluate(()=>window.__publicTextSends.length)).toBe(2);
 });
 
 test('story social accounts browse only visible posts of the selected explicit identity',async({page})=>{

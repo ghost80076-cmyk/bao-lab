@@ -1418,7 +1418,7 @@
  function openCall({target,portrait,active:targetActive,draftClear,refreshPhone,realtimeContext,closePhone}){
    if(active||target.group||!inStory()||App.__requestPending||!targetActive()||!draftClear())return;
    cancelQuickInput();
-   const current=scope(),sourceInput=document.getElementById('user-input'),focus=document.activeElement;
+   const current=scope(),sourceInput=document.getElementById('user-input');
    const prefix=window.BAOPhoneStoryCore?.callPrefix(target.threadId,target.senderId);
    if(!sourceInput||!prefix||sourceInput.value.trim()||window.BAOStoryImages?.hasDraft?.()||window.BAOStoryNativeTurn?.hasDraft?.()){
      window.BAOFeedback?.notify?.('請先處理待送草稿，再開始通話。','error');return;
@@ -1456,7 +1456,7 @@
    };
    const finish=()=>{
      if(closed)return;closed=true;realtime?.close();cancelMic();clearInterval(watch);stopSequence();window.removeEventListener('pagehide',finish);document.removeEventListener('visibilitychange',hide);
-     modal.remove();active=null;if(focus?.isConnected)focus.focus();
+     modal.remove();active=null;
      if(targetActive())refreshPhone?.();
    };
    const hide=()=>{if(document.hidden)finish();};
@@ -1614,7 +1614,8 @@
    document.body.append(modal);active=modal;stopSequence();
    window.addEventListener('pagehide',finish);document.addEventListener('visibilitychange',hide);modal.addEventListener('cancel',e=>{e.preventDefault();finish();});modal.addEventListener('close',finish);
    watch=setInterval(()=>{if(!valid()){finish();return;}if(speechTurn&&!speechValid(speechTurn)){cancelMic();report('通話範圍已變更，未送出。');}if(reply&&!replyCurrent()&&!busy&&!speechTurn){reply=null;answer.textContent='';stopSequence();report('回覆已變更，請重新確認。');}sync();},250);sync();
-   try{modal.showModal();}catch(_){finish();}
+   try{modal.showModal();}catch(_){finish();return;}
+   window.BAOBackNavigation?.track(modal,finish);
  }
  let hostedPhoneCacheScope=null;
  const hostedPhoneCache=new Map(),hostedPhoneUncertain=new Set();
