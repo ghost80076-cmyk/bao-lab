@@ -447,6 +447,7 @@
   }
   const friendChoiceText=(row,choice)=>'【KakaoTalk｜好友申請】'+(choice==='accept'?'接受':'拒絕')+'「'+row.name+'」的好友申請。';
   function scopedFriendActivity(patch,display,prose,ordinary,user,prior,originalPatch){
+    if(!patch?.friendRequests&&!patch?.friendDecisions&&!prior?.friendRequests?.length&&!originalPatch?.friendDecisions?.length)return patch;
     const {friendRequests,friendDecisions,...rest}=patch||{};
     const decisions=normalizeFriendDecisions(prior?.friendDecisions);
     const recorded=PhoneCore.normalizeFriendRequests(prior?.friendRequests);
@@ -469,7 +470,8 @@
     const accepted=proposed.slice(0,Math.max(0,30-pending.length));
     // A pending applicant cannot also be silently installed as a contact
     // or chat in the same reply. Preserve unrelated legacy phone updates.
-    const held=[...pending,...accepted,...(decision?[decision]:[])];
+    const held=[...available,...accepted,...(decision?[decision]:[])];
+    if(!held.length&&!friendRequests&&!friendDecisions)return patch;
     if(held.length){
       const matches=(id,name)=>held.some(row=>id===row.id||name===row.name);
       if(rest.contacts)rest.contacts=rest.contacts.filter(row=>!matches(row.id,row.name));
@@ -616,7 +618,7 @@
   function mergeDisplay(card, overlay) {
     const base = PhoneCore?.normalize(card);
     if(!base)return base;
-    if(!object(overlay)||overlay.version!==1)return {...base,friendRequests:[]};
+    if(!object(overlay)||overlay.version!==1){const {friendRequests,...original}=base;return original;}
     const pinned=Interactions?.pinnedSocialIds(base)||new Set();
     const seeds=base.tweets.filter(post=>pinned.has(post.id));
     const stream=[...base.tweets,...(Array.isArray(overlay.tweets)?overlay.tweets:[])];
@@ -626,7 +628,7 @@
       ...base,
       ...(Array.isArray(overlay.igStories)?{igStories:PhoneCore.normalizeIgStories(overlay.igStories)}:{}),
       ...(Array.isArray(overlay.igPosts)?{igPosts:PhoneCore.normalizeIgPosts(overlay.igPosts)}:{}),
-      friendRequests:PhoneCore.normalizeFriendRequests(overlay.friendRequests).filter(row=>!normalizeFriendDecisions(overlay.friendDecisions).some(item=>item.id===row.id)),
+      ...(Array.isArray(overlay.friendRequests)?{friendRequests:PhoneCore.normalizeFriendRequests(overlay.friendRequests).filter(row=>!normalizeFriendDecisions(overlay.friendDecisions).some(item=>item.id===row.id))}:{friendRequests:undefined}),
       chat:bound([...base.chat,...(Array.isArray(overlay.chat)?overlay.chat:[])],150),
       tweets:seeds.length===80?seeds:tweets,
       calls:bound([...base.calls,...(Array.isArray(overlay.calls)?overlay.calls:[])],25),
