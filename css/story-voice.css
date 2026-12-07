@@ -81,6 +81,7 @@
 .yoru-voice-call .yoru-call-legacy details>summary{font-size:14px;border-top:1px solid #ffffff24}
 
 /* Optional realtime mode stays in the existing call dialog. */
+.yoru-call-mode{display:block;margin:8px auto;padding:8px 16px;border:1px solid #8e80b0;border-radius:22px;background:transparent;color:inherit;font-size:13px}
 .yoru-call-realtime{min-width:0;display:grid;gap:8px}
 .yoru-call-realtime [data-realtime-log]{max-height:12rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--yoru-border,#647082);border-radius:8px;padding:8px}
 .yoru-call-realtime [data-realtime-log]:empty{display:none}
