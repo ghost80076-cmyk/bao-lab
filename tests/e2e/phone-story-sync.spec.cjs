@@ -1514,3 +1514,32 @@ test('callback from a resolved incoming call preserves its original outcome and 
  expect(await page.evaluate(()=>JSON.stringify(GameState.current.phoneInteractions.incomingChoices))).toBe(before);
  expect(await page.evaluate(()=>window.__callbackSends)).toBe(0);
 });
+
+test('a missed call follows explicit story evidence, retains a notice and offers callback',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await ready(page);
+ await page.evaluate(({OPEN,CLOSE})=>{
+   Chat.add('user','繼續散步。');
+   const call={id:'missed-a',authorId:'林曼',authorName:'林曼',owner:'小夏',threadId:'',time:'18:20',quote:'林曼打電話給小夏。'};
+   Chat.add('assistant',call.quote+OPEN+JSON.stringify({incomingCalls:[call]})+CLOSE);App.saveStory(false);
+   window.__missedSends=0;App.sendMessage=()=>{window.__missedSends++;};
+ },{OPEN,CLOSE});
+ await page.locator('#bao-phone-launch').click();
+ await page.locator('.bp-notification').filter({hasText:'林曼 來電'}).click();
+ await page.getByRole('button',{name:'稍後處理'}).click();
+ await expect(page.locator('.bp-incoming-history')).toContainText('待接來電');
+ await page.evaluate(({OPEN,CLOSE})=>{
+   Chat.add('user','繼續走路。');
+   const missed={id:'missed-a',quote:'林曼打給小夏的電話無人接聽，響鈴結束。'};
+   Chat.add('assistant',missed.quote+OPEN+JSON.stringify({missedIncoming:[missed]})+CLOSE);App.saveStory(false);
+ },{OPEN,CLOSE});
+ await expect(page.locator('.bp-incoming-history')).toContainText('未接來電');
+ await page.locator('[data-phone-action="close"]').first().click();
+ await page.locator('#bao-phone-launch').click();
+ await expect(page.locator('.bp-notification').filter({hasText:'林曼 未接來電'})).toHaveCount(1);
+ await page.locator('.bp-notification').filter({hasText:'林曼 未接來電'}).click();
+ await expect(page.getByRole('button',{name:'接聽',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'回撥',exact:true})).toBeVisible();
+ await expect(page.locator('.bp-incoming-call')).toContainText('未接來電');
+ await page.screenshot({path:'test-results/phone-missed-call-390.png'});
+ expect(await page.evaluate(()=>window.__missedSends)).toBe(0);
+});

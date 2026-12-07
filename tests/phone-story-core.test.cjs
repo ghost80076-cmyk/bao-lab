@@ -856,3 +856,29 @@ test('incoming call evidence is scoped to an exact known caller and phone owner'
  Core.apply(state,{chat:[{text:'later'}]},'later');
  assert.equal(state.phoneUI.incomingCalls.length,1);
 });
+
+test('missed calls are explicit story outcomes for an existing exact pending call',()=>{
+ const UI=require('../js/phone-ui-core.js'),I=require('../js/phone-interaction-core.js'),Player=require('../js/phone-player-core.js');
+ const base=UI.normalize({userName:'小夏',contactName:'林曼',apps:['phone','kakao']});
+ const call={id:'call-1',authorId:'林曼',authorName:'林曼',owner:'小夏',threadId:'',time:'18:20',quote:'林曼打電話給小夏。'};
+ const state={};Core.apply(state,Core.scopedIncomingCalls(Core.normalizePatch({incomingCalls:[call]}),base,call.quote,true),'call-turn');
+ const phone=Core.mergeDisplay(base,state.phoneUI);
+ const row={id:call.id,quote:'林曼打給小夏的電話無人接聽，響鈴結束。'};
+ const raw=Core.normalizePatch({missedIncoming:[row]});
+ assert.equal(Core.scopedMissedIncoming(raw,phone,'繼續散步。',true),null);
+ assert.equal(Core.scopedMissedIncoming(raw,phone,row.quote,false),null);
+ assert.equal(Core.scopedMissedIncoming(raw,{...phone,userName:'其他人'},row.quote,true),null);
+ assert.equal(Core.scopedMissedIncoming(raw,phone,row.quote,true,I.chooseIncoming(phone,null,call,'decline')),null);
+ const patch=Core.scopedMissedIncoming(raw,phone,row.quote,true);
+ assert.equal(patch.missedIncoming[0].fingerprint,I.incomingFingerprint(call));
+ assert.ok(Player.ownerDescription(state,base,phone).includes('"status":"pending"'));
+ Core.apply(state,patch,'missed-turn');
+ const merged=Core.mergeDisplay(base,state.phoneUI);
+ assert.equal(UI.visibleMissedIncoming(merged).length,1);
+ assert.equal(UI.visibleMissedIncoming({...merged,incomingCalls:[{...call,time:'19:00'}]}).length,0);
+ assert.deepEqual(Core.notifications(state.phoneUI).map(n=>[n.label,n.read]),[['林曼 來電',true],['未接來電',false]]);
+ assert.equal(Core.scopedMissedIncoming(raw,merged,row.quote,true),null);
+ assert.ok(Player.ownerDescription(state,base,merged).includes('"status":"missed"'));
+ Core.apply(state,patch,'duplicate');
+ assert.equal(Core.notifications(state.phoneUI).filter(n=>n.label==='未接來電').length,1);
+});

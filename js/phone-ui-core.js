@@ -137,6 +137,22 @@
     return threads.length===1&&threads[0].participants.length===1&&threads[0].participants[0]===row.authorId;
   }
   const visibleIncomingCalls=display=>normalizeIncomingCalls(display?.incomingCalls).filter(row=>incomingCaller(display,row));
+  function normalizeMissedIncoming(value,max=30){
+    const out=[];
+    for(const row of arr(value,30)){
+      if(!obj(row)||!storyId(row.id)||row.id.length>64||
+        typeof row.quote!=='string'||!row.quote.trim()||row.quote.length>300||out.some(r=>r.id===row.id))continue;
+      const fingerprint=typeof row.fingerprint==='string'&&row.fingerprint.length<=1800?row.fingerprint:'';
+      out.push({id:row.id,quote:row.quote,fingerprint});
+      if(out.length>=max)break;
+    }
+    return out;
+  }
+  const incomingKey=row=>JSON.stringify([row.id,row.authorId,row.authorName,row.owner,row.threadId,row.time,row.quote]);
+  function visibleMissedIncoming(display){
+    const calls=visibleIncomingCalls(display);
+    return normalizeMissedIncoming(display?.missedIncoming).filter(row=>calls.some(call=>call.id===row.id&&incomingKey(call)===row.fingerprint));
+  }
   // Requests are fictional proposals, not contacts. Preserve the author's
   // existing address book and never infer friendship from a role name.
   const friendThreadId=id=>'friend-chat-'+id;
@@ -241,6 +257,7 @@
       ...(Array.isArray(value.igNpcComments)?{igNpcComments:normalizeIgNpcComments(value.igNpcComments)}:{}),
       ...(Array.isArray(value.friendRequests)?{friendRequests:normalizeFriendRequests(value.friendRequests)}:{}),
       ...(Array.isArray(value.incomingCalls)?{incomingCalls:normalizeIncomingCalls(value.incomingCalls)}:{}),
+      ...(Array.isArray(value.missedIncoming)?{missedIncoming:normalizeMissedIncoming(value.missedIncoming)}:{}),
       instagram: {
         callerName: txt(ig.callerName || value.contactName, 80), avatar: media(ig.avatar),
         video: media(ig.video), selfVideo: media(ig.selfVideo),
@@ -264,5 +281,5 @@
         ? [...new Set(arr(value.apps, 12).map(item => txt(item, 30)).filter(item => allowedApps.includes(item)))] : [...allowedApps]
     };
   }
-  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories, normalizeIgPosts, visibleIgPosts, igPostKey, normalizeIgComments, visibleIgComments, normalizeIgNpcComments, knownIgCommenter, visibleIgNpcComments, normalizeFriendRequests, visibleFriendRequests, friendAvailable, friendThreadId, normalizeIncomingCalls, incomingCaller, visibleIncomingCalls });
+  return Object.freeze({ normalize, defaultConfig, media, allowedApps, mergeRecords, normalizeIgStories, visibleIgStories, normalizeIgPosts, visibleIgPosts, igPostKey, normalizeIgComments, visibleIgComments, normalizeIgNpcComments, knownIgCommenter, visibleIgNpcComments, normalizeFriendRequests, visibleFriendRequests, friendAvailable, friendThreadId, normalizeIncomingCalls, incomingCaller, visibleIncomingCalls, normalizeMissedIncoming, visibleMissedIncoming });
 });

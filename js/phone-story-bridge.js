@@ -46,6 +46,7 @@
     let candidate=scopedPresence(patch);
     if(candidate?.igStories||candidate?.igPosts)candidate=Core.scopedIgStories(candidate,inspectionDisplay(),prose,ordinary,GameState.current?.phoneUI);
     if(candidate?.incomingCalls)candidate=Core.scopedIncomingCalls(candidate,inspectionDisplay(),prose,ordinary,GameState.current?.phoneUI);
+    if(candidate?.missedIncoming)candidate=Core.scopedMissedIncoming(candidate,inspectionDisplay(),prose,ordinary,GameState.current?.phoneInteractions,originalPatch);
     if(candidate?.igNpcComments)candidate=voiceScope?Core.scopedIgNpcComments(candidate,inspectionDisplay(),prose,false,null):Core.scopedIgNpcComments(candidate,inspectionDisplay(),prose,ordinary,user,originalPatch);
     if(candidate?.revealedPhones||candidate?.privatePhoneUpdates||candidate?.privatePhoneAccess){
       const display=inspectionDisplay(),overlay=GameState.current?.phoneUI;
