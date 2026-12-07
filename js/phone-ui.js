@@ -737,6 +737,23 @@
     if(ownerState!==GameState.current||ownerCharacter!==App.activeCharacter||!incomingFor(phoneSource(),ownerState).some(row=>row.id===id))return;
     page='phone';subpage='incoming:'+id;render();
   }
+  function openIncomingVoice(live,row){
+    const target=chatPhotoTarget(live,row.threadId,ownerState);
+    if(!target||target.group||target.senderId!==row.authorId||!window.BAOStoryVoice?.openCall||document.querySelector('dialog.yoru-voice-call[open]'))return false;
+    config=live;page='kakao';subpage='chat';activeThread=row.threadId;render();
+    root.querySelector('[aria-label="開始角色語音通話"]')?.click();
+    // Opening the existing call UI is not a connected audio session.
+    if(!document.querySelector('dialog.yoru-voice-call[open]')){page='phone';subpage='incoming:'+row.id;render();return false;}
+    return true;
+  }
+  function callbackIncoming(id){
+    if(page!=='phone'||subpage!=='incoming:'+id||ownerState!==GameState.current||ownerCharacter!==App.activeCharacter||App.__requestPending||phoneSending)return;
+    const live=phoneSource(),shown=incomingFor(config,ownerState).find(row=>row.id===id);
+    const row=incomingFor(live,ownerState).find(item=>shown&&Puzzles.incomingFingerprint(item)===Puzzles.incomingFingerprint(shown));
+    if(!row||!incomingChoice(live,ownerState,id))return;
+    // A new outgoing call must not rewrite the previous incoming outcome.
+    openIncomingVoice(live,row);
+  }
   function decideIncoming(id,choice){
     if(ownerState!==GameState.current||ownerCharacter!==App.activeCharacter||App.__requestPending||phoneSending)return;
     const live=phoneSource(),shown=incomingFor(config,ownerState).find(row=>row.id===id);
@@ -744,14 +761,7 @@
     if(!row||incomingChoice(live,ownerState,id))return;
     const next=Puzzles.chooseIncoming(live,ownerState.phoneInteractions,row,choice);
     if(!next)return;
-    if(choice==='answer'){
-      const target=chatPhotoTarget(live,row.threadId,ownerState);
-      if(!target||target.group||target.senderId!==row.authorId||!window.BAOStoryVoice?.openCall||document.querySelector('dialog.yoru-voice-call[open]'))return;
-      config=live;page='kakao';subpage='chat';activeThread=row.threadId;render();
-      root.querySelector('[aria-label="開始角色語音通話"]')?.click();
-      // Opening the existing call UI is not a connected audio session.
-      if(!document.querySelector('dialog.yoru-voice-call[open]')){page='phone';subpage='incoming:'+id;render();return;}
-    }
+    if(choice==='answer'&&!openIncomingVoice(live,row))return;
     const before=ownerState.phoneInteractions,priorUI=ownerState.phoneUI,had=Object.hasOwn(ownerState,'phoneInteractions');
     ownerState.phoneInteractions=next;
     ownerState.phoneUI={...priorUI,notifications:window.BAOPhoneStoryCore.notifications(priorUI).map(n=>n.app==='phone'&&n.targetId==='incoming:'+id?{...n,read:true}:n)};
@@ -790,6 +800,12 @@
           const decline=control('拒接','incoming-decline:','bp-incoming-decline'),accept=control('接聽','incoming-answer:','bp-incoming-answer');
           accept.disabled=!window.BAOStoryVoice?.openCall;add(actions,decline,accept);view.append(actions);
           view.append(button('稍後處理','back','bp-incoming-later'));
+        }else{
+          const actions=$('div','bp-incoming-actions');
+          const callback=button('','incoming-callback:'+selected.id,'bp-incoming-control bp-incoming-answer');
+          callback.setAttribute('aria-label','回撥');
+          callback.disabled=!window.BAOStoryVoice?.openCall;
+          add(callback,storyHomeIcon('phone'),$('span','','回撥'));actions.append(callback);view.append(actions);
         }
         area.append(view);add(screen,area);return;
       }
@@ -1971,6 +1987,7 @@
       page=next;subpage='';render();return;
     }
     if(action.startsWith('incoming-open:')&&page==='phone')return openIncoming(action.slice(14));
+    if(action.startsWith('incoming-callback:')&&page==='phone')return callbackIncoming(action.slice(18));
     if(page==='phone'&&(action.startsWith('incoming-answer:')||action.startsWith('incoming-decline:'))){
       const choice=action.startsWith('incoming-answer:')?'answer':'decline',id=action.slice(choice==='answer'?16:17);
       if(subpage==='incoming:'+id)return decideIncoming(id,choice);
