@@ -145,10 +145,10 @@
   // Keep likes bound to the exact visible post, not a reused ID after a
   // story rewind. The fingerprint is local-only; it is not prompt context.
   const likeFingerprint=post=>JSON.stringify([post.id,post.from||'',post.authorId||'',post.authorName||'',post.authorHandle||'',post.replyTo||'',post.text||'']);
-  function likedRows(phone,value){
-    if(!phone?.apps?.includes('x')||!Array.isArray(value?.xLikes)||value.version!==1)return [];
+  function reactionRows(phone,value,field){
+    if(!phone?.apps?.includes('x')||!Array.isArray(value?.[field])||value.version!==1)return [];
     const out=[];
-    for(const row of value.xLikes.slice(-80)){
+    for(const row of value[field].slice(-80)){
       if(!object(row)||typeof row.id!=='string'||typeof row.fingerprint!=='string'||out.some(item=>item.id===row.id))continue;
       const matches=list(phone.tweets,150).filter(post=>post?.id===row.id);
       if(matches.length===1&&likeFingerprint(matches[0])===row.fingerprint)out.push({id:row.id,fingerprint:row.fingerprint});
@@ -174,16 +174,21 @@
     return post&&post.from!=='me'?post:null;
   }
   function likedPosts(phone,state){
-    return likedRows(phone,state).map(row=>likeTarget(phone,state,row.id)).filter(Boolean);
+    return reactionRows(phone,state,'xLikes').map(row=>likeTarget(phone,state,row.id)).filter(Boolean);
   }
-  function toggleLike(phone,state,id,expected){
+  function repostedPosts(phone,state){
+    return reactionRows(phone,state,'xReposts').map(row=>likeTarget(phone,state,row.id)).filter(Boolean);
+  }
+  function toggleReaction(phone,state,id,expected,field){
     const post=likeTarget(phone,state,id);
     if(!post||likeFingerprint(post)!==expected)return null;
-    const next=progress(phone,state),rows=likedRows(phone,state),index=rows.findIndex(row=>row.id===id);
+    const next=progress(phone,state),rows=reactionRows(phone,state,field),index=rows.findIndex(row=>row.id===id);
     if(index>=0)rows.splice(index,1);
     else rows.push({id,fingerprint:likeFingerprint(post)});
-    return {...next,xLikes:rows.slice(-80)};
+    return {...next,[field]:rows.slice(-80)};
   }
+  const toggleLike=(phone,state,id,expected)=>toggleReaction(phone,state,id,expected,'xLikes');
+  const toggleRepost=(phone,state,id,expected)=>toggleReaction(phone,state,id,expected,'xReposts');
   function progress(phone,value) {
     const config=normalize(phone?.interactions,phone);
     const known=new Set(apps.flatMap(app=>list(phone?.[fields[app]],150).filter(object).map(item=>key({app,id:item.id}))));
@@ -194,7 +199,8 @@
       read:unique(list(source.read,190).filter(id=>known.has(id))),
       unlocked:unique(list(source.unlocked,80).filter(id=>locks.has(id))),
       fired:unique(list(source.fired,40).filter(id=>ids.has(id))),
-      ...(Array.isArray(source.xLikes)?{xLikes:likedRows(phone,source)}:{})
+      ...(Array.isArray(source.xLikes)?{xLikes:reactionRows(phone,source,'xLikes')}:{}),
+      ...(Array.isArray(source.xReposts)?{xReposts:reactionRows(phone,source,'xReposts')}:{})
     };
   }
   function access(phone,state,value) {
@@ -257,5 +263,5 @@
     }
     return {ok:true,error:'',changed:JSON.stringify(next)!==JSON.stringify(progress(phone,state)),progress:next,notifications};
   }
-  return Object.freeze({normalize,validate,progress,access,visibleItems,forPrompt,open,accountProtected,pinnedSocialIds,likeFingerprint,likeTarget,likedPosts,toggleLike});
+  return Object.freeze({normalize,validate,progress,access,visibleItems,forPrompt,open,accountProtected,pinnedSocialIds,likeFingerprint,likeTarget,likedPosts,toggleLike,repostedPosts,toggleRepost});
 });
