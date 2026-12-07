@@ -477,6 +477,7 @@
     wifi:['M2 8a15 15 0 0 1 20 0 M5 12a10 10 0 0 1 14 0 M8.5 16a5 5 0 0 1 7 0 M12 20h.01'],
     back:['M15 5l-7 7 7 7'],
     heart:['M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z'],
+    repost:['M4 7h12a3 3 0 0 1 3 3v2 M1 10l3-3-3-3','M20 17H8a3 3 0 0 1-3-3v-2 M23 14l-3 3 3 3'],
     bell:['M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9','M10 21h4'],
     lock:['M5 10h14v11H5z','M8 10V7a4 4 0 0 1 8 0v3'],
     menu:['M4 6h16 M4 12h16 M4 18h16'],
@@ -1146,30 +1147,33 @@
     const access=post && accessFor({app:'x',id});
     return xAccountKey(post) && access?.exists && !access.hidden && !access.locked ? post : null;
   };
-  function paintXLike(control,post,liked){
-    control.setAttribute('aria-pressed',String(liked));
-    control.setAttribute('aria-label',liked?'取消讚':'按讚');
-    const raw=post.likes||'0';
-    const n=/^\d+$/.test(raw)?Number(raw):NaN;
-    control.querySelector('.bp-x-like-count').textContent=Number.isSafeInteger(n)&&n<Number.MAX_SAFE_INTEGER?String(n+(liked?1:0)):raw;
+  function paintXReaction(control,post,selected,repost=false){
+    control.setAttribute('aria-pressed',String(selected));
+    control.setAttribute('aria-label',repost?(selected?'取消轉發':'轉發'):(selected?'取消讚':'按讚'));
+    const raw=(repost?post.reposts:post.likes)||'0';
+    const n=/^[0-9]+$/.test(raw)?Number(raw):NaN;
+    control.querySelector(repost?'.bp-x-repost-count':'.bp-x-like-count').textContent=Number.isSafeInteger(n)&&n<Number.MAX_SAFE_INTEGER?String(n+(selected?1:0)):raw;
   }
-  function toggleXLike(id){
+  const paintXLike=(control,post,liked)=>paintXReaction(control,post,liked);
+  function toggleXReaction(id,repost=false){
     if(page!=='x'||ownerState!==GameState.current||ownerCharacter!==App.activeCharacter||App.__requestPending||phoneSending)return;
     const shown=Puzzles?.likeTarget(config,ownerState.phoneInteractions,id),live=phoneSource();
     if(!shown||!live)return;
-    const next=Puzzles.toggleLike(live,ownerState.phoneInteractions,id,Puzzles.likeFingerprint(shown));
+    const next=(repost?Puzzles.toggleRepost:Puzzles.toggleLike)(live,ownerState.phoneInteractions,id,Puzzles.likeFingerprint(shown));
     if(!next)return;
     const before=ownerState.phoneInteractions,had=Object.hasOwn(ownerState,'phoneInteractions');
     ownerState.phoneInteractions=next;
     try{if(App.saveStory(false)===false)throw Error('save');}
     catch(_){
       if(had)ownerState.phoneInteractions=before;else delete ownerState.phoneInteractions;
-      window.BAOFeedback?.notify?.('這次按讚沒有保存，請再試一次。','error');return;
+      window.BAOFeedback?.notify?.(repost?'這次轉發變更沒有保存，請再試一次。':'這次按讚沒有保存，請再試一次。','error');return;
     }
-    const liked=Puzzles.likedPosts(live,next).some(post=>post.id===id);
-    // Update just the control, preserving the scroll position and composer.
-    for(const control of root.querySelectorAll('.bp-x-like')){
-      if(control.dataset.phoneAction==='x-like:'+id)paintXLike(control,shown,liked);
+    const selected=(repost?Puzzles.repostedPosts:Puzzles.likedPosts)(live,next).some(post=>post.id===id);
+    for(const control of root.querySelectorAll(repost?'.bp-x-repost':'.bp-x-like')){
+      if(control.dataset.phoneAction===(repost?'x-repost:':'x-like:')+id){
+        paintXReaction(control,shown,selected,repost);
+        if(repost){const note=control.closest('.bp-tweet')?.querySelector('.bp-x-repost-note');if(note)note.hidden=!selected;}
+      }
     }
   }
   function renderX(area) {
@@ -1246,7 +1250,15 @@
           paintXLike(like,tweet,Puzzles.likedPosts(config,ownerState?.phoneInteractions).some(post=>post.id===tweet.id));
           stats.append(like);
         }else stats.append($('span','','♡ '+(tweet.likes||'0')));
-        add(stats,$('span','','↩ '+countFor(tweet)),$('span','','↻ '+(tweet.reposts||'0')));
+        stats.append($('span','','↩ '+countFor(tweet)));
+        if(Puzzles?.likeTarget(config,ownerState?.phoneInteractions,tweet.id)){
+          const selected=Puzzles.repostedPosts(config,ownerState?.phoneInteractions).some(post=>post.id===tweet.id);
+          const repost=button('','x-repost:'+tweet.id,'bp-x-repost');
+          add(repost,storyHomeIcon('repost'),$('span','bp-x-repost-count'));
+          paintXReaction(repost,tweet,selected,true);stats.append(repost);
+          const note=$('small','bp-x-repost-note','你已轉發');note.hidden=!selected;
+          row.prepend(note);
+        }else stats.append($('span','','↻ '+(tweet.reposts||'0')));
         add(row,$('p','bp-x-post-body',tweet.text),stats);
         const source={witness:'目擊者敘述',media:'媒體資訊',hearsay:'轉述／傳聞',unknown:'來源未明'}[tweet.sourceKind];
         if(source)row.append($('small','bp-x-source',source));
@@ -1834,7 +1846,8 @@
   function onAction(e) {
     const target=e.target.closest('[data-phone-action]');if(!target || target.disabled)return;
     const action=target.dataset.phoneAction;
-    if(action.startsWith('x-like:')&&page==='x')return toggleXLike(action.slice(7));
+    if(action.startsWith('x-like:')&&page==='x')return toggleXReaction(action.slice(7));
+    if(action.startsWith('x-repost:')&&page==='x')return toggleXReaction(action.slice(9),true);
     if (action==='launch')return open();
     if (action==='close')return close();
     if (action==='return-story'){close();document.getElementById('user-input')?.focus();return;}
