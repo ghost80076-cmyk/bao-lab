@@ -1618,3 +1618,73 @@ test('mixed Instagram comments stay in story order across phone reopening',async
  expect(await page.evaluate(()=>window.__orderSends)).toBe(1);
  await page.screenshot({path:'test-results/phone-ig-comment-order-390.png'});
 });
+
+test('independent phone activities coexist during an ordinary story turn',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await ready(page);
+  await page.evaluate(({OPEN,CLOSE})=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({...App.activeCharacter.phone_ui,
+      contacts:[{id:'qing',name:'阿青'}],
+      threads:[{id:'qing-chat',name:'阿青',participants:['qing'],messages:[]}]});
+    App.renderChatShell(false);
+    GameState.current.time='18:20';
+    window.__mixedPhoneSends=0;
+    App.sendMessage=()=>{window.__mixedPhoneSends++;};
+    Chat.add('user','我和另一位朋友繼續吃晚餐。');
+    const story={id:'mixed-story',authorId:'qing',authorName:'阿青',visibility:'public',text:'今天的海景',quote:'阿青公開發布限時動態。'};
+    const hidden={...story,id:'mixed-hidden',visibility:'selected',audience:{owner:'其他人',npcIds:[]},text:'未授權的動態',quote:'阿青發布限時動態，僅其他人可見。'};
+    const call={id:'mixed-call',authorId:'林曼',authorName:'林曼',owner:'小夏',threadId:'',time:'18:20',quote:'林曼打電話給小夏。'};
+    const friend={id:'mixed-friend',name:'阿禾',quote:'阿禾向你發出好友申請。',time:'18:20'};
+    Chat.add('assistant','晚餐繼續進行。'+[story,hidden,call,friend].map(row=>row.quote).join('')+OPEN+JSON.stringify({
+      igStories:[story,hidden],incomingCalls:[call],friendRequests:[friend],
+      threads:[{id:'qing-chat',messages:[{senderId:'qing',text:'明天再聊。',time:'18:20'}]}]
+    })+CLOSE);
+    App.saveStory(false);
+  },{OPEN,CLOSE});
+  const pending=()=>page.evaluate(()=>BAOPhoneStoryCore.notifications(GameState.current.phoneUI).filter(row=>!row.read).map(row=>row.targetId).sort());
+  expect(await pending()).toEqual(['friend-request:mixed-friend','incoming:mixed-call','mixed-story','qing-chat']);
+  expect(await page.evaluate(()=>GameState.current.phoneUI.igStories.map(row=>row.id))).toEqual(['mixed-story']);
+  expect(await page.evaluate(()=>App.buildSystemPrompt())).not.toContain('未授權的動態');
+  await expect(page.locator('dialog.yoru-voice-call[open]')).toHaveCount(0);
+  await expect(page.locator('#bao-phone-stage')).toHaveCount(0);
+  await expect(page.locator('#bao-phone-launch')).toHaveAttribute('data-unread','4');
+  await page.locator('#user-input').fill('尚未送出的晚餐行動');
+  const open=()=>page.locator('#bao-phone-launch').click();
+  const close=()=>page.locator('[data-phone-action="close"]').first().click();
+  await open();
+  await expect(page.locator('.bp-notification')).toHaveCount(4);
+  await page.screenshot({path:'test-results/phone-mixed-notices-390.png',animations:'disabled'});
+  await page.locator('.bp-notification').filter({hasText:'有新的限時動態'}).click();
+  await expect(page.locator('.bp-ig-story-text')).toHaveText('今天的海景');
+  expect(await pending()).toEqual(['friend-request:mixed-friend','incoming:mixed-call','qing-chat']);
+  await close();
+  await expect(page.locator('#user-input')).toHaveValue('尚未送出的晚餐行動');
+  await open();
+  await expect(page.locator('.bp-notification')).toHaveCount(3);
+  await page.locator('.bp-notification').filter({hasText:'聊天室有新訊息'}).click();
+  await expect(page.locator('.bp-thread')).toContainText('明天再聊。');
+  expect(await pending()).toEqual(['friend-request:mixed-friend','incoming:mixed-call']);
+  await close();
+  await open();
+  await page.locator('.bp-notification').filter({hasText:'收到新的好友申請'}).click();
+  await expect(page.locator('.bp-friend-request-detail')).toContainText('阿禾');
+  expect(await pending()).toEqual(['incoming:mixed-call']);
+  expect(await page.evaluate(()=>(GameState.current.phoneUI.contacts||[]).some(c=>c.id==='mixed-friend'))).toBe(false);
+  await close();
+  await open();
+  await page.locator('.bp-notification').filter({hasText:'林曼 來電'}).click();
+  await expect(page.getByRole('button',{name:'接聽',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'稍後處理'}).click();
+  await expect(page.locator('.bp-incoming-history')).toContainText('待接來電');
+  await close();
+  await expect(page.locator('#user-input')).toHaveValue('尚未送出的晚餐行動');
+  await expect(page.locator('dialog.yoru-voice-call[open]')).toHaveCount(0);
+  expect(await pending()).toEqual(['incoming:mixed-call']);
+  expect(await page.evaluate(()=>({sends:window.__mixedPhoneSends,choices:GameState.current.phoneInteractions?.incomingChoices||[],friends:GameState.current.phoneUI.friendDecisions||[]}))).toEqual({sends:0,choices:[],friends:[]});
+  const saved=await page.evaluate(()=>Storage.loadStory());
+  await page.evaluate(saved=>{Storage.restoreStory(saved);App.renderChatShell(false);App.showView('chat');},saved);
+  await expect(page.locator('#bao-phone-launch')).toHaveAttribute('data-unread','1');
+  await open();
+  await expect(page.locator('.bp-notification')).toHaveCount(1);
+  await expect(page.locator('.bp-notification')).toContainText('林曼 來電');
+});
