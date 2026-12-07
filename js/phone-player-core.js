@@ -238,6 +238,14 @@
       ] : []),
       '照片 ID：'+JSON.stringify(config.photos.map(({id,title})=>({id,title}))),
       '筆記 ID：'+JSON.stringify(config.notes.map(({id,title})=>({id,title}))),
+      ...(config.apps.includes('phone')&&config.apps.includes('kakao')?[(() => {
+        const choices=Interactions?.incomingChoices(raw,story?.phoneInteractions)||[];
+        const missed=PhoneCore.visibleMissedIncoming(config);
+        const calls=PhoneCore.visibleIncomingCalls(config).slice(-6).map(({id,authorId,authorName,owner,time})=>({
+          id,authorId,authorName,owner,time,status:choices.find(c=>c.id===id)?.choice||(missed.some(c=>c.id===id)?'missed':'pending')
+        }));
+        return calls.length?'近期來電紀錄（answer 僅表示開啟通話介面，非已接通；decline 拒接；missed 未接；pending 待接。僅來電者及手機主人有直接知情依據）：'+JSON.stringify(calls):'';
+      })()]:[]),
       ...(config.interactions || raw?.interactions ? ['手機機關進度：'+JSON.stringify(publicProgress)] : []),
       clock?'故事手機時間：'+clock.time+' '+clock.date:'故事手機時間：未設定（介面裝置時鐘不代表故事時間）',
       snapshot,
