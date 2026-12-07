@@ -28,19 +28,38 @@
     // Voice is an incoming fictional message with a spoken transcript, not a media URL.
     ...(item.kind==='voice' && item.from==='them' && typeof item.senderId==='string' && item.senderId.trim() && item.senderId.trim().length<=80 && typeof item.text==='string' && item.text.trim() && item.text.trim().length<=1200 ? {kind:'voice'} : {})
   }));
-  // Public fictional stories only. No media URLs or private account identity.
+  // Public or explicitly addressed fictional publications. No media URLs or inferred private account identity.
   const storyId=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(value);
   const storyIdentity=value=>typeof value==='string'&&value.trim()===value&&!!value&&value.length<=80&&!/[\x00-\x1f\x7f】]/.test(value);
+  function normalizeIgAudience(row){
+    if(row.visibility!=='selected'||!obj(row.audience))return null;
+    const {owner,npcIds}=row.audience;
+    if(typeof owner!=='string'||(owner!==''&&!storyIdentity(owner))||
+      !Array.isArray(npcIds)||npcIds.length>12||npcIds.some(id=>!storyIdentity(id))||
+      new Set(npcIds).size!==npcIds.length||(!owner&&!npcIds.length))return null;
+    return {owner,npcIds:npcIds.slice()};
+  }
+  function igAudienceVisible(display,row){
+    if(row.visibility==='public')return true;
+    const audience=normalizeIgAudience(row);
+    if(!audience?.owner||audience.owner!==display.userName)return false;
+    return audience.npcIds.every(id=>{
+      const matches=(display.contacts||[]).filter(c=>c.id===id);
+      return matches.length===1&&storyIdentity(matches[0].name)&&matches[0].name!==display.userName&&id!==row.authorId;
+    });
+  }
   function normalizeIgStories(value,max=40){
     const out=[];
     for(const row of arr(value,40)){
-      if(!obj(row)||row.visibility!=='public'||!storyId(row.id)||!storyIdentity(row.authorId)||!storyIdentity(row.authorName)||
+      if(!obj(row)||!['public','selected'].includes(row.visibility)||!storyId(row.id)||!storyIdentity(row.authorId)||!storyIdentity(row.authorName)||
         typeof row.text!=='string'||!row.text.trim()||row.text.length>600||
         typeof row.quote!=='string'||!row.quote.trim()||row.quote.length>300||
         out.some(item=>item.id===row.id))continue;
+      const audience=normalizeIgAudience(row);
+      if(row.visibility==='selected'&&!audience||row.visibility==='public'&&row.audience!=null)continue;
       const photoDescription=typeof row.photoDescription==='string'&&row.photoDescription.length<=600&&/照片|圖片|相片/.test(row.quote)
         ?row.photoDescription.trim():'';
-      out.push({id:row.id,authorId:row.authorId,authorName:row.authorName,visibility:'public',text:row.text.trim(),quote:row.quote,time:txt(row.time,30),
+      out.push({id:row.id,authorId:row.authorId,authorName:row.authorName,visibility:row.visibility,...(audience?{audience}:{}),text:row.text.trim(),quote:row.quote,time:txt(row.time,30),
         ...(photoDescription?{photoDescription}:{})});
       if(out.length>=max)break;
     }
@@ -49,7 +68,7 @@
   function visibleIgStories(display){
     if(!display?.apps?.includes('instagram')||display.interactions?.invalid)return [];
     return normalizeIgStories(display.igStories).filter(row=>{
-      if(row.authorName===display.userName)return false;
+      if(row.authorName===display.userName||!igAudienceVisible(display,row))return false;
       const contacts=display.contacts||[],matches=contacts.filter(c=>c.id===row.authorId);
       const names=contacts.filter(c=>c.name===row.authorName);
       return matches.length===1&&names.length===1&&matches[0].name===row.authorName||
