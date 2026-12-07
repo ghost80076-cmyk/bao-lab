@@ -294,12 +294,12 @@ test('X read state rolls back when story saving fails',async({page})=>{
   await page.locator('.bp-apps .bp-icon-x').click();
   await page.evaluate(()=>{App.saveStory=()=>false;});
   await page.locator('[data-phone-action="x-post:new-post"]').click();
-  // A failed read-state save must leave the player on the feed. The new
-  // independent public-post composer is allowed there, but not a reply form.
+  // A failed read-state save must leave the player on the feed.
   await expect(page.locator('[data-phone-form="x-reply"]')).toHaveCount(0);
   await expect(page.getByLabel('回覆 X 貼文')).toHaveCount(0);
   await expect(page.locator('[data-phone-action="x-post:new-post"]')).toBeVisible();
-  await expect(page.locator('[data-phone-form="x-publish"]')).toBeVisible();
+  await expect(page.locator('[data-phone-form="x-publish"]')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'發文',exact:true})).toBeVisible();
   const after=await page.evaluate(()=>GameState.current.phoneInteractions?.read || []);
   expect(after).not.toContain('x:new-post');
 });
@@ -718,6 +718,7 @@ test('public text replies and root posts use explicit X intent without media hel
   await page.locator('[data-phone-form="x-reply"] button[type=submit]').click();
   await expect(page.locator('.bao-phone-overlay')).toHaveCount(0);
   await openX();
+  await page.getByRole('button',{name:'發文',exact:true}).click();
   await page.locator('[data-phone-form="x-publish"] textarea').fill('我去散步');
   await page.locator('[data-phone-form="x-publish"] button[type=submit]').click();
   await expect(page.locator('.bao-phone-overlay')).toHaveCount(0);
