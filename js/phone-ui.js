@@ -1251,9 +1251,14 @@
     const Story=window.BAOPhoneStoryCore,Assets=window.BAOImageAssets,Generation=window.BAOImageGeneration;
     const ref=Story?.igPhotoRef(row,Chat.messages);
     const scope=Assets?.scope();
+    // Preserve the already published photo description without requiring
+    // the player to purchase or configure a visual rendering.
+    const fallback=$('div','bp-ig-photo-fallback');
+    const description=$('p','bp-ig-photo-description',row.photoDescription);
     const hint=$('small','bp-ig-photo-hint');
+    add(fallback,description,hint);container.append(fallback);
     if(!ref||!scope?.storyId||!scope?.chapterId||!scope.messageIds.includes(ref.messageId)||!Generation){
-      hint.textContent='保存故事後即可生成照片';container.append(hint);return;
+      hint.textContent='目前僅能查看照片描述';return;
     }
     const state=ownerState,character=ownerCharacter;
     let dead=false,clean=()=>{};
@@ -1267,13 +1272,27 @@
       const now=live&&Story.igPhotoRef(live,Chat.messages);
       return now?.key===ref.key&&now.signature===ref.signature&&now.messageId===ref.messageId;
     };
-    hint.textContent='讀取照片…';container.append(hint);
+    hint.textContent='讀取照片…';
     void Promise.resolve().then(()=>Assets.list(scope.storyId)).then(all=>{
       if(!valid())return;
       const record=Assets.visible(all,scope).find(r=>r.messageId===ref.messageId&&r.dmKey===ref.key&&r.dmOffer===ref.signature);
       if(record){
         const thumb=Generation.thumbnail(record,true);clean=thumb.cleanup;
-        thumb.img.classList.add('bp-ig-photo-image');hint.replaceWith(thumb.img);return;
+        thumb.img.classList.add('bp-ig-photo-image');
+        thumb.img.alt=row.photoDescription;
+        hint.textContent='讀取照片…';
+        thumb.img.addEventListener('load',()=>{
+          if(!valid()||!thumb.img.naturalWidth)return;
+          thumb.img.classList.add('bp-ig-photo-ready');fallback.hidden=true;
+        },{once:true});
+        thumb.img.addEventListener('error',()=>{
+          if(valid())hint.textContent='照片無法顯示，仍可閱讀描述。';
+        },{once:true});
+        // The shared thumbnail helper may replace a missing image with a
+        // message instead of emitting an error; keep the description visible.
+        container.append(thumb.img);
+        if(thumb.img.complete&&thumb.img.naturalWidth){thumb.img.classList.add('bp-ig-photo-ready');fallback.hidden=true;}
+        return;
       }
       const generate=$('button','bp-ig-photo-action');
       generate.type='button';generate.setAttribute('aria-label','生成限動照片');
