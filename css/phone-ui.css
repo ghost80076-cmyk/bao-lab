@@ -64,7 +64,7 @@
 .bp-dark-app,.bp-x{background:#050507;color:#fff}
 .bp-x-banner{height:105px;background:linear-gradient(145deg,#282b3e,#181920);margin:8px -18px 0}
 .bp-x-profile{padding:0 4px 18px}
-.bp-x-profile .bp-profile-avatar{margin:-33px 0 5px;border:3px solid #000}
+.bp-x-profile .bp-profile-avatar{margin:-33px 0 5px;border:3px solid #000;border-radius:50%}
 .bp-x-profile h2{margin:6px 0}
 .bp-tweet{padding:17px 2px;border-top:1px solid #35363c;font-size:14px}
 .bp-tweet p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
@@ -82,9 +82,18 @@
 .bp-x-feed-heading{margin:18px 0 0;padding:10px 0;border-top:1px solid #35363c;font-size:15px}
 .bp-x-no-replies{padding:12px 0;font-size:13px}
 .bp-x-comment{padding-left:10px;border-left:2px solid #454354}
-.bp-x-composer{display:flex;flex-direction:column;gap:10px;margin:18px 0 0;padding-bottom:10px}
-.bp-x-composer textarea{width:100%;min-height:68px;resize:vertical;background:#17181d;border:1px solid #4a4a59;border-radius:12px;padding:12px;color:#fff;font:inherit}
-.bp-x-composer button{min-height:44px;align-self:flex-end;padding:10px 16px;border:0;border-radius:12px;background:#7164a0;color:#fff;font-weight:650}
+.bp-x .bp-app-header>strong{flex:1;min-width:0}
+.bp-x-header-action{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;padding:0;border:0;background:transparent;color:inherit;border-radius:50%;touch-action:manipulation}
+.bp-x-header-action svg,.bp-x-attach svg{width:22px;height:22px}
+.bp-x-header-action:focus-visible{outline:2px solid #c1b3ff;outline-offset:2px}
+.bp-x-empty{margin:28px 0;text-align:center;font-size:14px}
+.bp-x-composer{display:grid;grid-template-columns:minmax(44px,1fr) auto;gap:10px;margin:18px 0 0;padding-bottom:10px;align-items:center}
+.bp-x-composer textarea,.bp-x-composer .bp-x-anonymous-choice{grid-column:1/-1}
+.bp-x-composer textarea{width:100%;min-height:88px;resize:vertical;background:#17181d;border:1px solid #4a4a59;border-radius:12px;padding:12px;color:#fff;font:inherit;font-size:16px;box-sizing:border-box}
+.bp-x-composer button{min-height:44px;justify-self:end;padding:10px 16px;border:0;border-radius:22px;background:#7164a0;color:#fff;font-weight:650}
+.bp-x-composer .bp-x-attach{display:grid;place-items:center;width:44px;padding:0;justify-self:start;background:transparent;color:#c8b8ff}
+.bp-x .bp-dm-photo-controls{background:transparent;padding:0;font-size:12px}
+.bp-x .bp-dm-photo-controls small:empty{display:none}
 .bp-x-composer .bp-x-anonymous-choice{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:44px;margin:0;color:#c6c4d1;font-size:13px;line-height:1.45;cursor:pointer}
 .bp-x-composer .bp-x-anonymous-choice input[type="checkbox"]{flex:0 0 20px;inline-size:20px;block-size:20px;margin:0;padding:0;accent-color:#a99bd8}
 .bp-x-composer .bp-x-anonymous-choice span{min-width:0;overflow-wrap:anywhere}
