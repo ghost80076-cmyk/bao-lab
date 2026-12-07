@@ -1688,3 +1688,53 @@ test('independent phone activities coexist during an ordinary story turn',async(
   await expect(page.locator('.bp-notification')).toHaveCount(1);
   await expect(page.locator('.bp-notification')).toContainText('林曼 來電');
 });
+
+test('rebuilt Instagram publications retain read state only for the same content',async({page})=>{
+  await page.setViewportSize({width:390,height:844});await ready(page);
+  await page.evaluate(({OPEN,CLOSE})=>{
+    Chat.add('user','繼續故事。');
+    const story={id:'revision-social',authorId:'林曼',authorName:'林曼',visibility:'public',text:'原本的限動',quote:'林曼公開發布限時動態照片。',photoDescription:'原本的海景'};
+    const post={...story,text:'原本的貼文',quote:'林曼公開發布貼文。'};delete post.photoDescription;
+    const message=Chat.add('assistant',story.quote+post.quote+OPEN+JSON.stringify({igStories:[story],igPosts:[post]})+CLOSE);
+    window.__publicationHistory={id:message.id,role:'assistant',revisionBase:{state:{}},phonePatch:structuredClone(message.phonePatch)};
+    App.saveStory(false);
+    window.__revisionSends=0;App.sendMessage=()=>{window.__revisionSends++;};
+  },{OPEN,CLOSE});
+  const open=()=>page.locator('#bao-phone-launch').click();
+  const close=()=>page.locator('[data-phone-action="close"]').first().click();
+  await open();
+  await page.locator('.bp-notification').filter({hasText:'有新的限時動態'}).click();
+  await expect(page.locator('.bp-ig-story-text')).toHaveText('原本的限動');
+  await close();await open();
+  await page.locator('.bp-notification').filter({hasText:'有新的 Instagram 貼文'}).click();
+  await expect(page.locator('.bp-ig-post-detail')).toContainText('原本的貼文');
+  await close();
+  const result=await page.evaluate(()=>{
+    const state=GameState.current,Bridge=BAOPhoneStoryBridge,Core=BAOPhoneStoryCore;
+    const entry=window.__publicationHistory;
+    const unread=()=>Core.notifications(state.phoneUI).filter(n=>!n.read).map(n=>n.targetId).sort();
+    const unchanged=Bridge.rebuildFromHistory(state,[entry]);
+    const preserved=unread();
+    const revised=structuredClone(entry);
+    revised.phonePatch.igStories[0].text='更新的限動';
+    revised.phonePatch.igPosts[0].text='更新的貼文';
+    const rebuilt=Bridge.rebuildFromHistory(state,[revised]);
+    const pending=unread(),prompt=App.buildSystemPrompt();
+    App.saveStory(false);BAOPhoneUI.refreshFromState();
+    return {unchanged,preserved,rebuilt,pending,prompt};
+  });
+  expect(result.unchanged).toEqual({applied:true,unconfirmed:false});
+  expect(result.preserved).toEqual([]);
+  expect(result.rebuilt).toEqual({applied:true,unconfirmed:false});
+  expect(result.pending).toEqual(['post:revision-social','revision-social']);
+  expect(result.prompt).not.toContain('更新的限動');
+  expect(result.prompt).not.toContain('更新的貼文');
+  await open();
+  await expect(page.locator('.bp-notification')).toHaveCount(2);
+  await page.screenshot({path:'test-results/phone-revised-publications-390.png',animations:'disabled'});
+  await page.locator('.bp-notification').filter({hasText:'有新的限時動態'}).click();
+  await expect(page.locator('.bp-ig-story-text')).toHaveText('更新的限動');
+  expect(await page.evaluate(()=>App.buildSystemPrompt())).toContain('更新的限動');
+  expect(await page.evaluate(()=>App.buildSystemPrompt())).not.toContain('更新的貼文');
+  expect(await page.evaluate(()=>window.__revisionSends)).toBe(0);
+});
