@@ -1759,16 +1759,16 @@ test.describe('Instagram notification navigation',()=>{
       window.__noticeSends=0;App.sendMessage=()=>{window.__noticeSends++;};
     },{OPEN,CLOSE});
     await page.locator('#bao-phone-launch').click();
-    const notices=page.locator('.bp-notification');
+    const list=page.getByRole('region',{name:'手機新動態'});
+    const notices=list.locator('.bp-notification');
     await expect(notices).toHaveCount(4);
     await expect(notices.filter({hasText:'林曼 有新的限時動態'})).toHaveCount(1);
     await expect(notices.filter({hasText:'阿青 有新的限時動態'})).toHaveCount(1);
     await expect(notices.filter({hasText:'阿青 有新的 Instagram 貼文'})).toHaveCount(1);
     await expect(notices.filter({hasText:'有新的限時動態'}).filter({hasNotText:/林曼|阿青/})).toHaveCount(1);
-    await expect(page.locator('.bp-notifications')).not.toContainText(/海邊的風景|咖啡店的風景|公開貼文正文|只給小夏看的文字/);
+    await expect(list).not.toContainText(/海邊的風景|咖啡店的風景|公開貼文正文|只給小夏看的文字/);
     for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[1280,800]]){
       await page.setViewportSize({width,height});
-      const list=page.locator('.bp-notifications');
       expect(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
       expect(await notices.evaluateAll(rows=>rows.every(row=>row.getBoundingClientRect().height>=44))).toBe(true);
       await page.screenshot({path:'test-results/phone-public-notice-publisher-'+width+'.png',animations:'disabled'});
@@ -1784,7 +1784,7 @@ test.describe('Instagram notification navigation',()=>{
     await page.getByRole('button',{name:'查看新動態 · 3'}).tap();
     await expect(notices).toHaveCount(3);
     await expect(notices.filter({hasText:'有新的限時動態'}).filter({hasNotText:/林曼|阿青/})).toHaveCount(1);
-    await expect(page.locator('.bp-notifications')).not.toContainText(/海邊的風景|公開貼文正文|只給小夏看的文字/);
+    await expect(list).not.toContainText(/海邊的風景|公開貼文正文|只給小夏看的文字/);
     await notices.filter({hasText:'阿青 有新的 Instagram 貼文'}).press('Enter');
     await expect(page.locator('.bp-ig-post-text')).toHaveText('公開貼文正文');
     expect((await read()).sort()).toEqual(['notice-qing','post:notice-post']);
