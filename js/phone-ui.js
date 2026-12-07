@@ -69,8 +69,8 @@
     const actor=(window.BAOAvatarChat?.people?.()||[]).find(item=>item.id==='player'&&item.name===name);
     return Core.media(actor?.avatar||persona?.avatar);
   }
-  function contactAvatar() {
-    const name=displayName().trim();
+  function contactAvatar(contactName=displayName()) {
+    const name=String(contactName||'').trim();
     if(!name || name===ownerName())return '';
     const matches=config.contacts.filter(contact=>contact.name.trim()===name);
     if(matches.length>1)return '';
@@ -1159,7 +1159,7 @@
             const draftClear=()=>!input.value.trim()&&!photoDraft?.image&&!photoDraft?.busy;
             if(!target.group&&window.BAOStoryVoice?.openCall){
               const call=$('button','bp-conversation-icon');call.type='button';call.setAttribute('aria-label','開始角色語音通話');call.append(storyHomeIcon('phone'));
-              call.onclick=()=>window.BAOStoryVoice.openCall({target,portrait:config.contacts.find(c=>c.id===target.senderId)?.avatar||(!threadId?contactAvatar():''),active,draftClear,closePhone:()=>{if(active())close();},
+              call.onclick=()=>window.BAOStoryVoice.openCall({target,portrait:contactAvatar(config.contacts.find(c=>c.id===target.senderId)?.name||(!threadId?displayName():'')),active,draftClear,closePhone:()=>{if(active())close();},
                 realtimeContext:(details=true)=>{
                   if(!active())return null;
                   const live=phoneSource(),state=GameState.current;
