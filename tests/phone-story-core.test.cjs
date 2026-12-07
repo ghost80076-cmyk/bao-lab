@@ -782,3 +782,27 @@ test('Instagram selected audience is explicit and bound to this phone owner',()=
   state.phoneUI.notifications.forEach(n=>{n.read=true;});
   assert.equal(Player.ownerDescription(state,base,merged).includes(post.text),false);
 });
+
+test('public Instagram comments retain only explicit player actions and exact public post identity',()=>{
+ const UI=require('../js/phone-ui-core.js');
+ const row={id:'post-a',authorId:'林曼',authorName:'林曼',visibility:'public',text:'街景',quote:'林曼公開發布貼文。',time:''};
+ const base=UI.normalize({userName:'小夏',contactName:'林曼',apps:['instagram']});
+ const state={};Core.apply(state,{igPosts:[row]},'post-turn');
+ const display=Core.mergeDisplay(base,state.phoneUI),post=display.igPosts[0];
+ const id='player-ig-12345678-1234-4123-8123-123456789abc';
+ const user={role:'user',content:Core.igCommentPrefix(id,post,'小夏')+'好漂亮'};
+ const patch=Core.withIgComment(null,user,display);
+ assert.equal(patch.igComments[0].text,'好漂亮');
+ assert.equal(Core.extract('正文'+Core.OPEN+JSON.stringify(patch)+Core.CLOSE).patch,null);
+ assert.equal(Core.withIgComment(null,user,{...display,userName:'別人'}),null);
+ assert.equal(Core.withIgComment(null,user,{...display,igPosts:[{...post,visibility:'selected',audience:{owner:'小夏',npcIds:[]}}]}),null);
+ Core.apply(state,patch,'comment-turn');
+ const merged=Core.mergeDisplay(base,state.phoneUI);
+ assert.equal(UI.visibleIgComments(merged,post).length,1);
+ assert.equal(Core.withIgComment(null,user,merged),null);
+ assert.deepEqual(Core.withIgComment(null,user,merged,patch),patch);
+ assert.equal(Core.withIgComment(null,user,merged,{}),null);
+ assert.equal(UI.visibleIgComments({...merged,userName:'別人'},post).length,0);
+ const revised={...post,text:'新版'};
+ assert.equal(UI.visibleIgComments({...merged,igPosts:[revised]},revised).length,0);
+});
