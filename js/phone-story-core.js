@@ -299,6 +299,8 @@
     if(igPosts.length)patch.igPosts=igPosts;
     const igComments=PhoneCore.normalizeIgComments(raw.igComments,1);
     if(igComments.length)patch.igComments=igComments;
+    const igNpcComments=PhoneCore.normalizeIgNpcComments(raw.igNpcComments,2);
+    if(igNpcComments.length)patch.igNpcComments=igNpcComments;
     const friendRequests=PhoneCore.normalizeFriendRequests(raw.friendRequests,2);
     if(friendRequests.length)patch.friendRequests=friendRequests;
     const friendDecisions=normalizeFriendDecisions(raw.friendDecisions);
@@ -363,7 +365,7 @@
     const start = source.lastIndexOf(OPEN),first=source.indexOf(OPEN);
     // A malformed or oversized private envelope must never become visible
     // prose merely because its structured records could not be accepted.
-    const privateEnvelope=first>=0&&/"(?:privatePhone(?:Updates|Access)|igStories|igPosts|igComments|friendRequests|friendDecisions)"/.test(source.slice(first));
+    const privateEnvelope=first>=0&&/"(?:privatePhone(?:Updates|Access)|igStories|igPosts|igComments|igNpcComments|friendRequests|friendDecisions)"/.test(source.slice(first));
     const rejected=()=>({text:privateEnvelope?source.slice(0,first).trimEnd():source,patch:null});
     if(start<0||source.length-start>LIMIT+OPEN.length+CLOSE.length+8||(privateEnvelope&&first!==start))return rejected();
     const after = source.slice(start + OPEN.length);
@@ -451,7 +453,7 @@
     return null;
   }
   const IG_PROMPT='Instagram 已啟用時，NPC 在一般故事回合若確實公開發布限時動態，可附 igStories:[{id:"穩定新ID（英數_-）",authorId:"既有聯絡人ID，主要聯絡人無ID時用姓名",authorName:"對應姓名",visibility:"public",text:"公開限動文字",time:"故事時間",quote:"逐字引用正文中該姓名公開發布限時動態的敘述"}]。每輪最多兩則；不為填欄位編造活動，不代玩家發文，不使用私人內容或隱藏身份，不提供圖片網址。若本輪確實公開發布照片限動，且 quote 明確包含發布照片／圖片／相片的敘述，可選附 photoDescription（該照片的具體可見畫面，最多600字）。純文字限動不附；不額外呼叫模型或聲稱圖片已生成。正文只需呈現發布事實，不必揭露尚未閱讀的限動文字。收到【Instagram｜限動回覆：…】為玩家明確傳給該限動發布者的私人回覆，不是公開留言；其他 NPC 不自動知情，不代玩家續發訊息。';
-  const IG_POST_PROMPT='若 NPC 在一般故事回合確實公開發布 Instagram 一般貼文（非限時動態），可附 igPosts，格式與 igStories 相同，但 quote 須逐字引用正文中該姓名公開發布貼文的敘述。最多兩則，不與限動重複，不代玩家發布；可選 photoDescription 只限正文確實公開發布照片的貼文。無發布事件時省略。另若正文確實記載已知發布者將限動或貼文僅設為指定對象可見，且此手機主人明確在受眾內，可用 visibility:"selected",audience:{owner:"目前手機主人完整姓名",npcIds:["同樣獲准可見的既有聯絡人 ID"]}。quote 須逐字包含發布者、手機主人、其他指定對象姓名、僅／只及可見的敘述，不寫公開。不以聯絡人名單推測受眾；玩家不在受眾時省略此手機的該筆更新。指定對象內容不是公開資訊，其他角色不能自動知情。不改既有裏帳及手機機關。收到【Instagram｜公開貼文留言：…】代表手機主人明確在該公開貼文留言，按角色知情範圍延續故事；不要代玩家新增留言或輸出 igComments。';
+  const IG_POST_PROMPT='若 NPC 在一般故事回合確實公開發布 Instagram 一般貼文（非限時動態），可附 igPosts，格式與 igStories 相同，但 quote 須逐字引用正文中該姓名公開發布貼文的敘述。最多兩則，不與限動重複，不代玩家發布；可選 photoDescription 只限正文確實公開發布照片的貼文。無發布事件時省略。另若正文確實記載已知發布者將限動或貼文僅設為指定對象可見，且此手機主人明確在受眾內，可用 visibility:"selected",audience:{owner:"目前手機主人完整姓名",npcIds:["同樣獲准可見的既有聯絡人 ID"]}。quote 須逐字包含發布者、手機主人、其他指定對象姓名、僅／只及可見的敘述，不寫公開。不以聯絡人名單推測受眾；玩家不在受眾時省略此手機的該筆更新。指定對象內容不是公開資訊，其他角色不能自動知情。不改既有裏帳及手機機關。收到【Instagram｜公開貼文留言：…】代表手機主人明確在該公開貼文留言，按角色知情範圍延續故事；不要代玩家新增留言或輸出 igComments。若一般故事回合中 NPC 確實在已存在的公開 Instagram 貼文留言，或回應玩家本輪公開留言，可選附 igNpcComments:[{id:"穩定英數ID",postId:"既有公開貼文ID",authorId:"既有聯絡人ID或主要聯絡人姓名",authorName:"對應姓名",text:"實際公開留言",quote:"逐字引用正文中留言者在該發布者公開貼文留言的敘述"}]，最多兩則。沒有事件就省略；不可代玩家留言，不用於限定受眾、私人手機或匿名帳號，不推定所有角色已看見。';
   const IG_COMMENT_MARKER='【Instagram｜公開貼文留言：';
   function igCommentPrefix(id,post,owner){
     if(typeof id!=='string'||!/^player-ig-[a-f0-9-]{36}$/.test(id)||post?.visibility!=='public'||!owner)return '';
@@ -479,6 +481,26 @@
         (display.igComments||[]).some(row=>row.id===id))return normalizePatch(rest);
       return normalizePatch({...rest,igComments:[{id,postId:post.id,owner:display.userName,postKey:PhoneCore.igPostKey(post),text}]});
     }catch(_){return normalizePatch(rest);}
+  }
+  function scopedIgNpcComments(patch,display,prose,ordinary,user,originalPatch){
+    if(!patch?.igNpcComments)return patch;
+    const {igNpcComments,...rest}=patch;
+    const action=ordinary?null:withIgComment(null,user,display,originalPatch)?.igComments?.[0];
+    const existing=PhoneCore.normalizeIgNpcComments(display?.igNpcComments);
+    const posts=PhoneCore.visibleIgPosts(display);
+    const accepted=[];
+    for(const row of igNpcComments){
+      if(!ordinary&&!action||existing.some(old=>old.id===row.id)&&
+        !(originalPatch?.igNpcComments||[]).some(old=>old.id===row.id))continue;
+      const post=posts.find(item=>item.id===row.postId&&item.visibility==='public');
+      if(!post||!PhoneCore.knownIgCommenter(display,row)||action&&action.postKey!==PhoneCore.igPostKey(post)||
+        typeof prose!=='string'||!prose.includes(row.quote)||!row.quote.includes(row.authorName)||
+        !row.quote.includes(post.authorName)||!row.quote.includes('公開')||!row.quote.includes('貼文')||
+        !/留言|評論/.test(row.quote))continue;
+      accepted.push({...row,postKey:PhoneCore.igPostKey(post)});
+    }
+    if(accepted.length)rest.igNpcComments=accepted;
+    return normalizePatch(rest);
   }
   function normalizeFriendDecisions(value){
     const out=[];
@@ -542,6 +564,8 @@
     }
     for(const row of patch.igStories||[])add('instagram',row.id,'有新的限時動態');
     for(const row of patch.igPosts||[])add('instagram','post:'+row.id,'有新的 Instagram 貼文');
+    const newIgPostIds=new Set((patch.igPosts||[]).map(row=>row.id));
+    for(const postId of new Set((patch.igNpcComments||[]).map(row=>row.postId)))if(!newIgPostIds.has(postId))add('instagram','post:'+postId,'Instagram 有新留言');
     for(const row of patch.friendRequests||[])add('kakao','friend-request:'+row.id,'收到新的好友申請');
     if (patch.calls?.length) add('phone','','通話紀錄已更新');
     // Instagram currently presents scripted video overlays, not an inbox.
@@ -594,6 +618,9 @@
     const priorComments=PhoneCore.normalizeIgComments(prior.igComments);
     const comments=(patch.igComments||[]).filter(row=>!priorComments.some(old=>old.id===row.id));
     if(priorComments.length||comments.length)result.igComments=bound([...priorComments,...comments],80);
+    const previousNpcComments=PhoneCore.normalizeIgNpcComments(prior.igNpcComments);
+    const newNpcComments=(patch.igNpcComments||[]).filter(row=>row.postKey&&!previousNpcComments.some(old=>old.id===row.id));
+    if(previousNpcComments.length||newNpcComments.length)result.igNpcComments=bound([...previousNpcComments,...newNpcComments],80);
     const priorRequests=PhoneCore.normalizeFriendRequests(prior.friendRequests);
     const priorDecisions=normalizeFriendDecisions(prior.friendDecisions);
     const newRequests=(patch.friendRequests||[]).filter(row=>!priorRequests.some(old=>old.id===row.id||old.name===row.name)&&!priorDecisions.some(old=>old.id===row.id||old.name===row.name));
@@ -615,7 +642,7 @@
       patch.threads=[...(patch.threads||[]),{id:PhoneCore.friendThreadId(row.id),name:row.name,participants:[row.id],messages:[]}];
     }
     const resolved=new Set(newDecisions.map(row=>'friend-request:'+row.id));
-    result.notifications = bound([...notifications(prior).map(n=>n.app==='kakao'&&resolved.has(n.targetId)?{...n,read:true}:n),...newNotifications({...patch,tweets:newTweets,igStories:newStories,igPosts:newPosts,friendRequests:newRequests},id)],40);
+    result.notifications = bound([...notifications(prior).map(n=>n.app==='kakao'&&resolved.has(n.targetId)?{...n,read:true}:n),...newNotifications({...patch,tweets:newTweets,igStories:newStories,igPosts:newPosts,igNpcComments:newNpcComments,friendRequests:newRequests},id)],40);
     const privateRows=privatePhoneRecords(prior);
     // Take a snapshot of already-existing entries in the apps which the
     // story actually allowed the player to access. No new unlock state or
@@ -681,6 +708,7 @@
       ...(Array.isArray(overlay.igStories)?{igStories:PhoneCore.normalizeIgStories(overlay.igStories)}:{}),
       ...(Array.isArray(overlay.igPosts)?{igPosts:PhoneCore.normalizeIgPosts(overlay.igPosts)}:{}),
       igComments:PhoneCore.normalizeIgComments(overlay.igComments),
+      igNpcComments:PhoneCore.normalizeIgNpcComments(overlay.igNpcComments),
       ...(Array.isArray(overlay.friendRequests)?{friendRequests:PhoneCore.normalizeFriendRequests(overlay.friendRequests).filter(row=>!normalizeFriendDecisions(overlay.friendDecisions).some(item=>item.id===row.id))}:{friendRequests:undefined}),
       chat:bound([...base.chat,...(Array.isArray(overlay.chat)?overlay.chat:[])],150),
       tweets:seeds.length===80?seeds:tweets,
@@ -939,5 +967,5 @@
     'photoOffer／xPhotoOffer 的 description 就是本輪直接供圖片模型使用的畫面描述（最多 600 字），不是一句模糊標題。依照片用途描述實際可見人物、當下服裝、姿勢／表情、地點、光線、拍攝視角與構圖；只取該 NPC 合理知道且願意分享的內容。沒有照片意願就不輸出，不另呼叫文字模型，也不虛構已生成圖片。',
     '只保留真正新增的欄位和紀錄；不要重複既有內容。上述是 JSON 格式範例，不是實際事件。X 的 from=me 和聊天 from=me 都只能記錄玩家明確提供過的訊息；KakaoTalk 玩家本輪送出的文字由夜灣直接記錄，不要重複寫入 from=me；本輪實際送出的每一則角色私訊都要完整放在對應聊天室，不能只將部分回覆寫入手機資料。玩家在 X 發送的回覆須依所給的貼文 ID、內容建立對應 replyTo，不能偽造玩家發言。區塊外照常寫故事，且不要附任何 HTML/JavaScript。'
   ].join('\n');
-  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,IG_PROMPT,IG_POST_PROMPT,igCommentPrefix,withIgComment,FRIEND_PROMPT,friendChoiceText,scopedFriendActivity,scopedIgStories,igPhotoRef,groupPhotoTarget,withDMPlayerMessage,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows,xAliasFromHistory,xAliasAvailable});
+  return Object.freeze({OPEN,CLOSE,extract,normalizePatch,revealedPhones,revealedIndex,visibleRevealed,privatePhoneRecords,visiblePrivateActivity,privatePhotoRef,isPrivatePhotoLink,inspectionOwners,inspectionDraft,isInspection,inspectionIntent,visiblePresence,contactPresence,scheduleTargets,visibleScheduled,deliveredSchedules,restrictVoiceReply,callPrefix,recapPrefix,callIntent,isCall,isRecap,callScope,apply,mergeDisplay,notifications,empty,PROMPT,IG_PROMPT,IG_POST_PROMPT,igCommentPrefix,withIgComment,scopedIgNpcComments,FRIEND_PROMPT,friendChoiceText,scopedFriendActivity,scopedIgStories,igPhotoRef,groupPhotoTarget,withDMPlayerMessage,groupPhotoExchanges,xPublishPrefix,xPlayerIntent,xPublicPost,withXPlayerPost,retainXPlayerPost,xPhotoRows,xAliasFromHistory,xAliasAvailable});
 });
