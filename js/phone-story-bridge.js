@@ -77,7 +77,9 @@
       ? Core.withXPlayerPost(parsed.patch,user,[],()=>false)
       : parsed.patch;
     const scoped=scopedActivity(candidate,user,parsed.text,voiceScope);
-    const patch=voiceScope?scoped:retainDM(scoped,user);
+    const retained=voiceScope?scoped:retainDM(scoped,user);
+    const ordinary=user?.role==='user'&&!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(user.content||'').trim())&&!voiceScope;
+    const patch=voiceScope?retained:Core.scopedFriendActivity(retained,Core.mergeDisplay(activePhone(),GameState.current?.phoneUI),parsed.text,ordinary,user,GameState.current?.phoneUI);
     const message = originalAdd(role, parsed.text);
     if (patch) {
       message.phonePatch = patch;
@@ -140,7 +142,7 @@
       const targets=scheduleTargets();
       const visible=window.BAOPhoneInteractionCore?.forPrompt(display,state?.phoneInteractions);
       const observed=Core.revealedIndex(state?.phoneUI,visible);
-      return text + '\n\n' + Core.PROMPT + (display?.apps.includes('instagram')?'\n'+Core.IG_PROMPT+'\n'+Core.IG_POST_PROMPT:'') +
+      return text + '\n\n' + Core.PROMPT + (display?.apps.includes('instagram')?'\n'+Core.IG_PROMPT+'\n'+Core.IG_POST_PROMPT:'') + (display?.apps.includes('kakao')?'\n'+Core.FRIEND_PROMPT:'') +
         (detail ? '\n\n【本輪人物覆寫】\n'+detail : '')+
         (targets.length?'\n\n【可引用的日程手機活動】（僅 ID 對應，非事件已發生）\n'+JSON.stringify(targets.map(({actor,...row})=>row)):'')+
         (observed.length?'\n\n【已查看角色手機紀錄索引】（僅 ID，非持續查看權限）\n'+JSON.stringify(observed):'');
@@ -186,6 +188,8 @@
     const candidate=Core.retainXPlayerPost(callPatch(parsed.patch,preceding),preceding,originalPatch);
     const voiceScope=window.BAOStoryNativeTurn?.phoneReplyScope?.();
     const scoped=scopedActivity(candidate,preceding,parsed.text,voiceScope);
-    return {...parsed,patch:voiceScope?scoped:retainDM(scoped,preceding,originalPatch)};
+    const retained=voiceScope?scoped:retainDM(scoped,preceding,originalPatch);
+    const ordinary=preceding?.role==='user'&&!/^【(?:KakaoTalk|Instagram|X｜)/.test(String(preceding.content||'').trim())&&!voiceScope;
+    return {...parsed,patch:voiceScope?retained:Core.scopedFriendActivity(retained,Core.mergeDisplay(activePhone(),GameState.current?.phoneUI),parsed.text,ordinary,preceding,GameState.current?.phoneUI,originalPatch)};
   }});
 })();
