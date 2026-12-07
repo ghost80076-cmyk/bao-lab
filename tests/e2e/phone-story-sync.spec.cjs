@@ -1569,8 +1569,21 @@ test('optional voicemail is visible on the missed call and never plays automatic
  await expect(card.getByText('晚點見。',{exact:true})).toBeVisible();
  for(const [width,height] of [[320,568],[390,844]]){
    await page.setViewportSize({width,height});
-   await expect(card.getByRole('button',{name:'播放語音',exact:true})).toBeVisible();
+   const detail=page.locator('.bp-incoming-call');
+   const avatar=detail.locator('.bp-incoming-avatar');
+   const play=card.getByRole('button',{name:'播放語音',exact:true}),stop=card.getByRole('button',{name:'停止播放',exact:true});
+   await detail.evaluate(node=>{node.scrollTop=0;});
+   await expect(avatar).toBeInViewport({ratio:1});
    await page.screenshot({path:'test-results/phone-voicemail-'+width+'.png'});
+   await stop.evaluate(node=>node.scrollIntoView({block:'nearest'}));
+   await expect(play).toBeInViewport({ratio:1});
+   await expect(stop).toBeInViewport({ratio:1});
+   const bounds=await detail.evaluate(node=>{
+     const rect=node.getBoundingClientRect(),controls=[...node.querySelectorAll('.bp-voice-read-controls button')];
+     return {count:controls.length,allReachable:controls.every(c=>{const r=c.getBoundingClientRect();return r.top>=rect.top-1&&r.bottom<=rect.bottom+1&&r.left>=rect.left-1&&r.right<=rect.right+1&&r.height>=44;})};
+   });
+   expect(bounds).toEqual({count:2,allReachable:true});
+   await page.screenshot({path:'test-results/phone-voicemail-controls-'+width+'.png'});
  }
  await card.getByRole('button',{name:'播放語音',exact:true}).click();
  expect(await page.evaluate(()=>window.__voicemailPlays)).toEqual([{text:'晚點見。',senderId:'林曼',valid:true,voiceMessage:true}]);
