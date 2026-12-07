@@ -1267,3 +1267,53 @@ test('public Instagram post opens separately from same-ID story and preserves un
   await page.locator('.bp-ig-story-entry').click();
   await expect(page.locator('.bp-ig-story-text')).toHaveText('未讀的限動');
 });
+
+test('friend requests stay on the existing phone and only explicit choices establish a contact',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await ready(page);
+  await page.evaluate(({OPEN,CLOSE})=>{
+    Chat.add('user','我與兩位新朋友交換聯絡方式。');
+    const rows=[{id:'friend-a',name:'阿青',quote:'阿青向你發出好友申請。',time:'18:20'},{id:'friend-b',name:'阿禾',quote:'阿禾向你發出好友申請。',time:'18:21'}];
+    Chat.add('assistant',rows.map(r=>r.quote).join('')+OPEN+JSON.stringify({friendRequests:rows,contacts:[{id:'friend-a',name:'阿青'}]})+CLOSE);
+    App.saveStory(false);
+    window.__friendSends=[];
+    App.sendMessage=async()=>{
+      const input=document.getElementById('user-input'),content=input.value;input.value='';
+      window.__friendSends.push(content);
+      Chat.add('user',content);Chat.add('assistant','手機上的選擇已完成。');App.saveStory(false);
+    };
+  },{OPEN,CLOSE});
+  expect(await page.evaluate(()=>GameState.current.phoneUI.contacts.some(c=>c.id==='friend-a'))).toBe(false);
+  await page.locator('#bao-phone-launch').click();
+  await expect(page.locator('.bp-notification').filter({hasText:'收到新的好友申請'})).toHaveCount(2);
+  await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-kakao').click();
+  await expect(page.getByRole('button',{name:'查看 阿青 的好友申請'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'查看 阿禾 的好友申請'})).toBeVisible();
+  await page.screenshot({path:'test-results/phone-friend-requests-390.png'});
+  await page.getByRole('button',{name:'查看 阿青 的好友申請'}).click();
+  await expect(page.locator('.bp-friend-request-detail')).toContainText('阿青');
+  for(const [width,height] of [[320,568],[390,844]]){
+    await page.setViewportSize({width,height});
+    await expect(page.getByRole('button',{name:'接受',exact:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'拒絕',exact:true})).toBeVisible();
+    await page.screenshot({path:'test-results/phone-friend-request-'+width+'.png'});
+  }
+  expect(await page.evaluate(()=>window.__friendSends.length)).toBe(0);
+  await page.getByRole('button',{name:'接受',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>GameState.current.phoneUI.contacts.some(c=>c.id==='friend-a'))).toBe(true);
+  expect(await page.evaluate(()=>GameState.current.phoneUI.threads.find(t=>t.id==='friend-chat-friend-a').messages.length)).toBe(0);
+  await page.locator('#bao-phone-launch').click();
+  await page.locator('.bp-notification').filter({hasText:'收到新的好友申請'}).click();
+  await expect(page.locator('.bp-friend-request-detail')).toContainText('阿禾');
+  await page.getByRole('button',{name:'拒絕',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>GameState.current.phoneUI.friendDecisions.length)).toBe(2);
+  expect(await page.evaluate(()=>GameState.current.phoneUI.contacts.some(c=>c.id==='friend-b'))).toBe(false);
+  expect(await page.evaluate(()=>window.__friendSends)).toEqual(['【KakaoTalk｜好友申請】接受「阿青」的好友申請。','【KakaoTalk｜好友申請】拒絕「阿禾」的好友申請。']);
+  await page.locator('#bao-phone-launch').click();
+  await expect(page.locator('.bp-notification').filter({hasText:'收到新的好友申請'})).toHaveCount(0);
+  await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-apps .bp-icon-kakao').click();
+  await expect(page.locator('.bp-friend').filter({hasText:'阿青'})).toBeVisible();
+  await expect(page.locator('.bp-friend').filter({hasText:'阿禾'})).toHaveCount(0);
+});
