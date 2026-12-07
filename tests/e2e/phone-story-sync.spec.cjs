@@ -1454,3 +1454,36 @@ test('NPC comments reach the existing public post through normal story turns',as
  expect(await page.evaluate(()=>window.__npcCommentSends)).toBe(0);
  await page.screenshot({path:'test-results/phone-ig-npc-comment-390.png'});
 });
+
+test('incoming calls notify without interrupting the story and reuse the existing voice dialog',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await ready(page);
+ await page.evaluate(({OPEN,CLOSE})=>{
+   Chat.add('user','繼續散步。');
+   const row={id:'call-a',authorId:'林曼',authorName:'林曼',owner:'小夏',threadId:'',time:'18:20',quote:'林曼打電話給小夏。'};
+   Chat.add('assistant',row.quote+OPEN+JSON.stringify({incomingCalls:[row,{...row,id:'call-b',time:'18:21'}]})+CLOSE);App.saveStory(false);
+   window.__callSends=0;App.sendMessage=()=>{window.__callSends++;};
+ },{OPEN,CLOSE});
+ await expect(page.locator('dialog.yoru-voice-call[open]')).toHaveCount(0);
+ await page.locator('#bao-phone-launch').click();
+ await expect(page.locator('.bp-notification').filter({hasText:'林曼 來電'})).toHaveCount(2);
+ await page.locator('.bp-notification').filter({hasText:'林曼 來電'}).first().click();
+ await expect(page.locator('.bp-incoming-call')).toContainText('林曼');
+ await expect(page.getByRole('button',{name:'接聽',exact:true})).toBeVisible();
+ for(const [width,height] of [[320,568],[390,844],[1280,800]]){
+   await page.setViewportSize({width,height});
+   await expect(page.getByRole('button',{name:'拒接',exact:true})).toBeVisible();
+   await expect(page.getByRole('button',{name:'接聽',exact:true})).toBeVisible();
+   await page.screenshot({path:'test-results/phone-incoming-call-'+width+'.png'});
+ }
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('button',{name:'稍後處理'}).click();
+ await expect(page.locator('.bp-incoming-history')).toHaveCount(2);
+ await page.locator('.bp-incoming-history').first().click();
+ await page.getByRole('button',{name:'拒接',exact:true}).click();
+ await expect(page.locator('.bp-incoming-history').filter({hasText:'已拒接'})).toHaveCount(1);
+ await page.locator('.bp-incoming-history').filter({hasText:'待接來電'}).click();
+ await page.getByRole('button',{name:'接聽',exact:true}).click();
+ await expect(page.locator('dialog.yoru-voice-call[open]')).toBeVisible();
+ expect(await page.evaluate(()=>window.__callSends)).toBe(0);
+ expect(await page.evaluate(()=>GameState.current.phoneInteractions.incomingChoices.length)).toBe(2);
+});
