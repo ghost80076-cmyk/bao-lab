@@ -246,3 +246,31 @@ test('X likes are explicit, reversible and scoped to the exact public post',()=>
   assert.equal(Core.likedPosts(phone,removed).length,0);
   assert.ok(Player.ownerDescription({phoneInteractions:removed},phone,phone).includes('角色不因此自動知情）：[]'));
 });
+
+test('X reposts preserve authorship and are independent of likes and protected posts',()=>{
+  const phone=Phone.normalize({userName:'玩家',apps:['x','notes'],tweets:[
+    {id:'public',authorId:'npc-a',authorHandle:'@a',text:'今日街景',reposts:'3'},
+    {id:'secret',authorId:'npc-b',text:'秘密原文'},
+    {id:'reply',replyTo:'secret',text:'公開回覆'}
+  ],notes:[{id:'clue',text:'線索'}],interactions:{version:1,locks:[{target:target('x','secret'),code:'1234'}],events:[]}});
+  const before=JSON.stringify(phone);
+  const fingerprint=Core.likeFingerprint(phone.tweets[0]);
+  let state=Core.toggleLike(phone,null,'public',fingerprint);
+  state=Core.toggleRepost(phone,state,'public',fingerprint);
+  assert.equal(Core.repostedPosts(phone,state)[0].authorHandle,'@a');
+  assert.equal(Core.likedPosts(phone,state).length,1);
+  assert.equal(Core.repostedPosts(phone,Core.open(phone,state,target('notes','clue')).progress).length,1);
+  assert.equal(Core.toggleRepost(phone,state,'secret',Core.likeFingerprint(phone.tweets[1])),null);
+  assert.equal(Core.toggleRepost(phone,state,'reply',Core.likeFingerprint(phone.tweets[2])),null);
+  const revised={...phone,tweets:phone.tweets.map(p=>p.id==='public'?{...p,text:'新版本'}:p)};
+  assert.equal(Core.repostedPosts(revised,state).length,0);
+  const prompt=Player.ownerDescription({phoneInteractions:state},phone,phone);
+  assert.ok(prompt.includes('故事手機主人目前公開轉發的 X 貼文'));
+  assert.ok(prompt.includes('"id":"public","authorHandle":"@a"'));
+  assert.equal(prompt.includes('秘密原文'),false);
+  assert.equal(prompt.includes('fingerprint'),false);
+  state=Core.toggleRepost(phone,state,'public',fingerprint);
+  assert.equal(Core.repostedPosts(phone,state).length,0);
+  assert.equal(Core.likedPosts(phone,state).length,1);
+  assert.equal(JSON.stringify(phone),before);
+});
