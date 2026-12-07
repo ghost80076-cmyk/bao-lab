@@ -1418,7 +1418,7 @@
       add(profile,image(ownerAvatar(),'bp-profile-avatar',ownerName().slice(0,1)||'X'),
         $('h2','',ownerName() || '帳號'),$('div','bp-muted',config.twitterHandle || '尚未設定帳號'));
       add(area,appHeader('個人資料',true),$('div','bp-x-banner'),profile);
-      const own=items.filter(item=>item.from==='me');
+      const own=items.filter(item=>item.from==='me'&&!item.authorId&&(!item.authorHandle||item.authorHandle===config.twitterHandle));
       if(!own.length)area.append($('p','bp-muted bp-x-empty','目前沒有自己的貼文'));
       own.forEach(tweet=>area.append(renderPost(tweet,false,true)));mountPosts();return;
     }
