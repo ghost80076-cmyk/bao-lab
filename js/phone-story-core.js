@@ -580,7 +580,7 @@
         !row.quote.includes(call.authorName)||!row.quote.includes(call.owner)||
         !/未接通|未能接通|無人接聽|未接來電|沒有接通/.test(row.quote))continue;
       const {voicemail,...outcome}=row;
-      const leftVoicemail=typeof voicemail==='string'&&/留(?:下|了|了一段|下了一段)?(?:一段)?(?:語音留言|語音信箱留言)|(?:語音信箱|語音留言).{0,12}(?:留下|留言)/.test(row.quote);
+      const leftVoicemail=typeof voicemail==='string'&&/留(?:下|了|下一段|了一段|下了一段)?(?:一段)?(?:語音留言|語音信箱留言)/.test(row.quote)&&!/(?:沒有|未曾|並未|沒有要|沒有留下|不曾|打算|準備|想要|是否|要不要|沒有選擇).{0,12}(?:留|語音留言)/.test(row.quote);
       rows.push({...outcome,...(leftVoicemail?{voicemail}:{}),fingerprint:Interactions.incomingFingerprint(call)});
     }
     if(rows.length)rest.missedIncoming=rows;
