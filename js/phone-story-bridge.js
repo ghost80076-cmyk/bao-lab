@@ -170,6 +170,15 @@
     for (const { message, patch } of entries) Core.apply(shadow, patch, message.id);
     const previousNotices=Core.notifications(owner.phoneUI);
     const read = new Map(previousNotices.map(item => [item.id, item.read]));
+    // A regenerated publication can keep its event ID while changing its
+    // content, author, audience or photo description. Reading the old
+    // version is not evidence that the replacement has been read.
+    const publicationKeys=overlay=>new Map([
+      ...window.BAOPhoneUICore.normalizeIgStories(overlay?.igStories).map(row=>[row.id,JSON.stringify(row)]),
+      ...window.BAOPhoneUICore.normalizeIgPosts(overlay?.igPosts).map(row=>['post:'+row.id,JSON.stringify(row)])
+    ]);
+    const oldPublications=publicationKeys(owner.phoneUI);
+    const rebuiltPublications=publicationKeys(shadow.phoneUI);
     const legacyX=new Map(previousNotices.filter(item=>item.app==='x'&&!item.targetId).map(item=>[item.id,item]));
     const retainedLegacy=new Set();
     shadow.phoneUI.notifications=(shadow.phoneUI.notifications||[]).flatMap(item=>{
@@ -180,7 +189,10 @@
         if(retainedLegacy.has(legacyId))return [];
         retainedLegacy.add(legacyId);return [legacyX.get(legacyId)];
       }
-      return [{...item,read:read.has(item.id)?read.get(item.id):item.read}];
+      const previousRead=read.has(item.id)?read.get(item.id):item.read;
+      const replacedPublication=item.app==='instagram'&&item.targetId&&read.has(item.id)&&
+        (!oldPublications.has(item.targetId)||oldPublications.get(item.targetId)!==rebuiltPublications.get(item.targetId));
+      return [{...item,read:replacedPublication?false:previousRead}];
     });
     owner.phoneUI = shadow.phoneUI;
     return { applied: true, unconfirmed: false };
