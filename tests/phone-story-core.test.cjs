@@ -806,3 +806,30 @@ test('public Instagram comments retain only explicit player actions and exact pu
  const revised={...post,text:'新版'};
  assert.equal(UI.visibleIgComments({...merged,igPosts:[revised]},revised).length,0);
 });
+
+test('NPC Instagram comments require known author, exact public parent and story evidence',()=>{
+ const UI=require('../js/phone-ui-core.js');
+ const base=UI.normalize({userName:'小夏',contactName:'林曼',apps:['instagram'],contacts:[{id:'a',name:'阿青'}]});
+ const post={id:'p',authorId:'林曼',authorName:'林曼',visibility:'public',text:'街景',quote:'林曼公開發布貼文。'};
+ const row={id:'npc-comment',postId:'p',authorId:'a',authorName:'阿青',text:'好看',quote:'阿青在林曼的公開貼文留言。'};
+ const state={};Core.apply(state,{igPosts:[post]},'post');
+ const display=Core.mergeDisplay(base,state.phoneUI);
+ const raw=Core.normalizePatch({igNpcComments:[row]});
+ const accepted=Core.scopedIgNpcComments(raw,display,row.quote,true,{role:'user',content:'繼續'});
+ assert.equal(accepted.igNpcComments[0].postKey,UI.igPostKey(display.igPosts[0]));
+ assert.equal(Core.scopedIgNpcComments(raw,display,'無留言',true),null);
+ assert.equal(Core.scopedIgNpcComments(raw,display,row.quote,false,{role:'user',content:'其他私訊'}),null);
+ assert.equal(Core.scopedIgNpcComments(Core.normalizePatch({igNpcComments:[{...row,authorId:'unknown'}]}),display,row.quote,true),null);
+ assert.equal(Core.scopedIgNpcComments(raw,{...display,igPosts:[{...display.igPosts[0],visibility:'selected',audience:{owner:'小夏',npcIds:[]}}]},row.quote,true),null);
+ const id='player-ig-12345678-1234-4123-8123-123456789abc';
+ const user={role:'user',content:Core.igCommentPrefix(id,display.igPosts[0],'小夏')+'晚安'};
+ assert.ok(Core.scopedIgNpcComments(raw,display,row.quote,false,user));
+ Core.apply(state,accepted,'comment');
+ const merged=Core.mergeDisplay(base,state.phoneUI);
+ assert.equal(UI.visibleIgNpcComments(merged,merged.igPosts[0])[0].authorName,'阿青');
+ assert.equal(Core.notifications(state.phoneUI).at(-1).targetId,'post:p');
+ assert.equal(Core.scopedIgNpcComments(raw,merged,row.quote,true),null);
+ const changed={...merged.igPosts[0],text:'不同版本'};
+ assert.equal(UI.visibleIgNpcComments({...merged,igPosts:[changed]},changed).length,0);
+ assert.equal(UI.visibleIgNpcComments({...merged,contacts:[]},merged.igPosts[0]).length,0);
+});
