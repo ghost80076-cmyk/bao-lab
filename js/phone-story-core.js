@@ -555,7 +555,7 @@
     return normalizePatch(rest);
   }
   const FRIEND_PROMPT='KakaoTalk 已啟用且一般故事回合中，只有 NPC 與玩家確實相識、並實際向此手機發出好友申請，才可選附 friendRequests:[{id:"新聯絡人穩定英數ID（最多48字）",name:"角色姓名",quote:"逐字引用本輪正文中該角色已發出好友申請的敘述",time:"故事時間"}]，每輪最多兩筆。出現在角色名單、世界書、開場介紹或同一地點不代表相識或申請；不得為填欄位而編造活動。申請未被玩家接受前，不把該人寫入 contacts、threads 或 chat。收到【KakaoTalk｜好友申請】接受／拒絕某人的明確玩家行動時，照其選擇延續故事；夜灣直接記錄決定，模型不輸出 friendDecisions、不重複新增對應聯絡人及聊天室、不代玩家傳訊。原本作者提供或已有劇情依據的聯絡人保持原行為，不要求所有作品重新申請。';
-  const INCOMING_PROMPT='電話與 KakaoTalk 皆啟用時，若 NPC 在一般故事回合確實主動打電話給此手機主人，可選附 incomingCalls:[{id:"穩定英數ID（最多64字）",authorId:"既有一對一聊天室的對方ID；主要聊天用主要聯絡人姓名",authorName:"對應角色姓名",owner:"此手機主人姓名",threadId:"既有一對一聊天室ID；主要聊天用空字串",time:"故事時間",quote:"逐字引用正文中來電者向手機主人打電話的敘述"}]。每輪最多兩筆；未實際來電、未知人物、群聊或仍鎖定的聊天室不得附。正文只呈現來電，不代玩家接聽或拒接，不同時把同一通來電寫成已接／未接通話紀錄，不要求每輪來電。若後續一般故事回合確實敘述一通仍待接的既有來電響鈴結束且未接通，可選附 missedIncoming:[{id:"既有待接來電ID",quote:"逐字引用本輪正文中來電者與手機主人之間響鈴結束且未接通的敘述"}]，最多兩筆；不從現實時間或玩家關閉手機推定未接，不改已接聽／拒接的來電，不代玩家決定，不重複加入普通通話紀錄。';
+  const INCOMING_PROMPT='電話與 KakaoTalk 皆啟用時，若 NPC 在一般故事回合確實主動打電話給此手機主人，可選附 incomingCalls:[{id:"穩定英數ID（最多64字）",authorId:"既有一對一聊天室的對方ID；主要聊天用主要聯絡人姓名",authorName:"對應角色姓名",owner:"此手機主人姓名",threadId:"既有一對一聊天室ID；主要聊天用空字串",time:"故事時間",quote:"逐字引用正文中來電者向手機主人打電話的敘述"}]。每輪最多兩筆；未實際來電、未知人物、群聊或仍鎖定的聊天室不得附。正文只呈現來電，不代玩家接聽或拒接，不同時把同一通來電寫成已接／未接通話紀錄，不要求每輪來電。若後續一般故事回合確實敘述一通仍待接的既有來電響鈴結束且未接通，可選附 missedIncoming:[{id:"既有待接來電ID",quote:"逐字引用本輪正文中來電者與手機主人之間響鈴結束且未接通的敘述"}]，最多兩筆；不從現實時間或玩家關閉手機推定未接，不改已接聽／拒接的來電，不代玩家決定，不重複加入普通通話紀錄。只有該次未接事件正文同時確實敘述原來電者留下語音留言時，才在同一 missedIncoming 項目選填 voicemail（實際留言文字，最多600字），quote 必須包含留下語音留言的敘述；沒有留下則省略。語音留言是來電者傳給該手機主人的私人內容，不代表其他 NPC 知道，不代玩家聽取。';
   function scopedIncomingCalls(patch,display,prose,ordinary,prior){
     if(!patch?.incomingCalls)return patch;
     const {incomingCalls,...rest}=patch;
@@ -579,7 +579,9 @@
         typeof prose!=='string'||!prose.includes(row.quote)||
         !row.quote.includes(call.authorName)||!row.quote.includes(call.owner)||
         !/未接通|未能接通|無人接聽|未接來電|沒有接通/.test(row.quote))continue;
-      rows.push({...row,fingerprint:Interactions.incomingFingerprint(call)});
+      const {voicemail,...outcome}=row;
+      const leftVoicemail=typeof voicemail==='string'&&/留(?:下|了|了一段|下了一段)?(?:一段)?(?:語音留言|語音信箱留言)|(?:語音信箱|語音留言).{0,12}(?:留下|留言)/.test(row.quote);
+      rows.push({...outcome,...(leftVoicemail?{voicemail}:{}),fingerprint:Interactions.incomingFingerprint(call)});
     }
     if(rows.length)rest.missedIncoming=rows;
     return normalizePatch(rest);
