@@ -186,9 +186,9 @@
       const reposts=Interactions?.repostedPosts(raw,story.phoneInteractions)||[];
       lines.push('故事手機主人目前公開轉發的 X 貼文（不是匿名小號；其他角色須有看到或獲知的依據）：'+JSON.stringify(reposts.slice(-3).map(({id,authorHandle})=>({id,authorHandle}))));
     }
-    const recentIg=PhoneCore.visibleIgStories(config).slice().reverse().find(item=>readNoticeTarget(story,'instagram',item.id));
+    const recentIg=PhoneCore.visibleIgStories(config).slice().reverse().find(item=>item.visibility==='public'&&readNoticeTarget(story,'instagram',item.id));
     if(recentIg)lines.push('最近已讀公開限動：'+snapshotText(recentIg.authorName,80)+'：'+snapshotText(recentIg.text,180));
-    const recentIgPost=PhoneCore.visibleIgPosts(config).slice().reverse().find(item=>readNoticeTarget(story,'instagram','post:'+item.id));
+    const recentIgPost=PhoneCore.visibleIgPosts(config).slice().reverse().find(item=>item.visibility==='public'&&readNoticeTarget(story,'instagram','post:'+item.id));
     if(recentIgPost)lines.push('最近已讀 Instagram 貼文：'+snapshotText(recentIgPost.authorName,80)+'：'+snapshotText(recentIgPost.text,180));
     if(readNoticeTarget(story,'phone','') && config.calls?.length){
       const group=config.calls.at(-1),call=group?.items?.at(-1);

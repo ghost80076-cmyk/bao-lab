@@ -410,31 +410,45 @@
     ]){
       const known=new Set(PhoneCore.normalizeIgStories(prior?.[key]).map(row=>row.id));
       const accepted=ordinary?visible({...display,[key]:rows}).filter(row=>
-        !known.has(row.id)&&row.quote.includes(row.authorName)&&row.quote.includes('公開')&&row.quote.includes(publication)&&
+        !known.has(row.id)&&row.quote.includes(row.authorName)&&igPublicationEvidence(row,display)&&row.quote.includes(publication)&&
         (key!=='igPosts'||!row.quote.includes('限時動態'))&&
         typeof prose==='string'&&prose.includes(row.quote)):[];
       if(accepted.length)rest[key]=accepted;
     }
     return Object.keys(rest).length?rest:null;
   }
-  // A visualized story photo must belong to the exact accepted public
+  // The selected audience must be stated in the accepted event itself.
+  // Contact-book membership alone is not evidence of audience membership.
+  function igPublicationEvidence(row,display){
+    if(row.visibility==='public')return row.quote.includes('公開');
+    if(row.visibility!=='selected'||!row.audience?.owner||
+      row.quote.includes('公開')||!/僅|只/.test(row.quote)||!row.quote.includes('可見')||
+      !row.quote.includes(row.audience.owner))return false;
+    return row.audience.npcIds.every(id=>{
+      const matches=(display.contacts||[]).filter(c=>c.id===id);
+      return matches.length===1&&row.quote.includes(matches[0].name);
+    });
+  }
+  const igPhotoSignature=photo=>JSON.stringify([photo.authorId,photo.authorName,photo.id,photo.text,photo.quote,photo.time,photo.photoDescription,
+    ...(photo.visibility==='selected'?[photo.visibility,photo.audience]:[])]);
+  // A visualized story photo must belong to the exact accepted
   // publication and selected source reply, not another phone or variant.
   function igPhotoRef(row,messages,kind='story'){
     const post=kind==='post';
     const photo=PhoneCore.normalizeIgStories([row],1)[0];
     if(!photo?.photoDescription||!Array.isArray(messages))return null;
-    const signature=JSON.stringify([photo.authorId,photo.authorName,photo.id,photo.text,photo.quote,photo.time,photo.photoDescription]);
+    const signature=igPhotoSignature(photo);
     for(const message of messages.slice().reverse()){
       if(message?.role!=='assistant'||typeof message.id!=='string'||!message.id)continue;
       const selected=message.variants?.[message.activeVariant||0];
       const patch=selected?selected.phonePatch:message.phonePatch;
-      if(PhoneCore.normalizeIgStories(post?patch?.igPosts:patch?.igStories).some(item=>JSON.stringify([item.authorId,item.authorName,item.id,item.text,item.quote,item.time,item.photoDescription])===signature))
+      if(PhoneCore.normalizeIgStories(post?patch?.igPosts:patch?.igStories).some(item=>igPhotoSignature(item)===signature))
         return {messageId:message.id,key:JSON.stringify([post?'ig-post-photo':'ig-story-photo',photo.authorId,photo.id]),signature};
     }
     return null;
   }
   const IG_PROMPT='Instagram 已啟用時，NPC 在一般故事回合若確實公開發布限時動態，可附 igStories:[{id:"穩定新ID（英數_-）",authorId:"既有聯絡人ID，主要聯絡人無ID時用姓名",authorName:"對應姓名",visibility:"public",text:"公開限動文字",time:"故事時間",quote:"逐字引用正文中該姓名公開發布限時動態的敘述"}]。每輪最多兩則；不為填欄位編造活動，不代玩家發文，不使用私人內容或隱藏身份，不提供圖片網址。若本輪確實公開發布照片限動，且 quote 明確包含發布照片／圖片／相片的敘述，可選附 photoDescription（該照片的具體可見畫面，最多600字）。純文字限動不附；不額外呼叫模型或聲稱圖片已生成。正文只需呈現發布事實，不必揭露尚未閱讀的限動文字。收到【Instagram｜限動回覆：…】為玩家明確傳給該限動發布者的私人回覆，不是公開留言；其他 NPC 不自動知情，不代玩家續發訊息。';
-  const IG_POST_PROMPT='若 NPC 在一般故事回合確實公開發布 Instagram 一般貼文（非限時動態），可附 igPosts，格式與 igStories 相同，但 quote 須逐字引用正文中該姓名公開發布貼文的敘述。最多兩則，不與限動重複，不代玩家發布；可選 photoDescription 只限正文確實公開發布照片的貼文。無發布事件時省略。';
+  const IG_POST_PROMPT='若 NPC 在一般故事回合確實公開發布 Instagram 一般貼文（非限時動態），可附 igPosts，格式與 igStories 相同，但 quote 須逐字引用正文中該姓名公開發布貼文的敘述。最多兩則，不與限動重複，不代玩家發布；可選 photoDescription 只限正文確實公開發布照片的貼文。無發布事件時省略。另若正文確實記載已知發布者將限動或貼文僅設為指定對象可見，且此手機主人明確在受眾內，可用 visibility:"selected",audience:{owner:"目前手機主人完整姓名",npcIds:["同樣獲准可見的既有聯絡人 ID"]}。quote 須逐字包含發布者、手機主人、其他指定對象姓名、僅／只及可見的敘述，不寫公開。不以聯絡人名單推測受眾；玩家不在受眾時省略此手機的該筆更新。指定對象內容不是公開資訊，其他角色不能自動知情。不改既有裏帳及手機機關。';
   function normalizeFriendDecisions(value){
     const out=[];
     for(const row of Array.isArray(value)?value.slice(-30):[]){

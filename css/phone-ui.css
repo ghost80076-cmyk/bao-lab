@@ -531,3 +531,6 @@ section.bp-notifications{position:relative;z-index:2;display:grid;gap:6px;margin
 
 /* Keep repost next to the existing like and reply counters. */
 .bp-x-repost{display:inline-flex;align-items:center;justify-content:flex-start;gap:5px;min-width:44px;min-height:44px;padding:4px 6px 4px 0;background:transparent;border:0;color:inherit;font:inherit;touch-action:manipulation;cursor:pointer}.bp-x-repost svg{width:19px;height:19px;flex:none}.bp-x-repost[aria-pressed=true]{color:#87d9ba}.bp-x-repost:active{opacity:.7}.bp-x-repost:focus-visible{outline:2px solid #c1b3ff;outline-offset:2px;border-radius:6px}.bp-x-repost-note{display:block;color:#87d9ba;font-size:12px;margin:0 0 8px 48px}.bp-x-repost-note[hidden]{display:none}
+
+/* Show audience only on the publication the player is allowed to see. */
+.bp-ig-story-identity .bp-ig-audience,.bp-ig-post-identity .bp-ig-audience{color:var(--bp-native-secondary);font-size:12px;margin-left:0;flex-basis:100%;line-height:1.4}

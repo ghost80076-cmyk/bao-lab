@@ -747,3 +747,38 @@ test('fictional friend proposals require story evidence and explicit player deci
   assert.equal(rejected.threads.length,0);
   assert.equal(Core.scopedFriendActivity(only,rejected,row.quote,true,{role:'user',content:'繼續故事'},declined.phoneUI),null);
 });
+
+test('Instagram selected audience is explicit and bound to this phone owner',()=>{
+  const UI=require('../js/phone-ui-core.js'),Player=require('../js/phone-player-core.js');
+  const base=UI.normalize({contactName:'林曼',userName:'小夏',apps:['instagram'],contacts:[{id:'friend-a',name:'阿青'}]});
+  const row={id:'selected',authorId:'林曼',authorName:'林曼',visibility:'selected',audience:{owner:'小夏',npcIds:['friend-a']},text:'僅指定對象的內容',quote:'林曼發布照片限時動態，僅小夏與阿青可見。',photoDescription:'一張窗景'};
+  const patch=Core.normalizePatch({igStories:[row]});
+  assert.deepEqual(patch.igStories[0].audience,row.audience);
+  assert.equal(Core.scopedIgStories(patch,base,row.quote,true).igStories.length,1);
+  assert.equal(Core.scopedIgStories(patch,{...base,userName:'其他玩家'},row.quote,true),null);
+  assert.equal(Core.scopedIgStories(patch,base,'沒有發布。',true),null);
+  const other={...row,audience:{owner:'',npcIds:['friend-a']},quote:'林曼發布限時動態，僅阿青可見。'};
+  assert.equal(Core.scopedIgStories(Core.normalizePatch({igStories:[other]}),base,other.quote,true),null);
+  const missing={...row,quote:'林曼發布照片限時動態，僅小夏可見。'};
+  assert.equal(Core.scopedIgStories(Core.normalizePatch({igStories:[missing]}),base,missing.quote,true),null);
+  assert.equal(Core.normalizePatch({igStories:[{...row,visibility:'public'}]}),null);
+  const state={};Core.apply(state,patch,'selected-turn');
+  const display=Core.mergeDisplay(base,state.phoneUI);
+  assert.equal(UI.visibleIgStories(display).length,1);
+  assert.equal(UI.visibleIgStories({...display,userName:'其他玩家'}).length,0);
+  state.phoneUI.notifications[0].read=true;
+  assert.equal(Player.ownerDescription(state,base,display).includes(row.text),false);
+  const message={role:'assistant',id:'selected-turn',phonePatch:patch};
+  assert.ok(Core.igPhotoRef(row,[message]));
+  assert.equal(Core.igPhotoRef({...row,audience:{owner:'小夏',npcIds:[]}},[message]),null);
+  const post={...row,id:'selected-post',quote:'林曼發布照片貼文，僅小夏與阿青可見。'};
+  const postPatch=Core.scopedIgStories(Core.normalizePatch({igPosts:[post]}),base,post.quote,true);
+  assert.equal(postPatch.igPosts.length,1);
+  assert.equal(Core.scopedIgStories(Core.normalizePatch({igPosts:[post]}),{...base,userName:'其他玩家'},post.quote,true),null);
+  Core.apply(state,postPatch,'selected-post-turn');
+  const merged=Core.mergeDisplay(base,state.phoneUI);
+  assert.equal(UI.visibleIgPosts(merged).length,1);
+  assert.equal(UI.visibleIgPosts({...merged,userName:'其他玩家'}).length,0);
+  state.phoneUI.notifications.forEach(n=>{n.read=true;});
+  assert.equal(Player.ownerDescription(state,base,merged).includes(post.text),false);
+});

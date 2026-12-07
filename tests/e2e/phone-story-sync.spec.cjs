@@ -1390,3 +1390,25 @@ test('X reposts preserve the original author and are reversible without extra re
   await expect(card.locator('.bp-x-repost-note')).toBeHidden();
   expect(await page.evaluate(()=>window.__repostSends)).toBe(0);
 });
+
+test('selected Instagram publications only reach the named phone owner',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await ready(page);
+  await page.evaluate(({OPEN,CLOSE})=>{
+    Chat.add('user','繼續故事');
+    const base={authorId:'林曼',authorName:'林曼',visibility:'selected'};
+    const own={...base,id:'own-selected',audience:{owner:'小夏',npcIds:[]},text:'只給小夏看的動態',quote:'林曼發布限時動態，僅小夏可見。'};
+    const other={...base,id:'other-selected',audience:{owner:'另一人',npcIds:[]},text:'不可顯示的私密內容',quote:'林曼發布限時動態，僅另一人可見。'};
+    Chat.add('assistant',own.quote+other.quote+OPEN+JSON.stringify({igStories:[own,other]})+CLOSE);
+    App.saveStory(false);
+  },{OPEN,CLOSE});
+  expect(await page.evaluate(()=>GameState.current.phoneUI.igStories.map(row=>row.id))).toEqual(['own-selected']);
+  await page.locator('#bao-phone-launch').click();
+  await expect(page.locator('.bp-notification').filter({hasText:'有新的限時動態'})).toHaveCount(1);
+  await page.locator('.bp-notification').filter({hasText:'有新的限時動態'}).click();
+  await expect(page.locator('.bp-ig-story-text')).toHaveText('只給小夏看的動態');
+  await expect(page.locator('.bp-ig-audience')).toHaveText('指定對象可見');
+  await expect(page.locator('#bao-phone-stage')).not.toContainText('不可顯示的私密內容');
+  expect(await page.evaluate(()=>App.buildSystemPrompt())).not.toContain('只給小夏看的動態');
+  await page.screenshot({path:'test-results/phone-ig-selected-390.png'});
+});
