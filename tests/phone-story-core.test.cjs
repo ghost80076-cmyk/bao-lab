@@ -771,4 +771,14 @@ test('Instagram selected audience is explicit and bound to this phone owner',()=
   const message={role:'assistant',id:'selected-turn',phonePatch:patch};
   assert.ok(Core.igPhotoRef(row,[message]));
   assert.equal(Core.igPhotoRef({...row,audience:{owner:'小夏',npcIds:[]}},[message]),null);
+  const post={...row,id:'selected-post',quote:'林曼發布照片貼文，僅小夏與阿青可見。'};
+  const postPatch=Core.scopedIgStories(Core.normalizePatch({igPosts:[post]}),base,post.quote,true);
+  assert.equal(postPatch.igPosts.length,1);
+  assert.equal(Core.scopedIgStories(Core.normalizePatch({igPosts:[post]}),{...base,userName:'其他玩家'},post.quote,true),null);
+  Core.apply(state,postPatch,'selected-post-turn');
+  const merged=Core.mergeDisplay(base,state.phoneUI);
+  assert.equal(UI.visibleIgPosts(merged).length,1);
+  assert.equal(UI.visibleIgPosts({...merged,userName:'其他玩家'}).length,0);
+  state.phoneUI.notifications.forEach(n=>{n.read=true;});
+  assert.equal(Player.ownerDescription(state,base,merged).includes(post.text),false);
 });
