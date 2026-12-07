@@ -120,9 +120,12 @@
     ?Core.visibleIgStories(Puzzles?.forPrompt(source,state?.phoneInteractions)||source):[];
   const igPostsFor=(source,state)=>source&&(!source.interactions||!Puzzles?.validate(source).length)
     ?Core.visibleIgPosts(Puzzles?.forPrompt(source,state?.phoneInteractions)||source):[];
+  const incomingFor=(source,state)=>source&&(!source.interactions||!Puzzles?.validate(source).length)?Core.visibleIncomingCalls(Puzzles?.forPrompt(source,state?.phoneInteractions)||source):[];
+  const incomingChoice=(source,state,id)=>Puzzles?.incomingChoices(source,state?.phoneInteractions).find(row=>row.id===id)?.choice||'';
   const noticesFor = (source, state) => (window.BAOPhoneStoryCore?.notifications?.(state?.phoneUI) || []).filter(item => {
     if (!source?.apps.includes(item.app)) return false;
     if (!item.targetId) return true;
+    if(item.app==='phone'&&item.targetId.startsWith('incoming:'))return incomingFor(source,state).some(row=>'incoming:'+row.id===item.targetId&&!incomingChoice(source,state,row.id));
     if(item.app==='kakao'&&item.targetId.startsWith('friend-request:')&&Core.visibleFriendRequests(source).some(row=>'friend-request:'+row.id===item.targetId))return true;
     if(item.app==='instagram')return item.targetId.startsWith('post:')?igPostsFor(source,state).some(row=>'post:'+row.id===item.targetId):igStoriesFor(source,state).some(row=>row.id===item.targetId);
     const access=Puzzles?.access(source,state?.phoneInteractions,{app:item.app,id:item.targetId});
@@ -146,7 +149,7 @@
     section.append($('strong','','新動態 · '+items.length));
     (page==='notifications'?items:items.slice(-6)).slice().reverse().forEach(item=>{
       const request=item.app==='kakao'&&Core.visibleFriendRequests(config).some(row=>'friend-request:'+row.id===item.targetId);
-      const locked=!request&&item.app!=='instagram' && item.targetId && accessFor({app:item.app,id:item.targetId}).locked;
+      const locked=!request&&item.app!=='instagram' && item.app!=='phone' && item.targetId && accessFor({app:item.app,id:item.targetId}).locked;
       const entry=button('','notice:'+item.id,'bp-notification');
       const icon=$('span','bp-notification-icon');icon.append(storyHomeIcon(locked?'lock':Object.hasOwn(homeIconPaths,item.app)?item.app:'bell'));
       add(entry,icon,$('span','bp-notification-copy',locked?'有一項鎖定內容更新':item.label));section.append(entry);
@@ -156,6 +159,7 @@
   function openNotice(id) {
     const item=currentNotices().find(item=>item.id===id);
     if(!item)return;
+    if(item.app==='phone'&&item.targetId.startsWith('incoming:'))return openIncoming(item.targetId.slice(9));
     if(item.app==='instagram'&&item.targetId){if(item.targetId.startsWith('post:'))openIgPost(item.targetId.slice(5));else openIgStory(item.targetId);return;}
     if(item.app==='kakao'&&Core.visibleFriendRequests(config).some(row=>'friend-request:'+row.id===item.targetId)){openFriendRequest(item.targetId.slice(15));return;}
     if(item.targetId){enterTarget(item.app,item.targetId);return;}
@@ -729,6 +733,33 @@
     if(candidates.some(row=>row.ownerId===selected[0]&&row.ownerName===selected[1]))
       area.append(button('在故事中再次查看','inspect-owner:'+selected[0],'bp-empty-action'));
   }
+  function openIncoming(id){
+    if(ownerState!==GameState.current||ownerCharacter!==App.activeCharacter||!incomingFor(phoneSource(),ownerState).some(row=>row.id===id))return;
+    page='phone';subpage='incoming:'+id;render();
+  }
+  function decideIncoming(id,choice){
+    if(ownerState!==GameState.current||ownerCharacter!==App.activeCharacter||App.__requestPending||phoneSending)return;
+    const live=phoneSource(),shown=incomingFor(config,ownerState).find(row=>row.id===id);
+    const row=incomingFor(live,ownerState).find(item=>shown&&Puzzles.incomingFingerprint(item)===Puzzles.incomingFingerprint(shown));
+    if(!row||incomingChoice(live,ownerState,id))return;
+    const next=Puzzles.chooseIncoming(live,ownerState.phoneInteractions,row,choice);
+    if(!next)return;
+    if(choice==='answer'){
+      const target=chatPhotoTarget(live,row.threadId,ownerState);
+      if(!target||target.group||target.senderId!==row.authorId||!window.BAOStoryVoice?.openCall||document.querySelector('dialog.yoru-voice-call[open]'))return;
+      config=live;page='kakao';subpage='chat';activeThread=row.threadId;render();
+      root.querySelector('[aria-label="開始角色語音通話"]')?.click();
+      // Opening the existing call UI is not a connected audio session.
+      if(!document.querySelector('dialog.yoru-voice-call[open]')){page='phone';subpage='incoming:'+id;render();return;}
+    }
+    const before=ownerState.phoneInteractions,priorUI=ownerState.phoneUI,had=Object.hasOwn(ownerState,'phoneInteractions');
+    ownerState.phoneInteractions=next;
+    ownerState.phoneUI={...priorUI,notifications:window.BAOPhoneStoryCore.notifications(priorUI).map(n=>n.app==='phone'&&n.targetId==='incoming:'+id?{...n,read:true}:n)};
+    try{if(App.saveStory(false)===false)throw Error('save');}
+    catch(_){if(had)ownerState.phoneInteractions=before;else delete ownerState.phoneInteractions;ownerState.phoneUI=priorUI;window.BAOFeedback?.notify?.('來電選擇尚未保存，請再試一次。','error');return;}
+    makeLauncher();
+    if(choice==='decline'){config=phoneSource();subpage='';render();}
+  }
   function renderBasicApp() {
     const conversation=page==='kakao'&&subpage==='chat';
     const nativeApp=['notifications','phone','kakao','photos','notes'].includes(page);
@@ -745,9 +776,32 @@
       else{const blank=$('div','bp-notification-empty');blank.append(storyHomeIcon('bell'),$('p','','目前沒有未讀通知'));area.append(blank);}
     } else if (page === 'phone') {
       area.classList.add('bp-recent-calls');
+      const incoming=incomingFor(config,ownerState),selected=incoming.find(row=>subpage==='incoming:'+row.id);
+      if(selected){
+        const choice=incomingChoice(config,ownerState,selected.id);
+        add(area,appHeader('電話'));
+        const view=$('section','bp-incoming-call');
+        const contact=config.contacts.find(c=>c.id===selected.authorId);
+        const portrait=contact?.avatar||(selected.authorName===config.contactName?contactAvatar():'');
+        add(view,image(portrait,'bp-incoming-avatar',selected.authorName.slice(0,1)),$('h2','',selected.authorName),$('p','',choice==='answer'?'已開啟通話':choice==='decline'?'已拒接':'語音來電'),selected.time?$('small','bp-muted',selected.time):null);
+        if(!choice){
+          const actions=$('div','bp-incoming-actions');
+          const control=(label,action,cls)=>{const b=button('',action+selected.id,'bp-incoming-control '+cls);b.setAttribute('aria-label',label);add(b,storyHomeIcon('phone'),$('span','',label));return b;};
+          const decline=control('拒接','incoming-decline:','bp-incoming-decline'),accept=control('接聽','incoming-answer:','bp-incoming-answer');
+          accept.disabled=!window.BAOStoryVoice?.openCall;add(actions,decline,accept);view.append(actions);
+          view.append(button('稍後處理','back','bp-incoming-later'));
+        }
+        area.append(view);add(screen,area);return;
+      }
+      if(subpage.startsWith('incoming:'))subpage='';
       add(area,appHeader('最近通話'));
       const calls=$('div','bp-call-list');area.append(calls);
-      if(!config.calls.length)calls.append($('p','bp-muted bp-list-empty','目前沒有通話紀錄'));
+      for(const row of incoming.slice().reverse()){
+        const choice=incomingChoice(config,ownerState,row.id),entry=button('','incoming-open:'+row.id,'bp-list-row bp-incoming-history');
+        const contact=config.contacts.find(c=>c.id===row.authorId);
+        add(entry,image(contact?.avatar||(row.authorName===config.contactName?contactAvatar():''),'bp-call-avatar',row.authorName.slice(0,1)),add($('div','bp-flex bp-call-info'),$('strong','',row.authorName),$('small',choice==='decline'?'bp-missed-call':'bp-muted',choice==='decline'?'已拒接':choice==='answer'?'已開啟通話':'待接來電')),$('small','bp-muted',row.time));calls.append(entry);
+      }
+      if(!config.calls.length&&!incoming.length)calls.append($('p','bp-muted bp-list-empty','目前沒有通話紀錄'));
       config.calls.forEach(group => {
         add(calls,$('h4','bp-group-heading',group.group));
         group.items.forEach(call => {
@@ -1861,6 +1915,7 @@
   }
   function goBack(){
     if(page==='spotify' && expanded){expanded=false;return render();}
+    if(page==='phone'&&subpage.startsWith('incoming:')){subpage='';return render();}
     if(page==='instagram'&&subpage){clearTimers();subpage='';return render();}
     if(page==='revealed'&&revealedKind==='inspect'){
       // An inspection opened from the role list returns to that list even
@@ -1914,6 +1969,12 @@
       if(!config.apps.includes(next))return;
       if(['x','phone','instagram'].includes(next) && !markNotices(item=>item.app===next && !item.targetId))return;
       page=next;subpage='';render();return;
+    }
+    if(action.startsWith('incoming-open:')&&page==='phone')return openIncoming(action.slice(14));
+    if(page==='phone'&&(action.startsWith('incoming-answer:')||action.startsWith('incoming-decline:'))){
+      const choice=action.startsWith('incoming-answer:')?'answer':'decline',id=action.slice(choice==='answer'?16:17);
+      if(subpage==='incoming:'+id)return decideIncoming(id,choice);
+      return;
     }
     if(action.startsWith('friend-open:')&&page==='kakao')return openFriendRequest(action.slice(12));
     if(page==='kakao'&&(action.startsWith('friend-accept:')||action.startsWith('friend-decline:'))){
