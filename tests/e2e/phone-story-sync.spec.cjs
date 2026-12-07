@@ -1738,3 +1738,37 @@ test('rebuilt Instagram publications retain read state only for the same content
   expect(await page.evaluate(()=>App.buildSystemPrompt())).not.toContain('更新的貼文');
   expect(await page.evaluate(()=>window.__revisionSends)).toBe(0);
 });
+
+test('public Instagram notifications distinguish publishers without revealing content or private audiences',async({page})=>{
+  await page.setViewportSize({width:320,height:568});await ready(page);
+  await page.evaluate(({OPEN,CLOSE})=>{
+    App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({...App.activeCharacter.phone_ui,
+      contacts:[{id:'qing',name:'阿青'}]});
+    App.renderChatShell(false);
+    const a={id:'notice-lin',authorId:'林曼',authorName:'林曼',visibility:'public',text:'海邊的風景',quote:'林曼公開發布限時動態。'};
+    const b={id:'notice-qing',authorId:'qing',authorName:'阿青',visibility:'public',text:'咖啡店的風景',quote:'阿青公開發布限時動態。'};
+    Chat.add('user','我繼續散步。');
+    Chat.add('assistant',a.quote+b.quote+OPEN+JSON.stringify({igStories:[a,b]})+CLOSE);
+    const post={...b,id:'notice-post',text:'公開貼文正文',quote:'阿青公開發布貼文。'};
+    const privateStory={...b,id:'notice-selected',visibility:'selected',audience:{owner:'小夏',npcIds:[]},text:'只給小夏看的文字',quote:'阿青發布限時動態，僅小夏可見。'};
+    Chat.add('user','繼續走。');
+    Chat.add('assistant',post.quote+privateStory.quote+OPEN+JSON.stringify({igStories:[privateStory],igPosts:[post]})+CLOSE);
+    App.saveStory(false);
+    window.__noticeSends=0;App.sendMessage=()=>{window.__noticeSends++;};
+  },{OPEN,CLOSE});
+  await page.locator('#bao-phone-launch').click();
+  const notices=page.locator('.bp-notification');
+  await expect(notices).toHaveCount(4);
+  await expect(notices.filter({hasText:'林曼 有新的限時動態'})).toHaveCount(1);
+  await expect(notices.filter({hasText:'阿青 有新的限時動態'})).toHaveCount(1);
+  await expect(notices.filter({hasText:'阿青 有新的 Instagram 貼文'})).toHaveCount(1);
+  await expect(notices.filter({hasText:'有新的限時動態'}).filter({hasNotText:/林曼|阿青/})).toHaveCount(1);
+  await expect(page.locator('.bp-notifications')).not.toContainText(/海邊的風景|咖啡店的風景|公開貼文正文|只給小夏看的文字/);
+  await page.screenshot({path:'test-results/phone-public-notice-publisher-320.png',animations:'disabled'});
+  await page.setViewportSize({width:390,height:844});
+  await page.screenshot({path:'test-results/phone-public-notice-publisher-390.png',animations:'disabled'});
+  await notices.filter({hasText:'阿青 有新的限時動態'}).click();
+  await expect(page.locator('.bp-ig-story-text')).toHaveText('咖啡店的風景');
+  expect(await page.evaluate(()=>BAOPhoneStoryCore.notifications(GameState.current.phoneUI).filter(n=>n.read).map(n=>n.targetId))).toEqual(['notice-qing']);
+  expect(await page.evaluate(()=>window.__noticeSends)).toBe(0);
+});
