@@ -182,6 +182,10 @@
       const liked=Interactions?.likedPosts(raw,story.phoneInteractions)||[];
       lines.push('玩家目前的 X 按讚狀態（角色不因此自動知情）：'+JSON.stringify(liked.slice(-3).map(({id,authorHandle})=>({id,authorHandle}))));
     }
+    if(Array.isArray(story?.phoneInteractions?.xReposts)&&raw.apps.includes('x')){
+      const reposts=Interactions?.repostedPosts(raw,story.phoneInteractions)||[];
+      lines.push('故事手機主人目前公開轉發的 X 貼文（不是匿名小號；其他角色須有看到或獲知的依據）：'+JSON.stringify(reposts.slice(-3).map(({id,authorHandle})=>({id,authorHandle}))));
+    }
     const recentIg=PhoneCore.visibleIgStories(config).slice().reverse().find(item=>readNoticeTarget(story,'instagram',item.id));
     if(recentIg)lines.push('最近已讀公開限動：'+snapshotText(recentIg.authorName,80)+'：'+snapshotText(recentIg.text,180));
     const recentIgPost=PhoneCore.visibleIgPosts(config).slice().reverse().find(item=>readNoticeTarget(story,'instagram','post:'+item.id));
