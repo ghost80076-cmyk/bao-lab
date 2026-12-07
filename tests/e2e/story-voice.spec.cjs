@@ -1354,6 +1354,7 @@ for(const auto of [false,true])test('one-to-one push to talk uses the existing s
  await expect.poll(()=>page.evaluate(()=>window.__voiceCalls.length)).toBe(1);
  expect(await page.evaluate(()=>window.__voiceCalls[0].text)).toBe('晚安，早點休息。');
  await page.evaluate(()=>{Chat.messages.at(-1).phonePatch.threads[0].messages[0].text='已改寫回覆';});
+ if(auto)await d.getByText('文字與通話紀錄',{exact:true}).click();
  await expect(d.getByRole('button',{name:'播放角色回覆'})).toBeDisabled();
  await expect(d).toContainText('回覆已變更');
  expect(await page.evaluate(()=>GameState.current.phoneUI.threads.map(t=>t.id))).toEqual(['private-a']);
