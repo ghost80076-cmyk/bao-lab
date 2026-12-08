@@ -1426,7 +1426,7 @@
    const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
    const modal=el('dialog');modal.className='yoru-voice-dialog yoru-voice-call';modal.setAttribute('aria-label','角色語音通話');
    if(typeof modal.showModal!=='function')return;
-   const title=el('h2','語音通話 · '+target.name),status=el('p','通話就緒，尚未啟用麥克風。');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+   const title=el('h2',target.name),status=el('p','通話就緒，尚未啟用麥克風。');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
    const language=field('通話輸入語言');options(language.input,languageOptions);
    const micConsent=field('我同意使用瀏覽器語音辨識服務（可能連網）','input');micConsent.input.type='checkbox';
    const autoPlay=field('通話回覆自動播放（使用已授權聲線；自訂服務可能收費）','input');autoPlay.input.type='checkbox';
@@ -1537,7 +1537,7 @@
    draft.input.addEventListener('input',sync);micConsent.input.addEventListener('change',()=>{if(!micConsent.input.checked)cancelMic();sync();});
    autoSend.input.addEventListener('change',()=>{transcript.open=!autoSend.input.checked||!!draft.input.value.trim();});
    const hangup=btn('掛斷',()=>{if(!realtime?.hangup())finish();});hangup.className='yoru-call-hangup';
-   const header=el('div');header.className='yoru-call-header';header.append(title,hangup);
+   const header=el('div');header.className='yoru-call-header';header.append(title);
    const settings=el('details');settings.append(el('summary','通話設定'),language.wrap,autoSend.wrap,autoPlay.wrap,el('p','逐字稿送往原故事模型，依原模型計費。掛斷停止錄音與播放，已送出的回合仍可能完成。未送出的逐字稿會捨棄。'));
    for(const choice of [micConsent,autoSend,autoPlay]){
      choice.wrap.classList.add('yoru-call-choice');choice.wrap.prepend(choice.input);
@@ -1558,8 +1558,8 @@
    if(!Recognition)legacy.append(el('p','此瀏覽器不支援語音辨識，仍可使用鍵盤語音輸入或直接打字。'));
    // Keep the end-call control outside the scrolling content. A focus/blur
    // during push-to-talk must not move its hit target under the pointer.
-   const callBody=el('div');callBody.className='yoru-call-body';callBody.append(avatar);
-   modal.append(header,callBody);
+   const callBody=el('div');callBody.className='yoru-call-body';callBody.append(avatar,header);
+   modal.append(callBody,hangup);
    realtime=window.BAOStoryRealtimeCallUI?.mount({host:callBody,legacy,target,context:realtimeContext,
      canSchedule:()=>!!window.BAONPCTimeline?.scheduleFromRecap&&Number.isSafeInteger(GameState.current?.worldClock?.tickMinutes)&&GameState.current.worldClock.tickMinutes>=0,
      canEnter:()=>ready()&&!speechTurn&&!draft.input.value.trim(),
