@@ -1619,6 +1619,7 @@
    watch=setInterval(()=>{if(!valid()){finish();return;}if(speechTurn&&!speechValid(speechTurn)){cancelMic();report('通話範圍已變更，未送出。');}if(reply&&!replyCurrent()&&!busy&&!speechTurn){reply=null;answer.textContent='';stopSequence();report('回覆已變更，請重新確認。');}sync();},250);sync();
    try{modal.showModal();}catch(_){finish();return;}
    window.BAOBackNavigation?.track(modal,finish);
+   realtime?.dial();
  }
  let hostedPhoneCacheScope=null;
  const hostedPhoneCache=new Map(),hostedPhoneUncertain=new Set();
