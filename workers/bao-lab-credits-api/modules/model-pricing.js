@@ -69,7 +69,7 @@ const WorkerModelPricing = (() => {
         env
       ).find(
         (m) =>
-          !["image_generation","speech_generation"].includes(m?.media_kind) &&
+          !["image_generation","speech_generation","realtime_call"].includes(m?.media_kind) &&
           m?.provider ===
             provider &&
           m?.model ===
