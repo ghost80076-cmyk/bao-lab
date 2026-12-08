@@ -2,7 +2,7 @@
 // connection. The browser receives SDP/audio and display events, never a key
 // or a provider data channel that can create additional billable responses.
 import { fail, readJsonWithLimit } from "./http.js";
-import { playerFor, accountMembership } from "./session-rtAuth.js";
+import { playerFor, accountMembership } from "./session-auth.js";
 import { COST_BILLING_MODE } from "./billing-constants.js";
 import { modelConfigs } from "./model-pricing.js";
 import { sha256Hex } from "./crypto.js";
