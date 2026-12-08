@@ -6,9 +6,41 @@
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const btn=(text,fn)=>{const n=el('button',text);n.type='button';n.addEventListener('click',fn);return n;};
  const field=(text,tag='input')=>{const wrap=el('label',text),input=el(tag);input.setAttribute('aria-label',text);wrap.append(input);return {wrap,input};};
+ const ISSUER_STORE='yorubay-personal-realtime-v1';
+ let personalToken=null;
+ const personalConfig=()=>{try{return Core.issuerConfig(JSON.parse(localStorage.getItem(ISSUER_STORE)||'null'));}catch(_){return null;}};
+ const personalIdentity=cfg=>JSON.stringify(cfg);
+ const personalConnection=()=>{const cfg=personalConfig();return cfg?{...cfg,token:personalToken?.identity===personalIdentity(cfg)?personalToken.value:''}:null;};
+ function openPersonal(trigger,{returnTo}={}){
+   if(!document.querySelector('#me-view.active'))return false;
+   const modal=el('dialog');modal.className='yoru-voice-dialog';modal.setAttribute('aria-label','我的即時通話服務');
+   const endpoint=field('自己的通話服務網址');endpoint.input.type='url';endpoint.input.placeholder='https://…';endpoint.input.maxLength=2048;
+   const model=field('即時語音模型');model.input.maxLength=128;
+   const token=field('服務授權（選填，本頁有效）');token.input.type='password';token.input.autocomplete='off';token.input.maxLength=4096;
+   const status=el('p');status.setAttribute('role','status');
+   const previous=personalConfig();if(previous){endpoint.input.value=previous.endpoint;model.input.value=previous.model;}
+   token.input.placeholder='自己的服務授權，不是 OpenAI 或夜灣金鑰';
+   const form=el('form');form.autocomplete='off';
+   let closed=false;
+   const close=()=>{if(closed)return;closed=true;token.input.value='';modal.close();modal.remove();if(typeof returnTo==='function')returnTo();else trigger?.focus();};
+   const save=el('button','保存設定');save.type='submit';
+   form.addEventListener('submit',event=>{event.preventDefault();try{
+     const cfg=Core.issuerConfig({endpoint:endpoint.input.value,model:model.input.value}),value=token.input.value.trim();
+     if(value.length>4096||/[\r\n]/.test(value)||/^(?:sk-|yb_s_|__YORUBAY_ACCOUNT__|BAO_LOCAL_NO_AUTH)/.test(value))throw Error('請使用自己的通話服務授權，不是一般 API 金鑰。');
+     const identity=personalIdentity(cfg);
+     localStorage.setItem(ISSUER_STORE,JSON.stringify(cfg));
+     personalToken=value?{identity,value}:null;close();
+   }catch(e){status.textContent=e.message||'無法保存通話設定。';}});
+   const clear=btn('清除設定',()=>{try{localStorage.removeItem(ISSUER_STORE);personalToken=null;close();}catch(_){status.textContent='無法清除設定。';}});
+   form.append(endpoint.wrap,model.wrap,token.wrap,status,save,clear,btn('返回',close));
+   modal.append(el('h2','我的即時通話服務'),el('p','進階自備服務：使用自己管理的 HTTPS 通話授權服務，每次接通取得新的 OpenAI Realtime 短效授權。網址與模型留在本機，選填授權僅留在本頁記憶體。保存時不連線、不收費。請勿填入含有秘密的網址。'),form);
+   modal.addEventListener('cancel',e=>{e.preventDefault();close();});
+   document.body.append(modal);modal.showModal();window.BAOBackNavigation?.track(modal,close);endpoint.input.focus();return true;
+ }
  function mount({host,legacy,target,context,canEnter,active,anchor,reviewAnchor,onDraft,onSave,onRecent,canSchedule,onEnter,onExit,onCallState}){
    if(!target||target.group||typeof context!=='function')return null;
    let selected=false,disposed=false,session=null,captured='',source='',rows=[],reviewSource='',fullSource='',ledger=Core.createRecapLedger(),saving=false,saved=false,accepted=false,recordId='',recordDate='',loadEpoch=0,recentText='',connectedOnce=false,recallAvailable=false,scheduleActor=null;
+   let personal=null;
    const panel=el('div');panel.className='yoru-call-realtime';panel.hidden=true;
    const status=el('p','尚未連線。');status.setAttribute('role','status');
    const key=field('一次性短效憑證 JSON');key.input.type='password';key.input.autocomplete='off';key.input.maxLength=16384;key.input.spellcheck=false;
@@ -59,13 +91,15 @@
      chooser.hidden=selected;
      choice.hidden=!legacy.hidden;
      const state=session?.status||'idle',configurable=state==='idle';
-     const info=configurable?parsed():null;
+     const info=configurable?(personal||parsed()):null;
+     key.wrap.hidden=!!personal;
+     manual.hidden=!personal;
      setup.hidden=!configurable;
      liveActions.hidden=state!=='connected';
      log.hidden=state!=='connected'||captions.getAttribute('aria-pressed')!=='true';
      back.hidden=!['idle','closed'].includes(state);
      onCallState?.(state);
-     if(configurable)model.textContent=info?'憑證模型：'+info.model:'尚未確認模型。';
+     if(configurable)model.textContent=personal?'使用「我的」通話服務':info?'已取得單次通話授權':'尚未提供通話服務。';
      key.input.disabled=!configurable;instructions.input.readOnly=!configurable;consent.input.disabled=!configurable;
      start.disabled=!configurable||!reviewEligible()||!supported()||!info||!consent.input.checked||!instructions.input.value.trim();
      mute.disabled=state!=='connected';mute.textContent=session?.muted===false?'靜音':'取消靜音';mute.setAttribute('aria-pressed',String(session?.muted===true));
@@ -85,7 +119,7 @@
      back.disabled=saving;
      usePrevious.disabled=state!=='idle'||!recentText;
    };
-   const clear=()=>{loadEpoch++;saving=saved=accepted=connectedOnce=recallAvailable=false;recall.input.checked=false;scheduleActor=null;schedule.open=false;task.input.value=delay.input.value='';recordId=recordDate=recentText=fullSource='';previous.hidden=true;previousText.replaceChildren();usePrevious.disabled=false;key.input.value='';instructions.input.value='';consent.input.checked=false;rows=[];ledger=Core.createRecapLedger();review.input.value='';reviewSource='';log.replaceChildren();captions.setAttribute('aria-pressed','false');model.textContent='尚未確認模型。';};
+   const clear=()=>{personal=null;loadEpoch++;saving=saved=accepted=connectedOnce=recallAvailable=false;recall.input.checked=false;scheduleActor=null;schedule.open=false;task.input.value=delay.input.value='';recordId=recordDate=recentText=fullSource='';previous.hidden=true;previousText.replaceChildren();usePrevious.disabled=false;key.input.value='';instructions.input.value='';consent.input.checked=false;rows=[];ledger=Core.createRecapLedger();review.input.value='';reviewSource='';log.replaceChildren();captions.setAttribute('aria-pressed','false');model.textContent='尚未確認模型。';};
    const leave=()=>{
      if(!selected)return;session?.close('mode-exit');session=null;selected=false;clear();panel.hidden=true;legacy.hidden=true;mode.hidden=false;fallback.hidden=false;onCallState?.('idle');onExit?.();sync();mode.focus();
    };
@@ -98,10 +132,11 @@
      const initial=Core.callInstructions(data);
      if(!initial||initial.length>10800){entryHint.textContent='這次通話的角色資料超出服務限制。你仍可使用輪流語音。';entryHint.hidden=false;return;}
      selected=true;captured=anchor();source=JSON.stringify(light);fullSource=JSON.stringify(data);reviewSource=typeof reviewAnchor==='function'?reviewAnchor():'';
+     personal=personalConnection();
      instructions.input.value=initial;recallAvailable=!!data.actor?.identity;
      scheduleActor=data.actor?.identity?.kind==='npc'&&canSchedule?.()===true?data.actor.identity:null;
      entryHint.hidden=true;onEnter?.();legacy.hidden=true;mode.hidden=true;fallback.hidden=true;panel.hidden=false;
-     status.textContent=supported()?'使用自己的即時語音服務。':'這個瀏覽器不支援即時通話，可改用輪流語音。';sync();key.input.focus();
+     status.textContent=supported()?'使用自己的即時語音服務。':'這個瀏覽器不支援即時通話，可改用輪流語音。';setupDetails.open=!personal;sync();if(personal)consent.input.focus();else key.input.focus();
      const ticket=++loadEpoch;
      if(typeof onRecent==='function')Promise.resolve().then(()=>onRecent()).then(items=>{
        if(ticket!==loadEpoch||session||!reviewEligible()||!Array.isArray(items)||!items.length)return;
@@ -111,13 +146,15 @@
    });
    const start=btn('接通並開啟麥克風',async()=>{
      if(start.disabled||!reviewEligible()||session||JSON.stringify(readContext(true))!==fullSource){status.textContent='故事內容已變更，請重新進入通話。';return;}
-     const info=parsed();if(!info){status.textContent='憑證已過期或格式不符，請重新取得。';sync();return;}
-     let secret=info;
+     const issuer=personal?personalConnection():null;
+     if(personal&&(!issuer||personalIdentity(issuer)!==personalIdentity(personal))){status.textContent='通話服務已變更，請重新進入通話。';return;}
+     const info=issuer||parsed();if(!info){status.textContent='通話授權已過期或格式不符，請重新取得。';sync();return;}
+     let secret=issuer?null:info;
      recordId='recap-'+crypto.randomUUID();recordDate=new Date().toISOString();
      key.input.value='';model.textContent='已選模型：'+info.model;
      try{
        const adapter=Core.openAIWebRTC({expectedModel:info.model,instructions:instructions.input.value.trim(),audio,
-         getClientSecret:async()=>{const value=secret;secret=null;return value;}});
+         getClientSecret:async({signal})=>{if(issuer)return Core.requestIssuerSecret(issuer,{signal});const value=secret;secret=null;return value;}});
        const current=Core.createSession({adapter,consent:true,active:eligible,onEvent:reportEvent,onStatus:e=>{
          if(disposed)return;
          if(e.status==='closed'){secret=null;review.input.value=ledger.draft();status.textContent=connectedOnce?'即時通話已停止。可選擇保存紀錄。':'未能接通，請返回後重試。';}
@@ -154,11 +191,12 @@
      finally{saving=false;if(!disposed&&selected)sync();}
    });
    const liveActions=el('div');liveActions.className='yoru-call-actions yoru-call-live-actions';liveActions.append(mute,interrupt,captions);
-   const note=el('p','實驗性功能：需自備相容 OpenAI Realtime 短效憑證，不接受一般 API Key。最長 5 分鐘（非金額上限）。只送已審核的對象上下文（原作與當前角色欄位、已授權的公開世界書條目、有效個人認知與日程、故事時間、近期私訊），不傳完整角色卡、其他聊天室或全局秘密。上下文不完整時不推測角色設定。逐字稿不會自動存檔；結束連線後可確認本機保存（隨現有故事備份／已啟用同步），或帶回故事草稿自行送出。保存不另呼叫模型；預設僅本機保存，可選擇讓同一角色的後續單獨故事互動參考，不加入全局記憶。玩家轉錄依憑證設定提供，可能不完整。');
+   const note=el('p','自備即時服務：可在「我的」設定自己的通話授權服務，或使用單次 OpenAI Realtime 短效憑證。不接受一般 API Key。最長 5 分鐘（非金額上限）。只送已審核的對象上下文（原作與當前角色欄位、已授權的公開世界書條目、有效個人認知與日程、故事時間、近期私訊），不傳完整角色卡、其他聊天室或全局秘密。上下文不完整時不推測角色設定。逐字稿不會自動存檔；結束連線後可確認本機保存（隨現有故事備份／已啟用同步），或帶回故事草稿自行送出。保存不另呼叫模型；預設僅本機保存，可選擇讓同一角色的後續單獨故事互動參考，不加入全局記憶。玩家轉錄依憑證設定提供，可能不完整。');
    const setup=el('div');setup.className='yoru-call-setup';
-   const setupDetails=el('details');setupDetails.append(el('summary','通話服務與角色資料'),note,previous,key.wrap,model,instructions.wrap,consent.wrap);
+   const manual=btn('改用單次通話授權',()=>{if(session)return;personal=null;consent.input.checked=false;setupDetails.open=true;sync();key.input.focus();});
+   const setupDetails=el('details');setupDetails.append(el('summary','通話服務與角色資料'),note,previous,key.wrap,model,manual,instructions.wrap);
    setupDetails.open=true;
-   setup.append(setupDetails,start);
+   setup.append(setupDetails,consent.wrap,start);
    panel.append(status,setup,liveActions,log,staleReview,reviewHint,review.wrap,recall.wrap,schedule,saveLocal,handoff,back,audio);
    for(const input of [review.input,task.input,delay.input])input.addEventListener('input',sync);
    for(const input of [key.input,instructions.input])input.addEventListener('input',()=>{consent.input.checked=false;sync();});
@@ -172,5 +210,5 @@
    host.append(chooser,panel);sync();
    return Object.freeze({get selected(){return selected;},refresh:sync,hangup(){if(!session||!['connecting','connected'].includes(session.status))return false;session.close();return true;},close(){if(disposed)return;disposed=true;session?.close();session=null;clear();}});
  }
- window.BAOStoryRealtimeCallUI=Object.freeze({mount});
+ window.BAOStoryRealtimeCallUI=Object.freeze({mount,openPersonal,hasPersonal:()=>!!personalConfig()});
 })();
