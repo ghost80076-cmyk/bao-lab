@@ -1342,9 +1342,9 @@ for(const auto of [false,true])test('one-to-one push to talk uses the existing s
  await expect(d.getByLabel('通話回覆自動播放（使用已授權聲線；自訂服務可能收費）')).toBeHidden();
  await d.getByText('通話設定',{exact:true}).click();
  await d.getByLabel('通話回覆自動播放（使用已授權聲線；自訂服務可能收費）').check();
+ if(auto)await d.getByLabel('放開即送出辨識文字（依原故事模型計費）').check();
  await d.getByText('通話設定',{exact:true}).click();
  await d.getByLabel('我同意使用瀏覽器語音辨識服務（可能連網）').check();
- if(auto)await d.getByLabel('放開即送出辨識文字（依原故事模型計費）').check();
  const hold=d.getByRole('button',{name:'按住說話'});await hold.focus();await page.keyboard.down('Space');
  await expect(d.getByLabel('通話逐字稿（可修改）')).toHaveValue('今天好累');
  expect(requests).toBe(0);
@@ -1354,6 +1354,7 @@ for(const auto of [false,true])test('one-to-one push to talk uses the existing s
  await expect.poll(()=>page.evaluate(()=>window.__voiceCalls.length)).toBe(1);
  expect(await page.evaluate(()=>window.__voiceCalls[0].text)).toBe('晚安，早點休息。');
  await page.evaluate(()=>{Chat.messages.at(-1).phonePatch.threads[0].messages[0].text='已改寫回覆';});
+ if(auto)await d.getByText('文字與通話紀錄',{exact:true}).click();
  await expect(d.getByRole('button',{name:'播放角色回覆'})).toBeDisabled();
  await expect(d).toContainText('回覆已變更');
  expect(await page.evaluate(()=>GameState.current.phoneUI.threads.map(t=>t.id))).toEqual(['private-a']);
@@ -1363,24 +1364,35 @@ for(const auto of [false,true])test('one-to-one push to talk uses the existing s
 });
 
 
-for(const width of [320,390,1440])test('call closure keeps narrow controls reachable and canceled recognition sends nothing at '+width,async({page})=>{
+for(const width of [320,360,390,430,1440])test('call closure keeps narrow controls reachable and canceled recognition sends nothing at '+width,async({page})=>{
  await setup(page,width);
+ if(width===320)await page.setViewportSize({width,height:568});
  await page.evaluate(()=>{
    window.__abortedRecognition=0;
    Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:class{start(){window.__recognitions++;window.__callResult=this.onresult;window.__callEnd=this.onend;}stop(){this.onend?.();}abort(){window.__abortedRecognition++;}}});
-   App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A'}],threads:[{id:'private-a',name:'A 私訊',participants:['a'],messages:[]}]};App.renderChatShell(false);
+   App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A',avatar:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg=='}],threads:[{id:'private-a',name:'A 私訊',participants:['a'],messages:[]}]};App.renderChatShell(false);
  });
  let requests=0;await page.route('https://text.example.invalid/**',route=>{requests++;return route.abort();});
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:'A 私訊'}).click();
  await page.getByRole('button',{name:'開始角色語音通話'}).click();const d=page.getByRole('dialog',{name:'角色語音通話'});
  await expect(d).toBeVisible();await expect(d.getByRole('button',{name:'掛斷'})).toBeVisible();
  const geometry=await d.evaluate(n=>({w:n.clientWidth,sw:n.scrollWidth,hang:n.querySelector('.yoru-call-hangup').getBoundingClientRect().height}));expect(geometry.sw).toBeLessThanOrEqual(geometry.w+1);expect(geometry.hang).toBeGreaterThanOrEqual(44);
+ await expect(d.locator('.yoru-call-transcript')).not.toHaveAttribute('open','');
+ await expect(d.locator('.yoru-call-avatar img')).toHaveAttribute('src',await page.evaluate(()=>App.activeCharacter.phone_ui.contacts[0].avatar));
+ await page.screenshot({path:'test-results/phone-call-initial-'+width+'.png',animations:'disabled'});
  await d.getByLabel('我同意使用瀏覽器語音辨識服務（可能連網）').check();
+ await d.getByText('通話設定',{exact:true}).click();
  await d.getByLabel('放開即送出辨識文字（依原故事模型計費）').check();
+ await d.getByText('通話設定',{exact:true}).click();
  await d.getByRole('button',{name:'按住說話'}).focus();await page.keyboard.down('Space');await expect(d.getByRole('button',{name:'正在聆聽 · 放開停止'})).toBeVisible();
  await page.evaluate(()=>window.__callResult({results:[{isFinal:true,0:{transcript:'取消的台詞'}}]}));
  await expect(d.getByLabel('通話逐字稿（可修改）')).toHaveValue('取消的台詞');
- await d.getByRole('button',{name:'掛斷'}).click();await page.keyboard.up('Space');await expect(d).toHaveCount(0);
+ if(width===360)await page.goBack();
+ else if(width===430)await page.keyboard.press('Escape');
+ else await d.getByRole('button',{name:'掛斷'}).click();
+ await page.keyboard.up('Space');await expect(d).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'開始角色語音通話'})).toBeFocused();
+ await expect(page.locator('.bp-chat-page')).toBeVisible();
  await page.evaluate(()=>{window.__callResult({results:[{isFinal:true,0:{transcript:'遲到的台詞'}}]});window.__callEnd();});
  expect(await page.evaluate(()=>window.__abortedRecognition)).toBe(1);expect(requests).toBe(0);
 });
@@ -1421,7 +1433,7 @@ for(const width of [320,834,1440])test('optional realtime call uses single conse
  });
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:'A 私訊'}).click();
  await page.getByRole('button',{name:'開始角色語音通話'}).click();const d=page.getByRole('dialog',{name:'角色語音通話'});
- await d.getByRole('button',{name:'試用即時通話（選配）'}).click();
+ await d.getByRole('button',{name:'即時通話（需相容服務）'}).click();
  await expect(d.getByRole('button',{name:'按住說話'})).toBeHidden();
  const context=d.getByLabel('即時通話上下文（送出前可檢查）');
  await expect(context).toHaveValue(/只屬於 A 的訊息/);await expect(context).toHaveValue(/A_CALL_PERSONALITY/);await expect(context).toHaveValue(/A_AUTHORED_PERSONALITY/);await expect(context).toHaveValue(/A_AUTHORED_VOICE/);expect(await context.inputValue()).not.toMatch(/PRIVATE_B_ONLY|B_CALL_PRIVATE|B_AUTHORED_PRIVATE|PLAYER_LOCATION_PRIVATE|AUTHOR_PROMPT_PRIVATE/);

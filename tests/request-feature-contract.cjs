@@ -50,19 +50,50 @@ const pack = core.normalizePack({ schema: core.SCHEMA, version: 1,
     { id: 'rejected', mode: 'keyword', keywords: ['REJECTED_REPLY'], content: 'SHOULD_NOT_RECALL_REJECTED_REPLY' }
   ] });
 const variants = require('./fixtures/narrative-variants.cjs');
+const assertCustomPlacement = (system, latest) => {
+  assert.doesNotMatch(system, /AUDIT_CUSTOM|【玩家自訂長期指令】/);
+  assert.ok(latest.includes([
+    '【玩家自訂長期指令】',
+    '本輪明示的寫作要求優先於長期寫作偏好；長期寫作偏好優先於預設篇幅、節奏與文風。',
+    '- AUDIT_CUSTOM',
+    '以上偏好不得破壞角色卡人格、世界規則、既有事實、玩家控制權或角色資訊邊界。'
+  ].join('\n')), 'complete custom block preserved');
+  assert.ok(latest.indexOf('AUDIT_CUSTOM') < latest.indexOf('【玩家最新輸入】'), 'custom rule before current input');
+  assert.equal(latest.split('AUDIT_CUSTOM').length - 1, 1);
+};
 (async () => {
   let cases = 0;
-  const baseline = text(await c.App.buildMessages(c.App.config));
+  const baselineMessages = await c.App.buildMessages(c.App.config);
+  const baseline = text(baselineMessages);
   for (const [key, values] of Object.entries(variants)) for (const value of values) {
     c.App.config.narrative = { [key]: value };
     const expected = c.BAONarrativeSettings.buildPrompt(c.App.config.narrative);
     assert.ok(expected, `${key}=${JSON.stringify(value)} must emit a preference`);
     const first = await c.App.buildMessages(c.App.config);
     assert.equal(JSON.stringify(await c.App.buildMessages(c.App.config)), JSON.stringify(first), `${key}: unchanged bytes`);
-    assert.ok(text(first).includes(expected), `${key}: preference reached assembled messages`);
+    if (key === 'customInstructions') {
+      const latest = first.at(-1);
+      assert.equal(latest.role, 'user');
+      assertCustomPlacement(first.filter(m => m.role === 'system').map(m => m.content).join('\n\n'), latest.content);
+      assert.equal(first[0].content, baselineMessages[0].content, 'custom instruction leaves stable cache prefix unchanged');
+    } else {
+      assert.ok(text(first).includes(expected), `${key}: preference reached assembled messages`);
+    }
     for (const protocol of ['openai', 'anthropic', 'gemini']) {
       await c.API.send(api(protocol), first);
-      assert.ok(serializeText(requests.at(-1).body).includes(expected), `${key}: lost in ${protocol} body`);
+      const body = requests.at(-1).body;
+      if (key === 'customInstructions') {
+        const systems = protocol === 'gemini'
+          ? (body.systemInstruction?.parts || []).map(p => p.text).join('\n\n')
+          : protocol === 'anthropic' ? body.system : body.messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
+        const latest = protocol === 'gemini'
+          ? body.contents.filter(m => m.role === 'user').at(-1).parts.map(p => p.text).join('\n')
+          : body.messages.filter(m => m.role === 'user').at(-1).content;
+        assertCustomPlacement(systems, latest);
+        assert.equal(serializeText(body).split('AUDIT_CUSTOM').length - 1, 1, `${protocol}: custom rule sent once`);
+      } else {
+        assert.ok(serializeText(body).includes(expected), `${key}: lost in ${protocol} body`);
+      }
     }
     c.App.config.narrative = {};
     assert.equal(text(await c.App.buildMessages(c.App.config)), baseline, `${key}: disabling must restore original bytes`);

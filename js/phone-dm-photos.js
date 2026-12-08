@@ -82,9 +82,10 @@
     const routeKey=BAOStoryImagesCore.routeKey(App.config.api);
     confirmRoute.hidden=true;
     controls.append(file,pick,preview,remove,confirmRoute,status);
-    if(composerIcon&&!target.x){
-      pick.className='bp-conversation-icon';pick.setAttribute('aria-label','附照片');pick.replaceChildren(composerIcon);
-      form.prepend(pick);
+    if(composerIcon){
+      pick.className=target.x?'bp-x-attach':'bp-conversation-icon';pick.setAttribute('aria-label','附照片');pick.replaceChildren(composerIcon);
+      if(target.x)form.insertBefore(pick,form.querySelector('button[type=submit]'));
+      else form.prepend(pick);
     }
     const caption=form.elements.namedItem('text');
     let draft=null,busy=false,dead=false,ticket=0;

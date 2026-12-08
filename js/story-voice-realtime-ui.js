@@ -78,7 +78,7 @@
    };
    const entryHint=el('p','');entryHint.hidden=true;entryHint.setAttribute('role','status');
    const readContext=details=>{try{return context(details);}catch(_){return null;}};
-   const mode=btn('試用即時通話（選配）',()=>{
+   const mode=btn('即時通話（需相容服務）',()=>{
      if(disposed||selected||!canEnter())return;
      const data=readContext(true),light=readContext(false);
      if(!data||!light){entryHint.textContent='無法安全確認即時通話的上下文；請使用既有輪流通話。';entryHint.hidden=false;return;}
@@ -143,6 +143,7 @@
    for(const input of [review.input,task.input,delay.input])input.addEventListener('input',sync);
    for(const input of [key.input,instructions.input])input.addEventListener('input',()=>{consent.input.checked=false;sync();});
    consent.input.addEventListener('change',sync);
+   mode.className='yoru-call-mode';
    host.append(mode,entryHint,panel);sync();
    return Object.freeze({get selected(){return selected;},refresh:sync,close(){if(disposed)return;disposed=true;session?.close();session=null;clear();}});
  }

@@ -68,9 +68,16 @@ for(const width of [390,1440])test(`choices survive real storage, reload, story 
   await page.evaluate(async()=>{App.config.api.key='test';const ms=await App.buildMessages(App.config);await API.send(App.config.api,ms);});
   expect(bodies).toHaveLength(1);
   const body=JSON.stringify(bodies[0]);for(const marker of ['LIFECYCLE_CARD','玩家已授權小說共創','300–600','LIFECYCLE_IDENTITY','LIFECYCLE_OWNER','LIFECYCLE_FIXED','LIFECYCLE_DYNAMIC','LIFECYCLE_CUSTOM'])expect(body).toContain(marker);
+  const sentMessages=bodies[0].messages;
+  expect(sentMessages.filter(m=>m.role==='system').map(m=>m.content).join('\n')).not.toContain('LIFECYCLE_CUSTOM');
+  const latest=sentMessages.filter(m=>m.role==='user').at(-1).content;
+  expect(latest).toContain('【玩家自訂長期指令】');
+  expect(latest).toContain('LIFECYCLE_CUSTOM');
+  expect(latest.indexOf('LIFECYCLE_CUSTOM')).toBeLessThan(latest.indexOf('【玩家最新輸入】'));
+  expect(latest.split('LIFECYCLE_CUSTOM')).toHaveLength(2);
   expect(body).toContain('LIFECYCLE_MODULE');expect(body).toContain('LIFECYCLE_FIELD');expect(body).not.toContain('LIFECYCLE_DISPLAY_ONLY');
   const evidence=await page.evaluate(()=>BAOSettingsEffects.snapshot().rows);
-  for(const id of ['playerPortrayal','responseLength','phone-owner','worldbook','language'])expect(evidence.find(r=>r.id===id).evidence,id).toBe('included');
+  for(const id of ['playerPortrayal','responseLength','phone-owner','worldbook','language','custom-0'])expect(evidence.find(r=>r.id===id).evidence,id).toBe('included');
 
   // A truly fresh browser has only automatically migrated appearance defaults.
   // Backup reply fields must still hydrate; an existing target device is not reset.
