@@ -582,6 +582,7 @@ test('personal media capability guidance never starts media, probes a provider o
  await rt.getByLabel('自己的通話服務網址').fill('https://issuer.example.invalid/call');
  await rt.getByLabel('即時語音模型').fill('fixture-realtime');
  await rt.getByLabel('服務授權（選填，本頁有效）').fill('SYNTHETIC_ISSUER_AUTH');
+ await rt.getByLabel('使用此服務通話時，角色資料與麥克風音訊會傳給 OpenAI，並由我的服務計費。').check();
  await rt.getByRole('button',{name:'保存設定'}).click();
  await expect(rt).toHaveCount(0);
  await expect(center).toBeVisible();
