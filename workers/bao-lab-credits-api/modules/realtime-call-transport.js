@@ -118,7 +118,7 @@ export function controlledRealtimeStream({config,transport,terminate,settle,wait
       if(activeId)try{send({type:"response.cancel",response_id:activeId});}catch{trust=false;}
       const until=Date.now()+1500;
       while((activeId||seen.size<requested)&&Date.now()<until)await pause(30);
-      const terminated=await terminate();
+      let terminated=false;try{terminated=await terminate();}catch{trust=false;}
       const complete=trust&&started&&requested===seen.size&&seen.size===done.size&&!activeId;
       const usage=ledger.finish({terminated,completeProviderEvidence:complete});
       try{
@@ -232,5 +232,22 @@ export function createHostedRealtimeRoute({fetcher=fetch,configured=hostedRealti
       return fail(dispatched?"media_reconciliation_pending":"hosted_realtime_unavailable",502);
     }
   };
+}
+// Recovery attempts only hangup; it never fabricates complete usage or refunds
+// an unresolved call. The existing held wallet entry blocks another call for
+// that account. Recovery evidence is still required before production release.
+export async function recoverExpiredRealtimeCalls(db,env,fetcher=fetch){
+  if(typeof env?.OPENAI_API_KEY!=="string"||!env.OPENAI_API_KEY)return 0;
+  const table=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='wallet_media_accounting'").first();
+  if(!table)return 0;
+  const rows=await db.prepare("SELECT request_id,player_id,evidence_ref FROM wallet_media_accounting WHERE resolution='realtime_open' AND deadline_at<=datetime('now') LIMIT 100").all();
+  let count=0;
+  for(const row of rows.results||[]){
+    if(!await hangupRealtime(env.OPENAI_API_KEY,row.evidence_ref,fetcher))continue;
+    await db.prepare("UPDATE wallet_media_accounting SET resolution='realtime_terminated_pending' WHERE request_id=? AND player_id=? AND resolution='realtime_open'")
+      .bind(row.request_id,row.player_id).run();
+    count++;
+  }
+  return count;
 }
 export const realtimeRoute=createHostedRealtimeRoute();

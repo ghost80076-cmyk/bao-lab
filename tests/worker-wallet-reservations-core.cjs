@@ -806,5 +806,61 @@ function pending(id) {
   assert.equal((await hostedMediaCatalog(rtEnv,db,httpPlayer,{active:true})).hosted_media_available,false);
   sqlite.exec("UPDATE account_memberships SET expires_at='2099-01-01T00:00:00Z' WHERE player_id='p'");
   assert.equal((await postSpeech("/media/quote",{kind:"realtime_call",provider:"openai",model:rtConfig.model},rtEnv)).status,400);
+
+  // Same authenticated route and SQL wallet, with a synthetic provider
+  // handshake. No real credentials or network request in these fixtures.
+  const {createHostedRealtimeRoute,hostedRealtimeConfig,validRealtimeOffer}=await import(pathToFileURL(path.join(__dirname,
+    '../workers/bao-lab-credits-api/modules/realtime-call-transport.js')).href);
+  const liveFixture={...rtConfig,media_pricing_version:"fixture-v1",media_live_verified:true,
+    realtime_provider_bounds_verified:true,realtime_recovery_verified:true,media_verified_transports:["server_controlled_webrtc"],
+    realtime_max_turn_cost_microusd:1000,realtime_max_turns:3,realtime_max_output_tokens:128,realtime_session_ms:60000};
+  const callEnv={...rtEnv,HOSTED_REALTIME_ENABLED:"1",HOSTED_REALTIME_BUDGET_MICROUSD:"20000",
+    OPENAI_API_KEY:"synthetic",MODELS_JSON:JSON.stringify([liveFixture])};
+  const callBody={request_id:"12345678-1234-4123-8123-123456789031",sdp:"v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n",instructions:"Synthetic selected role"};
+  assert.equal(validRealtimeOffer(callBody),true);
+  assert.equal(validRealtimeOffer({...callBody,sdp:callBody.sdp+"m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n"}),false);
+  assert.equal(hostedRealtimeConfig({...callEnv,HOSTED_REALTIME_ENABLED:""}),null);
+  assert.equal(hostedRealtimeConfig({...callEnv,MODELS_JSON:JSON.stringify([{...liveFixture,realtime_recovery_verified:false}])}),null);
+  const handlers=new Map(),commands=[],calls=[];
+  const ws={addEventListener(type,fn){handlers.set(type,fn);},send(raw){commands.push(JSON.parse(raw));},
+    accept(){queueMicrotask(()=>handlers.get("message")({data:JSON.stringify({type:"session.created",session:{
+      model:liveFixture.model,tools:[],max_output_tokens:128,audio:{input:{turn_detection:{type:"server_vad",create_response:false}}}}})}));},
+    close(){}};
+  const emit=e=>handlers.get("message")({data:JSON.stringify(e)});
+  const route=createHostedRealtimeRoute({fetcher:async(url,init)=>{
+    calls.push(url);
+    if(url==="https://api.openai.com/v1/realtime/calls"){
+      const session=JSON.parse(init.body.get("session"));
+      assert.equal(session.audio.input.turn_detection.create_response,false);
+      assert.equal(session.model,liveFixture.model);
+      assert.equal(init.body.get("sdp"),callBody.sdp);
+      return new Response("v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n",{headers:{location:"/v1/realtime/calls/rtc_fixture_route"}});
+    }
+    if(url.includes("?call_id="))return {status:101,webSocket:ws};
+    assert.equal(url,"https://api.openai.com/v1/realtime/calls/rtc_fixture_route/hangup");
+    return new Response(null,{status:200});
+  }});
+  const postCall=(body=callBody,env=callEnv)=>route(new Request("https://worker.test/media/realtime/connect",{
+    method:"POST",headers:{authorization:"Bearer test-session","content-type":"application/json"},body:JSON.stringify(body)
+  }),env,authDb,{waitUntil(){}});
+  sqlite.exec("UPDATE wallets SET balance_microusd=999999 WHERE player_id='p'");
+  assert.equal((await postCall()).status,402);assert.equal(calls.length,0);
+  sqlite.exec("UPDATE wallets SET balance_microusd=1100000 WHERE player_id='p'");
+  assert.equal((await postCall(callBody,{...callEnv,HOSTED_REALTIME_ENABLED:""})).status,503);
+  assert.equal((await postCall({...callBody,sdp:callBody.sdp+"m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n"})).status,400);
+  assert.equal(calls.length,0);
+  const connected=await postCall();assert.equal(connected.status,200);
+  assert.equal(balance(),1095000);
+  const reader=connected.body.getReader();
+  assert.match(new TextDecoder().decode((await reader.read()).value),/"type":"answer"/);
+  emit({type:"input_audio_buffer.committed",item_id:"fixture_input"});
+  assert.equal(commands[0].type,"response.create");
+  emit(created);emit(done);
+  await reader.cancel();
+  assert.equal(calls.at(-1),"https://api.openai.com/v1/realtime/calls/rtc_fixture_route/hangup");
+  assert.equal(balance(),1099957);
+  assert.equal(sqlite.prepare("SELECT status FROM api_usage WHERE request_id=?").get("p:"+callBody.request_id).status,"media_failed_charged");
+  assert.equal((await postCall()).status,409);
+  assert.equal(calls.length,3);
   console.log('wallet reservation SQL transaction tests passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
