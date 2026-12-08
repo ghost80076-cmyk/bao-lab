@@ -767,6 +767,9 @@ async function costUsdChatRoute(
 // Bind an immutable server price contract to the existing ledger version field.
 // Keep the full SHA-256 within the existing 80-character version contract;
 // no schema change, prompt, image, credential or player data is included.
+// 1,000 Lights = 1,000,000 microUSD. Entry minimum only, never a fee.
+const MIN_HOSTED_IMAGE_CALL_BALANCE=1_000_000;
+const mediaEntryMinimum=kind=>['image_generation','realtime_call'].includes(kind)?MIN_HOSTED_IMAGE_CALL_BALANCE:0;
 const mediaRateKeys = Object.freeze([
   "input_microusd_per_million","output_microusd_per_million",
   "cache_read_microusd_per_million","cache_write_microusd_per_million",
@@ -810,7 +813,7 @@ async function boundMediaPricingVersion(config, version, kind) {
 // from trusted server-side checks/adapters, never the browser request body.
 async function reserveUsdMediaRequest(db, {
   player, memberAuthorized, routeVerified, requestId, kind, config,
-  pricingVersion, trustedUpperBound, requestedMaxOutput, speechBudget=null, realtimeBudget=null,
+  pricingVersion, trustedUpperBound, requestedMaxOutput, speechBudget=null, realtimeBudget=null, enforceEntryMinimum=false,
 }) {
   if (!player?.id || !player.wallet_enabled || memberAuthorized !== true)
     return {ok:false,error:"media_membership_required"};
@@ -831,6 +834,8 @@ async function reserveUsdMediaRequest(db, {
     .bind(player.id).first();
   if (!wallet || wallet.enabled !== 1 || !Number.isSafeInteger(wallet.balance_microusd) ||
       wallet.balance_microusd<0) return {ok:false,error:"wallet_disabled"};
+  const minBalance=kind==='realtime_call'||enforceEntryMinimum?mediaEntryMinimum(kind):0;
+  if(wallet.balance_microusd<minBalance)return {ok:false,error:'media_minimum_lights'};
   const plan=kind==="realtime_call" ? (wallet.balance_microusd>=config.realtime_max_cost_microusd?{ok:true,reserveMicrousd:config.realtime_max_cost_microusd}:{ok:false}) : kind==="speech_generation" ? speechReservePlan(config,wallet.balance_microusd) : kind==="vision"
     ? reserveVisionPlan(config,trustedUpperBound,requestedMaxOutput,wallet.balance_microusd)
     : reserveImagePlan(config,trustedUpperBound,wallet.balance_microusd);
@@ -853,7 +858,7 @@ async function reserveUsdMediaRequest(db, {
     ...Object.fromEntries(mediaRateKeys.filter(key=>config[key]!==undefined).map(key=>[key,config[key]]))
   }};
   const reserved=await reserveWallet(db,requestId,player.id,plan.reserveMicrousd,
-    {media:true,mediaSnapshot:JSON.stringify(snapshot),...(kind==="speech_generation"?{speechBudget}:{}),...(kind==="realtime_call"?{realtimeBudget}:{})});
+    {media:true,mediaSnapshot:JSON.stringify(snapshot),minBalance,...(kind==="speech_generation"?{speechBudget}:{}),...(kind==="realtime_call"?{realtimeBudget}:{})});
   if (!reserved) {
     await db.prepare("UPDATE api_usage SET status='denied' WHERE request_id=? AND player_id=? AND status='pending'")
       .bind(requestId,player.id).run();
@@ -1179,6 +1184,7 @@ async function settleUsdMediaRequest(db, {
       .bind(player.id).first();
     if (!wallet || wallet.enabled!==1 || !mediaMoney(wallet.balance_microusd))
       return {ok:false,error:"wallet_disabled"};
+    if(wallet.balance_microusd<mediaEntryMinimum(kind))return {ok:false,error:'media_minimum_lights'};
     if (wallet.balance_microusd<plan.reserveMicrousd)
       return {ok:false,error:"insufficient_wallet_balance"};
     const quoteId=await sha256Hex(JSON.stringify([player.id,kind,priceHash,normalized,trustedUpperBound,plan.reserveMicrousd]));
@@ -1206,7 +1212,7 @@ async function settleUsdMediaRequest(db, {
         trusted.confirmedMaxMicrousd!==quote.reserveMicrousd)
       return {ok:false,error:"media_quote_unconfirmed",model_called:false};
     const held=await reserveUsdMediaRequest(db,{player,memberAuthorized:true,routeVerified,requestId,
-      kind:"image_generation",config,pricingVersion,trustedUpperBound});
+      kind:"image_generation",config,pricingVersion,trustedUpperBound,enforceEntryMinimum:true});
     if (!held.ok) return {...held,model_called:false};
     const result=await hostedImageCall(spec);
     const notDispatched=result.attemptCount===0;
