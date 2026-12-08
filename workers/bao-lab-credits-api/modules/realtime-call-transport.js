@@ -2,22 +2,22 @@
 // connection. The browser receives SDP/audio and display events, never a key
 // or a provider data channel that can create additional billable responses.
 import { fail, readJsonWithLimit } from "./http.js";
-import { playerFor, accountMembership } from "./session-auth.js";
+import { playerFor, accountMembership } from "./session-rtAuth.js";
 import { COST_BILLING_MODE } from "./billing-constants.js";
 import { modelConfigs } from "./model-pricing.js";
 import { sha256Hex } from "./crypto.js";
 import { reserveUsdMediaRequest, settleUsdMediaRequest } from "./cost-chat-settlement.js";
 import { realtimePriceContract, createRealtimeUsageLedger } from "./realtime-call-usage.js";
 
-const CALLS="https://api.openai.com/v1/realtime/calls";
-const CONTROL="https://api.openai.com/v1/realtime";
-const MIN_LIGHTS_MICROUSD=1_000_000;
-const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-const callIdPattern=/^rtc_[A-Za-z0-9_-]{1,196}$/;
-const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
-const auth=key=>({Authorization:"Bearer "+key});
-const encode=new TextEncoder();
-const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const rtCALLS="https://api.openai.com/v1/realtime/calls";
+const rtCONTROL="https://api.openai.com/v1/realtime";
+const rtMIN_LIGHTS_MICROUSD=1_000_000;
+const rtUuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+const rtCallIdPattern=/^rtc_[A-Za-z0-9_-]{1,196}$/;
+const rtInteger=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+const rtAuth=key=>({Authorization:"Bearer "+key});
+const rtEncode=new TextEncoder();
+const rtPause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 // This is a production gate, not a new product approval. A provider-verified
 // per-response maximum and lifecycle/recovery evidence are necessary before
@@ -27,21 +27,21 @@ export function hostedRealtimeConfig(env) {
       !env.OPENAI_API_KEY||/[\r\n]/.test(env.OPENAI_API_KEY))return null;
   const budget=Number(env.HOSTED_REALTIME_BUDGET_MICROUSD);
   if(!/^\d+$/.test(String(env.HOSTED_REALTIME_BUDGET_MICROUSD??""))||
-      !integer(budget,1,1_000_000_000_000))return null;
+      !rtInteger(budget,1,1_000_000_000_000))return null;
   const choices=modelConfigs(env).filter(c=>realtimePriceContract(c)&&c.media_live_verified===true&&
     c.realtime_provider_bounds_verified===true&&c.realtime_recovery_verified===true&&
     c.media_verified_transports?.includes("server_controlled_webrtc")&&
     typeof c.media_pricing_version==="string"&&c.media_pricing_version.length>0&&c.media_pricing_version.length<=80&&
-    integer(c.realtime_max_turn_cost_microusd,1,c.realtime_max_cost_microusd)&&
-    integer(c.realtime_max_turns,1,100)&&integer(c.realtime_max_output_tokens,1,4096)&&
-    integer(c.realtime_session_ms,1000,300000)&&
+    rtInteger(c.realtime_max_turn_cost_microusd,1,c.realtime_max_cost_microusd)&&
+    rtInteger(c.realtime_max_turns,1,100)&&rtInteger(c.realtime_max_output_tokens,1,4096)&&
+    rtInteger(c.realtime_session_ms,1000,300000)&&
     budget>=c.realtime_max_cost_microusd);
   return choices.length===1?{config:choices[0],budget}:null;
 }
 
 export function validRealtimeOffer(body) {
-  if(!body||!uuid.test(body.request_id||"")||typeof body.instructions!=="string"||
-    !body.instructions.trim()||encode.encode(body.instructions).length>48000||
+  if(!body||!rtUuid.test(body.request_id||"")||typeof body.instructions!=="string"||
+    !body.instructions.trim()||rtEncode.encode(body.instructions).length>48000||
     body.instructions.length>12000||typeof body.sdp!=="string"||
     body.sdp.length>262144||!/^v=0(?:\r?\n)/.test(body.sdp))return false;
   // Only an audio media section is allowed. The provider control/data channel
@@ -49,18 +49,18 @@ export function validRealtimeOffer(body) {
   const media=body.sdp.split(/\r?\n/).filter(line=>line.startsWith("m="));
   return media.length===1&&/^m=audio\s/.test(media[0]);
 }
-function callIdFrom(location) {
+function rtCallIdFrom(location) {
   try {
-    const url=new URL(location,CALLS);
+    const url=new URL(location,rtCALLS);
     if(url.origin!=="https://api.openai.com"||url.search||url.hash)return null;
     const id=url.pathname.match(/^\/v1\/realtime\/calls\/([^/]+)$/)?.[1];
-    return callIdPattern.test(id||"")?id:null;
+    return rtCallIdPattern.test(id||"")?id:null;
   }catch{return null;}
 }
 export async function hangupRealtime(key,id,fetcher=fetch) {
-  if(!callIdPattern.test(id||""))return false;
+  if(!rtCallIdPattern.test(id||""))return false;
   try{
-    const response=await fetcher(CALLS+"/"+id+"/hangup",{method:"POST",headers:auth(key),
+    const response=await fetcher(rtCALLS+"/"+id+"/hangup",{method:"POST",headers:rtAuth(key),
       redirect:"error",signal:AbortSignal.timeout(10000)});
     return response.ok;
   }catch{return false;}
@@ -72,24 +72,24 @@ export async function startRealtimeProvider({key,config,body,identity,fetcher=fe
     output_modalities:["audio"],tools:[],tool_choice:"none",max_output_tokens:config.realtime_max_output_tokens,
     audio:{input:{turn_detection:{type:"server_vad",create_response:false,interrupt_response:true}},
       ...(config.realtime_voice?{output:{voice:config.realtime_voice}}:{})}}));
-  const response=await fetcher(CALLS,{method:"POST",headers:{...auth(key),"OpenAI-Safety-Identifier":identity},
+  const response=await fetcher(rtCALLS,{method:"POST",headers:{...rtAuth(key),"OpenAI-Safety-Identifier":identity},
     body:form,redirect:"error",signal:AbortSignal.timeout(15000)});
-  const id=callIdFrom(response.headers.get("location"));
+  const id=rtCallIdFrom(response.headers.get("location"));
   if(id)await onCallId(id);
   if(!response.ok||!id)throw Error("realtime_upstream_unconfirmed");
   const sdp=await response.text();
   if(!/^v=0(?:\r?\n)/.test(sdp)||sdp.length>262144)throw Error("realtime_invalid_answer");
-  const sideband=await fetcher(CONTROL+"?call_id="+encodeURIComponent(id),{
-    headers:{...auth(key),Upgrade:"websocket"},redirect:"error",signal:AbortSignal.timeout(10000)});
+  const sideband=await fetcher(rtCONTROL+"?call_id="+encodeURIComponent(id),{
+    headers:{...rtAuth(key),Upgrade:"websocket"},redirect:"error",signal:AbortSignal.timeout(10000)});
   if(sideband.status!==101||!sideband.webSocket)throw Error("realtime_control_unavailable");
   return {id,sdp,ws:sideband.webSocket};
 }
 
-const displayTypes=new Set(["input_audio_buffer.speech_started","input_audio_buffer.speech_stopped",
+const rtDisplayTypes=new Set(["input_audio_buffer.speech_started","input_audio_buffer.speech_stopped",
   "input_audio_buffer.committed","response.created","response.done","response.output_audio_transcript.done",
   "output_audio_buffer.started","output_audio_buffer.stopped","output_audio_buffer.cleared"]);
-function displayEvent(event) {
-  if(!displayTypes.has(event?.type))return null;
+function rtDisplayEvent(event) {
+  if(!rtDisplayTypes.has(event?.type))return null;
   // Do not return raw usage, session objects, credentials or provider tools.
   const out={type:event.type};
   for(const key of ["item_id","response_id","transcript"])
@@ -107,7 +107,7 @@ export function controlledRealtimeStream({config,transport,terminate,settle,wait
   const seen=new Set(),done=new Set();
   let stopPromise=null;
   const send=e=>ws.send(JSON.stringify(e));
-  const emit=e=>{if(!closed)try{controller.enqueue(encode.encode(JSON.stringify(e)+"\n"));}catch{closed=true;}};
+  const emit=e=>{if(!closed)try{controller.enqueue(rtEncode.encode(JSON.stringify(e)+"\n"));}catch{closed=true;}};
   const finish=()=>{if(!closed){closed=true;try{controller.close();}catch{}}};
   const stop=(reason="ended")=>{
     if(stopPromise)return stopPromise;
@@ -117,7 +117,7 @@ export function controlledRealtimeStream({config,transport,terminate,settle,wait
       // already-dispatched response before explicitly ending the provider call.
       if(activeId)try{send({type:"response.cancel",response_id:activeId});}catch{trust=false;}
       const until=Date.now()+1500;
-      while((activeId||seen.size<requested)&&Date.now()<until)await pause(30);
+      while((activeId||seen.size<requested)&&Date.now()<until)await rtPause(30);
       let terminated=false;try{terminated=await terminate();}catch{trust=false;}
       const complete=trust&&started&&requested===seen.size&&seen.size===done.size&&!activeId;
       const usage=ledger.finish({terminated,completeProviderEvidence:complete});
@@ -163,7 +163,7 @@ export function controlledRealtimeStream({config,transport,terminate,settle,wait
     if(e.type==="response.done"){
       const id=e.response?.id;done.add(id);if(activeId===id)activeId="";
     }
-    if(started){const visible=displayEvent(e);if(visible)emit(visible);}
+    if(started){const visible=rtDisplayEvent(e);if(visible)emit(visible);}
     if(!stopping&&e.type==="input_audio_buffer.committed"){waiting=true;maybeRespond();}
     if(!stopping&&e.type==="response.done")maybeRespond();
   };
@@ -187,7 +187,7 @@ export function createHostedRealtimeRoute({fetcher=fetch,configured=hostedRealti
     if(!player||!player.enabled||player.auth_type!=="session")return fail("unauthorized",401);
     if(!(await accountMembership(db,player)).active)return fail("media_membership_required",403);
     if(!player.wallet_enabled||player.wallet_billing_mode!==COST_BILLING_MODE)return fail("wallet_disabled",403);
-    if(!integer(player.wallet_balance_microusd,MIN_LIGHTS_MICROUSD,Number.MAX_SAFE_INTEGER))
+    if(!rtInteger(player.wallet_balance_microusd,rtMIN_LIGHTS_MICROUSD,Number.MAX_SAFE_INTEGER))
       return fail("media_minimum_lights",402);
     const selected=configured(env);
     if(!selected)return fail("hosted_realtime_unavailable",503);
