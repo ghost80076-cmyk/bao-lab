@@ -739,5 +739,62 @@ function pending(id) {
     assert.equal(generatedSpeech,2);
   } finally {global.fetch=httpFetch;}
 
+  // Realtime is a separate accounting class, not an alias for speech generation.
+  // Synthetic rates and server evidence only; no live call or public route.
+  const {createRealtimeUsageLedger,realtimeUsageCost}=await import(pathToFileURL(path.join(__dirname,
+    '../workers/bao-lab-credits-api/modules/realtime-call-usage.js')).href);
+  const rtConfig={provider:"openai",model:"fixture-realtime",media_kind:"realtime_call",
+    realtime_cost_verified:true,realtime_input_transcription:false,realtime_max_cost_microusd:5000,
+    realtime_rates:{text_input:1000000,audio_input:2000000,cached_text_input:500000,cached_audio_input:1000000,text_output:3000000,audio_output:4000000}};
+  const usage={total_tokens:22,input_tokens:15,output_tokens:7,
+    input_token_details:{text_tokens:10,audio_tokens:5,cached_tokens:5,cached_tokens_details:{text_tokens:3,audio_tokens:2}},
+    output_token_details:{text_tokens:2,audio_tokens:5}};
+  const created={type:"response.created",response:{id:"resp_fixture"}};
+  const done={type:"response.done",response:{id:"resp_fixture",status:"cancelled",usage}};
+  const ledger=createRealtimeUsageLedger(rtConfig);
+  assert.equal(ledger.record(created),true);
+  assert.equal(ledger.finish({terminated:true,completeProviderEvidence:true}),null);
+  assert.equal(ledger.record(done),true);
+  assert.equal(ledger.record(done),true);
+  assert.equal(ledger.finish({terminated:false,completeProviderEvidence:true}),null);
+  assert.equal(ledger.finish({terminated:true,completeProviderEvidence:false}),null);
+  const actual=ledger.finish({terminated:true,completeProviderEvidence:true});
+  assert.deepEqual(actual,{buckets:[7,3,3,2,2,5],providerCostMicrousd:43});
+  assert.equal(realtimeUsageCost(rtConfig,actual.buckets),43);
+  const incomplete=createRealtimeUsageLedger(rtConfig);incomplete.record(created);
+  incomplete.record({...done,response:{...done.response,usage:null}});
+  assert.equal(incomplete.finish({terminated:true,completeProviderEvidence:true}),null);
+  const conflicting=createRealtimeUsageLedger(rtConfig);conflicting.record(created);conflicting.record(done);
+  conflicting.record({...done,response:{...done.response,usage:{...usage,total_tokens:999}}});
+  assert.equal(conflicting.finish({terminated:true,completeProviderEvidence:true}),null);
+  const asr=createRealtimeUsageLedger(rtConfig);asr.record({type:"conversation.item.input_audio_transcription.completed"});
+  assert.equal(asr.finish({terminated:true,completeProviderEvidence:true}),null);
+  sqlite.exec("UPDATE wallets SET balance_microusd=100000 WHERE player_id='p'");
+  const rtReserve=(id,extra={})=>reserveUsdMediaRequest(db,{player,memberAuthorized:true,routeVerified:true,
+    requestId:id,kind:"realtime_call",config:rtConfig,pricingVersion:"fixture-v1",realtimeBudget:10000,...extra});
+  const rtSettle=(id,extra={})=>settleUsdMediaRequest(db,{requestId:id,playerId:"p",config:rtConfig,
+    pricingVersion:"fixture-v1",usage:actual,outcome:"cancelled",evidenceRef:"rtc_fixture",
+    realtimeTerminated:true,realtimeUsageComplete:true,...extra});
+  assert.equal((await rtReserve("rt-no-member",{memberAuthorized:false})).error,"media_membership_required");
+  assert.equal((await rtReserve("rt-no-bound",{routeVerified:false})).error,"media_route_unverified");
+  assert.equal((await rtReserve("rt-no-budget",{realtimeBudget:null})).error,"media_route_unverified");
+  assert.equal((await rtReserve("rt-a")).ok,true);assert.equal(balance(),95000);
+  assert.equal((await rtReserve("rt-a")).error,"duplicate_media_request");
+  assert.equal((await rtReserve("rt-concurrent")).ok,false);assert.equal(balance(),95000);
+  assert.equal((await rtSettle("rt-a",{realtimeTerminated:false})).settlement_status,"media_reconciliation_pending");
+  assert.equal((await rtSettle("rt-a",{usage:null})).settlement_status,"media_reconciliation_pending");
+  sqlite.prepare("UPDATE wallet_media_accounting SET deadline_at=datetime('now','-1 minute') WHERE request_id='rt-a'").run();
+  await recoverExpiredMediaReservations(db,"p");assert.equal(balance(),95000);
+  assert.equal((await rtSettle("rt-a")).charged_microusd,43);assert.equal(balance(),99957);
+  assert.equal((await rtSettle("rt-a")).charged_microusd,43);assert.equal(balance(),99957);
+  assert.equal((await rtReserve("rt-b")).ok,true);
+  assert.equal((await rtSettle("rt-b",{outcome:"not_dispatched",usage:null,confirmedUnbilled:true,
+    realtimeTerminated:false,realtimeUsageComplete:false,evidenceRef:null})).charged_microusd,0);
+  assert.equal(balance(),99957);
+  const rtEnv={...speechEnv,MODELS_JSON:JSON.stringify([rtConfig])};
+  assert.equal(modelConfig(rtEnv,"openai",rtConfig.model),null);
+  assert.equal((await hostedMediaCatalog(rtEnv,db,httpPlayer,{active:true})).hosted_media_available,false);
+  sqlite.exec("UPDATE account_memberships SET expires_at='2099-01-01T00:00:00Z' WHERE player_id='p'");
+  assert.equal((await postSpeech("/media/quote",{kind:"realtime_call",provider:"openai",model:rtConfig.model},rtEnv)).status,400);
   console.log('wallet reservation SQL transaction tests passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
