@@ -1338,16 +1338,16 @@ for(const auto of [false,true])test('one-to-one push to talk uses the existing s
  async function enter(name){await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:name}).click();}
  await enter('A 私訊');await page.getByRole('button',{name:'開始角色語音通話'}).click();
  const d=page.getByRole('dialog',{name:'角色語音通話'});await expect(d).toBeVisible();expect(requests).toBe(0);
- await expect(d.getByRole('button',{name:'按住說話'})).toBeHidden();
+ await expect(d.getByRole('button',{name:'按住說話',exact:true})).toBeHidden();
  await d.getByRole('button',{name:'輪流語音（按住說話）'}).click();
- await expect(d.getByRole('button',{name:'按住說話'})).toBeDisabled();
+ await expect(d.getByRole('button',{name:'按住說話',exact:true})).toBeDisabled();
  await expect(d.getByLabel('通話回覆自動播放（使用已授權聲線；自訂服務可能收費）')).toBeHidden();
  await d.getByText('通話設定',{exact:true}).click();
  await d.getByLabel('通話回覆自動播放（使用已授權聲線；自訂服務可能收費）').check();
  if(auto)await d.getByLabel('放開即送出辨識文字（依原故事模型計費）').check();
  await d.getByText('通話設定',{exact:true}).click();
  await d.getByLabel('我同意使用瀏覽器語音辨識服務（可能連網）').check();
- const hold=d.getByRole('button',{name:'按住說話'});await hold.focus();await page.keyboard.down('Space');
+ const hold=d.getByRole('button',{name:'按住說話',exact:true});await hold.focus();await page.keyboard.down('Space');
  await expect(d.getByLabel('通話逐字稿（可修改）')).toHaveValue('今天好累');
  expect(requests).toBe(0);
  await page.keyboard.up('Space');
@@ -1382,13 +1382,13 @@ for(const width of [320,360,390,430,1440])test('call closure keeps narrow contro
  await expect(d.locator('.yoru-call-transcript')).not.toHaveAttribute('open','');
  await expect(d.locator('.yoru-call-avatar img')).toHaveAttribute('src',await page.evaluate(()=>App.activeCharacter.phone_ui.contacts[0].avatar));
  await page.screenshot({path:'test-results/phone-call-initial-'+width+'.png',animations:'disabled'});
- await expect(d.getByRole('button',{name:'按住說話'})).toBeHidden();
+ await expect(d.getByRole('button',{name:'按住說話',exact:true})).toBeHidden();
  await d.getByRole('button',{name:'輪流語音（按住說話）'}).click();
  await d.getByLabel('我同意使用瀏覽器語音辨識服務（可能連網）').check();
  await d.getByText('通話設定',{exact:true}).click();
  await d.getByLabel('放開即送出辨識文字（依原故事模型計費）').check();
  await d.getByText('通話設定',{exact:true}).click();
- await d.getByRole('button',{name:'按住說話'}).focus();await page.keyboard.down('Space');await expect(d.getByRole('button',{name:'正在聆聽 · 放開停止'})).toBeVisible();
+ await d.getByRole('button',{name:'按住說話',exact:true}).focus();await page.keyboard.down('Space');await expect(d.getByRole('button',{name:'正在聆聽 · 放開停止'})).toBeVisible();
  await page.evaluate(()=>window.__callResult({results:[{isFinal:true,0:{transcript:'取消的台詞'}}]}));
  await expect(d.getByLabel('通話逐字稿（可修改）')).toHaveValue('取消的台詞');
  if(width===360)await page.goBack();
@@ -1438,7 +1438,7 @@ for(const width of [320,834,1440])test('optional realtime call uses single conse
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:'A 私訊'}).click();
  await page.getByRole('button',{name:'開始角色語音通話'}).click();const d=page.getByRole('dialog',{name:'角色語音通話'});
  await d.getByRole('button',{name:'即時通話'}).click();
- await expect(d.getByRole('button',{name:'按住說話'})).toBeHidden();
+ await expect(d.getByRole('button',{name:'按住說話',exact:true})).toBeHidden();
  const context=d.getByLabel('即時通話上下文（送出前可檢查）');
  await expect(context).toHaveValue(/只屬於 A 的訊息/);await expect(context).toHaveValue(/A_CALL_PERSONALITY/);await expect(context).toHaveValue(/A_AUTHORED_PERSONALITY/);await expect(context).toHaveValue(/A_AUTHORED_VOICE/);expect(await context.inputValue()).not.toMatch(/PRIVATE_B_ONLY|B_CALL_PRIVATE|B_AUTHORED_PRIVATE|PLAYER_LOCATION_PRIVATE|AUTHOR_PROMPT_PRIVATE/);
  const credential=JSON.stringify({value:'ek_fixture123456789',expires_at:Math.floor(Date.now()/1000)+120,session:{type:'realtime',model:'fixture-realtime'}});
@@ -1470,6 +1470,8 @@ for(const width of [320,834,1440])test('optional realtime call uses single conse
    emit({type:'response.created',response:{id:'r1'}});emit({type:'output_audio_buffer.started',response_id:'r1'});
    emit({type:'response.output_audio_transcript.done',item_id:'i1',response_id:'r1',transcript:'測試台詞'});
  });
+ await expect(d).toContainText('對方正在說話');
+ await page.screenshot({path:'test-results/phone-realtime-connected-'+width+'.png',animations:'disabled'});
  await expect(d.getByLabel('暫存通話逐字稿')).toBeHidden();
  await d.getByRole('button',{name:'字幕',exact:true}).click();
  await expect(d.getByLabel('暫存通話逐字稿')).toContainText('測試台詞');
