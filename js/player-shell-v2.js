@@ -242,7 +242,7 @@
               <div><dt>故事與圖片理解</dt><dd>自備 API 或相容故事模型；在開始故事或故事設定中選擇。</dd><button type="button" class="secondary" data-bao-personal-api>設定我的模型</button><details data-bao-media-vision><summary>讓角色看懂圖片</summary><p data-bao-vision-status></p><p>使用故事所選模型理解玩家送出的圖片，不是生圖。自訂接口須依供應商規格確認；圖片可能增加 Token 費用。</p></details></div>
               <div><dt>記憶與狀態</dt><dd>可沿用主模型或在故事內設定獨立模型。</dd></div>
               <div><dt>故事照片</dt><dd>在故事或小手機中查看、生成照片。</dd><p data-bao-image-status></p><button type="button" class="secondary" data-bao-personal-image>圖片服務設定</button></div>
-              <div><dt>語音與通話</dt><dd>聽見角色的聲音，或用自己的聲音與角色互動。通話能力依所選服務而定。</dd><p data-bao-stt-status></p><button type="button" class="secondary" data-bao-personal-stt>設定我的語音輸入</button><p data-bao-tts-status></p><button type="button" class="secondary" data-bao-personal-tts>設定我的角色配音</button><details data-bao-media-audio><summary>通話與音訊進階設定</summary><p data-bao-audio-status></p><p>原生音訊理解使用相容故事 BYOK 模型；需在故事內確認音檔、接收範圍及可能費用。本機錄音不等於角色已聽見。</p><p data-bao-ptt-status></p><p>輪流通話使用裝置語音辨識或可編輯逐字稿，沿用原故事模型與已授權聲線；瀏覽器辨識可能連網。</p><p data-bao-realtime-status></p><p>即時通話為單人私訊的選配實驗功能，需要自行取得的 OpenAI Realtime 一次性短效憑證 JSON；不使用一般 API Key。開始前審核上下文與麥克風授權，單次介面最長 5 分鐘，不是金額上限。</p><p>使用方式：開啟故事 → Phone 單人私訊 → 語音通話。沒有有效故事與對象時，不能直接通話。</p><button type="button" class="secondary" data-bao-media-library>前往故事書庫</button></details></div>
+              <div><dt>語音與通話</dt><dd>聽見角色的聲音，或用自己的聲音與角色互動。通話能力依所選服務而定。</dd><p data-bao-stt-status></p><button type="button" class="secondary" data-bao-personal-stt>設定我的語音輸入</button><p data-bao-tts-status></p><button type="button" class="secondary" data-bao-personal-tts>設定我的角色配音</button><details data-bao-media-audio><summary>通話與音訊進階設定</summary><p data-bao-audio-status></p><p>原生音訊理解使用相容故事 BYOK 模型；需在故事內確認音檔、接收範圍及可能費用。本機錄音不等於角色已聽見。</p><p data-bao-ptt-status></p><p>輪流通話使用裝置語音辨識或可編輯逐字稿，沿用原故事模型與已授權聲線；瀏覽器辨識可能連網。</p><p data-bao-realtime-status></p><p data-bao-personal-realtime-status></p><button type="button" class="secondary" data-bao-personal-realtime>設定我的即時通話</button><p>自備即時服務需相容的 OpenAI Realtime 授權。接通前確認角色資料與麥克風授權；單次介面最長 5 分鐘，不是費用上限。夜灣會員代管即時通話尚未開放。</p><p>使用方式：開啟故事 → Phone 單人私訊 → 語音通話。沒有有效故事與對象時，不能直接通話。</p><button type="button" class="secondary" data-bao-media-library>前往故事書庫</button></details></div>
               <div><dt>本地模型</dt><dd>使用自己的本地服務；在開始故事或故事設定中連線。</dd></div>
               <div><dt>燈火與備份</dt><dd>回到我的桌面管理帳號、燈火與選用的 Google Drive 備份；不共用 API Key。</dd></div>
             </dl>
@@ -341,6 +341,7 @@
         ? "此瀏覽器提供語音辨識接口；尚未測試麥克風或服務。" : "此瀏覽器沒有語音辨識接口；可使用逐字稿。";
       serviceDialog.querySelector("[data-bao-realtime-status]").textContent=typeof window.RTCPeerConnection==="function"&&typeof navigator.mediaDevices?.getUserMedia==="function"
         ? "此瀏覽器提供即時通話所需接口；尚未驗證權限或服務。" : "此瀏覽器缺少即時通話所需接口；可使用輪流通話。";
+      serviceDialog.querySelector("[data-bao-personal-realtime-status]").textContent=window.BAOStoryRealtimeCallUI?.hasPersonal?.()?"已有自備通話服務設定；接通時取得新授權。":"尚未設定自備即時通話服務。";
       serviceDialog.showModal();
       window.BAOBackNavigation?.track(serviceDialog, () => serviceDialog.close());
       serviceDialog.querySelector("[data-bao-services-close]").focus({ preventScroll: true });
@@ -376,6 +377,11 @@
         serviceDialog.querySelector("[data-bao-tts-status]").textContent="語音設定仍在載入，請稍後再試。";return;
       }
       serviceDialog.close();editor.openPersonalTTS(serviceLauncher, {returnTo:returnServices});
+    });
+    serviceDialog.querySelector("[data-bao-personal-realtime]").addEventListener("click",()=>{
+      const editor=window.BAOStoryRealtimeCallUI;
+      if(!editor?.openPersonal){serviceDialog.querySelector("[data-bao-personal-realtime-status]").textContent="通話設定仍在載入，請稍後再試。";return;}
+      serviceDialog.close();editor.openPersonal(serviceLauncher,{returnTo:returnServices});
     });
     serviceDialog.querySelector("[data-bao-media-library]").addEventListener("click", () => {
       if(!section.classList.contains("active")||!serviceDialog.open)return;
