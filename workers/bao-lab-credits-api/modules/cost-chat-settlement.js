@@ -1,3 +1,4 @@
+import { realtimePriceContract, realtimePricingSnapshot, realtimeUsageCost } from "./realtime-call-usage.js";
 import { prepareSpeechRequest, callSpeechTransport } from "./speech-transport.js";
 import { lookupSpeechCostCandidate } from "./speech-cost-candidate.js";
 import { recordRequestTrace } from "./request-trace.js";
@@ -779,7 +780,11 @@ const mediaRateKeys = Object.freeze([
 ]);
 async function boundMediaPricingVersion(config, version, kind) {
   if (!config || typeof version!=="string" || !version || version.length>80 ||
-      !["vision","image_generation","speech_generation"].includes(kind)) return null;
+      !["vision","image_generation","speech_generation","realtime_call"].includes(kind)) return null;
+  if (kind==="realtime_call") {
+    const snapshot=realtimePricingSnapshot(config);
+    return snapshot?"media-v1:"+await sha256Hex(JSON.stringify([version,kind,snapshot])):null;
+  }
   if (kind==="speech_generation") {
     if (!speechContract(config)) return null;
     return "media-v1:"+await sha256Hex(JSON.stringify([version,kind,config.provider,config.model,config.speech_upstream,config.voices,config.format,config.maxInputBytes,config.maxAudioBytes,config.speech_max_cost_microusd]));
@@ -805,17 +810,19 @@ async function boundMediaPricingVersion(config, version, kind) {
 // from trusted server-side checks/adapters, never the browser request body.
 async function reserveUsdMediaRequest(db, {
   player, memberAuthorized, routeVerified, requestId, kind, config,
-  pricingVersion, trustedUpperBound, requestedMaxOutput, speechBudget=null,
+  pricingVersion, trustedUpperBound, requestedMaxOutput, speechBudget=null, realtimeBudget=null,
 }) {
   if (!player?.id || !player.wallet_enabled || memberAuthorized !== true)
     return {ok:false,error:"media_membership_required"};
-  if (routeVerified !== true || !["vision","image_generation","speech_generation"].includes(kind) ||
+  if (routeVerified !== true || !["vision","image_generation","speech_generation","realtime_call"].includes(kind) ||
       !config || typeof config.provider !== "string" || !config.provider ||
       typeof config.model !== "string" || !config.model ||
       typeof pricingVersion !== "string" || !pricingVersion || pricingVersion.length>80 ||
       typeof requestId !== "string" || !requestId || requestId.length>120)
     return {ok:false,error:"media_route_unverified"};
   if(kind==="speech_generation" && (!mediaMoney(speechBudget)||speechBudget<config.speech_max_cost_microusd))
+    return {ok:false,error:"media_route_unverified"};
+  if(kind==="realtime_call" && (!realtimePriceContract(config)||!mediaMoney(realtimeBudget)||realtimeBudget<config.realtime_max_cost_microusd))
     return {ok:false,error:"media_route_unverified"};
   const boundVersion=await boundMediaPricingVersion(config,pricingVersion,kind);
   if (!boundVersion) return {ok:false,error:"media_pricing_unverified"};
@@ -824,7 +831,7 @@ async function reserveUsdMediaRequest(db, {
     .bind(player.id).first();
   if (!wallet || wallet.enabled !== 1 || !Number.isSafeInteger(wallet.balance_microusd) ||
       wallet.balance_microusd<0) return {ok:false,error:"wallet_disabled"};
-  const plan=kind==="speech_generation" ? speechReservePlan(config,wallet.balance_microusd) : kind==="vision"
+  const plan=kind==="realtime_call" ? (wallet.balance_microusd>=config.realtime_max_cost_microusd?{ok:true,reserveMicrousd:config.realtime_max_cost_microusd}:{ok:false}) : kind==="speech_generation" ? speechReservePlan(config,wallet.balance_microusd) : kind==="vision"
     ? reserveVisionPlan(config,trustedUpperBound,requestedMaxOutput,wallet.balance_microusd)
     : reserveImagePlan(config,trustedUpperBound,wallet.balance_microusd);
   if (!plan || (plan.ok && (!Number.isSafeInteger(plan.reserveMicrousd) ||
@@ -838,6 +845,7 @@ async function reserveUsdMediaRequest(db, {
   if (!inserted.meta.changes) return {ok:false,error:"duplicate_media_request"};
   const snapshot={version:pricingVersion,kind,config:{
     provider:config.provider,model:config.model,
+    ...(kind==="realtime_call"?realtimePricingSnapshot(config):{}),
     ...(kind==="speech_generation"?{media_kind:kind,speech_upstream:config.speech_upstream,voices:config.voices,format:config.format,maxInputBytes:config.maxInputBytes,maxAudioBytes:config.maxAudioBytes,speech_max_cost_microusd:config.speech_max_cost_microusd,speech_cost_verified:true}:{}),
     vision_shared_input_rate_verified:config.vision_shared_input_rate_verified===true,
     vision_openrouter_price_guard_verified:config.vision_openrouter_price_guard_verified===true,
@@ -845,7 +853,7 @@ async function reserveUsdMediaRequest(db, {
     ...Object.fromEntries(mediaRateKeys.filter(key=>config[key]!==undefined).map(key=>[key,config[key]]))
   }};
   const reserved=await reserveWallet(db,requestId,player.id,plan.reserveMicrousd,
-    {media:true,mediaSnapshot:JSON.stringify(snapshot),...(kind==="speech_generation"?{speechBudget}:{})});
+    {media:true,mediaSnapshot:JSON.stringify(snapshot),...(kind==="speech_generation"?{speechBudget}:{}),...(kind==="realtime_call"?{realtimeBudget}:{})});
   if (!reserved) {
     await db.prepare("UPDATE api_usage SET status='denied' WHERE request_id=? AND player_id=? AND status='pending'")
       .bind(requestId,player.id).run();
@@ -861,6 +869,10 @@ function mediaUsageForWallet(kind, config, usage) {
   if (!usage || typeof usage!=="object") return null;
   const cost=usage.providerCostMicrousd;
   if (cost!=null && !mediaMoney(cost)) return null;
+  if (kind==="realtime_call") {
+    const exact=realtimeUsageCost(config,usage.buckets);
+    return exact!==null&&exact===cost?{actualCost:exact,stored:{providerCostMicrousd:exact}}:null;
+  }
   if (kind==="speech_generation") {
     if (!speechContract(config) || !mediaMoney(cost)) return null;
     return {actualCost:cost,stored:{providerCostMicrousd:cost}};
@@ -892,13 +904,13 @@ function mediaUsageForWallet(kind, config, usage) {
 
 async function settleUsdMediaRequest(db, {
   requestId, playerId, config, pricingVersion, usage,
-  outcome, confirmedUnbilled=false, evidenceRef=null,
+  outcome, confirmedUnbilled=false, evidenceRef=null, realtimeTerminated=false, realtimeUsageComplete=false,
 }) {
   const row=await db.prepare(`SELECT r.*,u.status AS settlement_status,u.cost_microusd AS actual_cost_microusd,
     u.request_kind,u.provider,u.model,u.billing_mode,u.pricing_version
     FROM wallet_reservations r JOIN api_usage u ON u.request_id=r.request_id AND u.player_id=r.player_id
     WHERE r.request_id=? AND r.player_id=?`).bind(requestId,playerId).first();
-  if (!row || !["vision","image_generation","speech_generation"].includes(row.request_kind) ||
+  if (!row || !["vision","image_generation","speech_generation","realtime_call"].includes(row.request_kind) ||
       row.billing_mode!==COST_BILLING_MODE || config?.provider!==row.provider ||
       config?.model!==row.model || !row.pricing_version ||
       (await boundMediaPricingVersion(config,pricingVersion,row.request_kind))!==row.pricing_version)
@@ -914,6 +926,9 @@ async function settleUsdMediaRequest(db, {
   if (row.state!=="media_held" || row.settlement_status!=="pending" ||
       !["success","provider_rejected","provider_error","cancelled","platform_fault","not_dispatched"].includes(outcome))
     return {ok:false,error:"invalid_media_settlement"};
+  if(row.request_kind==="realtime_call" && outcome!=="not_dispatched" &&
+      (realtimeTerminated!==true||realtimeUsageComplete!==true||typeof evidenceRef!=="string"||!/^rtc_[A-Za-z0-9_-]{1,196}$/.test(evidenceRef)))
+    return {ok:false,request_id:requestId,settlement_status:"media_reconciliation_pending",actual_cost_microusd:null,charged_microusd:null};
   let verified=mediaUsageForWallet(row.request_kind,config,usage);
   // An explicit upstream no-charge confirmation is distinct from missing usage.
   if (confirmedUnbilled===true) {
@@ -955,6 +970,7 @@ async function settleUsdMediaRequest(db, {
       WHERE request_id=? AND player_id=?`).bind(requestId,playerId).first();
     if (!row) return {ok:false,error:"media_reservation_mismatch"};
     let snapshot;try {snapshot=JSON.parse(row.pricing_snapshot);}catch{return {ok:false,error:"media_pricing_unverified"};}
+    if(snapshot?.kind==="realtime_call")return {ok:false,error:"realtime_termination_evidence_required"};
     if (!snapshot?.config || typeof snapshot.version!=="string")
       return {ok:false,error:"media_pricing_unverified"};
     return settleUsdMediaRequest(db,{requestId,playerId,config:snapshot.config,
@@ -1067,6 +1083,7 @@ async function settleUsdMediaRequest(db, {
     const vision=[],images=[],speech=[];
     for(const entry of modelConfigs(env)) {
       if (!entry?.provider || !entry?.model) continue;
+      if(entry.media_kind==="realtime_call")continue;
       if(entry.media_kind==="speech_generation"){
         if(speechRouteReady(env,entry)&&await boundMediaPricingVersion(entry,entry.media_pricing_version,"speech_generation"))
           speech.push({provider:entry.provider,model:entry.model,voices:entry.voices});
