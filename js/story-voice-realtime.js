@@ -571,6 +571,8 @@
         const offer=await pc.createOffer();guard();
         await pc.setLocalDescription(offer);guard();
         const stream=await connectCall({sdp:pc.localDescription?.sdp||offer.sdp,instructions,signal});
+        // A hangup can precede the response stream; cancel that late stream too.
+        if(closed||signal.aborted){try{Promise.resolve(stream?.cancel?.()).catch(noop);}catch(_){}}
         guard();
         if(!stream?.getReader)throw Error('通話服務無法使用。');
         reader=stream.getReader();
