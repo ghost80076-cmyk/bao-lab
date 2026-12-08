@@ -1323,50 +1323,29 @@ test('NPC chooses a Phone voice message in the existing story turn and playback 
 });
 
 
-for(const auto of [false,true])test('one-to-one push to talk uses the existing story turn and plays only the caller, auto='+auto,async({page})=>{
+test('unconfigured phone call does not request audio, model or credentials and group calls stay unavailable',async({page})=>{
  await setup(page,390);
  await page.evaluate(()=>{
+   localStorage.removeItem('yorubay-personal-realtime-v1');
+   localStorage.removeItem('yorubay-personal-realtime-consent-v1');
    App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A'},{id:'b',name:'B'}],threads:[{id:'private-a',name:'A 私訊',participants:['a'],messages:[]},{id:'group-ab',name:'AB 群聊',participants:['a','b'],messages:[]}]};
    App.renderChatShell(false);
  });
  let requests=0;
- await page.route('https://text.example.invalid/**',route=>{
-   requests++;
-   const content='通話中。\\n[[YORUBAY_PHONE_V1]]'+JSON.stringify({threads:[{id:'private-a',messages:[{from:'them',senderId:'a',kind:'voice',text:'晚安，早點休息。'},{from:'them',senderId:'b',text:'不應收到'}]},{id:'group-ab',messages:[{from:'them',senderId:'a',text:'不應收到'}]}],tweets:[{text:'不應公開'}]})+'[[/YORUBAY_PHONE_V1]]';
-   return route.fulfill({json:{choices:[{message:{content},finish_reason:'stop'}],usage:{prompt_tokens:20,completion_tokens:10}},headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
- });
+ await page.route('https://text.example.invalid/**',route=>{requests++;return route.abort();});
+ await page.route('https://api.openai.com/v1/realtime/**',route=>{requests++;return route.abort();});
  async function enter(name){await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:name}).click();}
  await enter('A 私訊');await page.getByRole('button',{name:'開始角色語音通話'}).click();
- const d=page.getByRole('dialog',{name:'角色語音通話'});await expect(d).toBeVisible();expect(requests).toBe(0);
+ const d=page.getByRole('dialog',{name:'角色語音通話'});await expect(d).toBeVisible();
+ await expect(d.getByLabel('一次性短效憑證 JSON')).toHaveCount(0);
+ await expect(d.getByRole('button',{name:'即時通話',exact:true})).toHaveCount(0);
  await expect(d.getByRole('button',{name:'按住說話',exact:true})).toBeHidden();
- await d.getByRole('button',{name:'輪流語音（按住說話）'}).click();
- await expect(d.getByRole('button',{name:'按住說話',exact:true})).toBeDisabled();
- await expect(d.getByLabel('通話回覆自動播放（使用已授權聲線；自訂服務可能收費）')).toBeHidden();
- await d.getByText('通話設定',{exact:true}).click();
- await d.getByLabel('通話回覆自動播放（使用已授權聲線；自訂服務可能收費）').check();
- if(auto)await d.getByLabel('放開即送出辨識文字（依原故事模型計費）').check();
- await d.getByText('通話設定',{exact:true}).click();
- await d.getByLabel('我同意使用瀏覽器語音辨識服務（可能連網）').check();
- const hold=d.getByRole('button',{name:'按住說話',exact:true});await hold.focus();await page.keyboard.down('Space');
- await expect(d.getByLabel('通話逐字稿（可修改）')).toHaveValue('今天好累');
- expect(requests).toBe(0);
- await page.keyboard.up('Space');
- if(!auto){expect(requests).toBe(0);await d.getByRole('button',{name:'送出這句話'}).click();}
- await expect(d).toContainText('晚安，早點休息。',{timeout:20000});
- await expect.poll(()=>page.evaluate(()=>window.__voiceCalls.length)).toBe(1);
- expect(await page.evaluate(()=>window.__voiceCalls[0].text)).toBe('晚安，早點休息。');
- await page.evaluate(()=>{Chat.messages.at(-1).phonePatch.threads[0].messages[0].text='已改寫回覆';});
- if(auto)await d.getByText('文字與通話紀錄',{exact:true}).click();
- await expect(d.getByRole('button',{name:'播放角色回覆'})).toBeDisabled();
- await expect(d).toContainText('回覆已變更');
- expect(await page.evaluate(()=>GameState.current.phoneUI.threads.map(t=>t.id))).toEqual(['private-a']);
- expect(await page.evaluate(()=>GameState.current.phoneUI.tweets)).toEqual([]);
- await d.getByRole('button',{name:'掛斷'}).click();await expect(d).toHaveCount(0);expect(requests).toBe(1);
+ await d.getByRole('button',{name:'掛斷'}).click();await expect(d).toHaveCount(0);expect(requests).toBe(0);
  await page.getByRole('button',{name:'關閉手機'}).click();await enter('AB 群聊');await expect(page.getByRole('button',{name:'開始角色語音通話'})).toHaveCount(0);
 });
 
 
-for(const width of [320,360,390,430,1440])test('call closure keeps narrow controls reachable and canceled recognition sends nothing at '+width,async({page})=>{
+for(const width of [320,360,390,430,1440])test('unconfigured call closes and keeps narrow controls reachable at '+width,async({page})=>{
  await setup(page,width);
  if(width===320)await page.setViewportSize({width,height:568});
  await page.evaluate(()=>{
@@ -1383,28 +1362,19 @@ for(const width of [320,360,390,430,1440])test('call closure keeps narrow contro
  await expect(d.locator('.yoru-call-avatar img')).toHaveAttribute('src',await page.evaluate(()=>App.activeCharacter.phone_ui.contacts[0].avatar));
  await page.screenshot({path:'test-results/phone-call-initial-'+width+'.png',animations:'disabled'});
  await expect(d.getByRole('button',{name:'按住說話',exact:true})).toBeHidden();
- await d.getByRole('button',{name:'輪流語音（按住說話）'}).click();
- await d.getByLabel('我同意使用瀏覽器語音辨識服務（可能連網）').check();
- await d.getByText('通話設定',{exact:true}).click();
- await d.getByLabel('放開即送出辨識文字（依原故事模型計費）').check();
- await d.getByText('通話設定',{exact:true}).click();
- await d.getByRole('button',{name:'按住說話',exact:true}).focus();await page.keyboard.down('Space');await expect(d.getByRole('button',{name:'正在聆聽 · 放開停止'})).toBeVisible();
- await page.evaluate(()=>window.__callResult({results:[{isFinal:true,0:{transcript:'取消的台詞'}}]}));
- await expect(d.getByLabel('通話逐字稿（可修改）')).toHaveValue('取消的台詞');
- // Scrolling/focus changes during recognition must not move the hangup target.
+ // Scrolling must not move the hangup target.
  const hit=await d.evaluate(n=>{const body=n.querySelector('.yoru-call-body'),button=n.querySelector('.yoru-call-hangup');const before=button.getBoundingClientRect();body.scrollTop=body.scrollHeight;const after=button.getBoundingClientRect();return {delta:Math.abs(after.top-before.top),hit:button.contains(document.elementFromPoint(after.x+after.width/2,after.y+after.height/2))};});
  expect(hit.delta).toBeLessThanOrEqual(1);expect(hit.hit).toBe(true);
  if(width===360)await page.goBack();
  else if(width===430)await page.keyboard.press('Escape');
  else await d.getByRole('button',{name:'掛斷'}).click();
- await page.keyboard.up('Space');await expect(d).toHaveCount(0);
+ await expect(d).toHaveCount(0);
  await expect(page.getByRole('button',{name:'開始角色語音通話'})).toBeFocused();
  await expect(page.locator('.bp-chat-page')).toBeVisible();
- await page.evaluate(()=>{window.__callResult({results:[{isFinal:true,0:{transcript:'遲到的台詞'}}]});window.__callEnd();});
- expect(await page.evaluate(()=>window.__abortedRecognition)).toBe(1);expect(requests).toBe(0);
+ expect(await page.evaluate(()=>window.__abortedRecognition)).toBe(0);expect(requests).toBe(0);
 });
 
-for(const width of [320,834,1440])test('optional realtime call uses single consent and closes scoped mock transport at '+width,async({page})=>{
+for(const width of [320,834,1440])test('one-tap realtime uses saved permission and closes scoped mock transport at '+width,async({page})=>{
  await setup(page,width);
  await page.evaluate(()=>{
    App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A'},{id:'b',name:'B'}],threads:[
@@ -1432,8 +1402,8 @@ for(const width of [320,834,1440])test('optional realtime call uses single conse
    }});
  });
  let requests=0,issuerRequests=0;
- if(width===834){
-   await page.evaluate(()=>localStorage.setItem('yorubay-personal-realtime-v1',JSON.stringify({endpoint:'https://issuer.example.invalid/call',model:'fixture-realtime'})));
+ {
+   await page.evaluate(()=>{const config=JSON.stringify({endpoint:'https://issuer.example.invalid/call',model:'fixture-realtime'});localStorage.setItem('yorubay-personal-realtime-v1',config);localStorage.setItem('yorubay-personal-realtime-consent-v1',config);});
    await page.route('https://issuer.example.invalid/call',route=>{
      const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS'};
      if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
@@ -1450,23 +1420,13 @@ for(const width of [320,834,1440])test('optional realtime call uses single conse
  });
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:'A 私訊'}).click();
  await page.getByRole('button',{name:'開始角色語音通話'}).click();const d=page.getByRole('dialog',{name:'角色語音通話'});
- await d.getByRole('button',{name:'即時通話'}).click();
+ await expect(d.getByRole('button',{name:'靜音',exact:true})).toBeVisible();
  await expect(d.getByRole('button',{name:'按住說話',exact:true})).toBeHidden();
- const context=d.getByLabel('即時通話上下文（送出前可檢查）');
- await expect(context).toHaveValue(/只屬於 A 的訊息/);await expect(context).toHaveValue(/A_CALL_PERSONALITY/);await expect(context).toHaveValue(/A_AUTHORED_PERSONALITY/);await expect(context).toHaveValue(/A_AUTHORED_VOICE/);expect(await context.inputValue()).not.toMatch(/PRIVATE_B_ONLY|B_CALL_PRIVATE|B_AUTHORED_PRIVATE|PLAYER_LOCATION_PRIVATE|AUTHOR_PROMPT_PRIVATE/);
- const credential=JSON.stringify({value:'ek_fixture123456789',expires_at:Math.floor(Date.now()/1000)+120,session:{type:'realtime',model:'fixture-realtime'}});
- if(width===834)await expect(d.getByLabel('一次性短效憑證 JSON')).toBeHidden();
- else await d.getByLabel('一次性短效憑證 JSON').fill(credential);
- const start=d.getByRole('button',{name:'接通並開啟麥克風'});
- await expect(start).toBeDisabled();expect(requests).toBe(0);expect(issuerRequests).toBe(0);
- await d.getByLabel('我同意將以上上下文與麥克風音訊傳給 OpenAI，依自帶服務計費').check();
+ await expect(d.getByLabel('即時通話上下文（送出前可檢查）')).toHaveCount(0);
+ await expect(d.getByLabel('一次性短效憑證 JSON')).toHaveCount(0);
  const before=await page.evaluate(()=>JSON.stringify(Chat.messages));
- await start.click();await expect(d.getByRole('button',{name:'靜音',exact:true})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>window.__rtTrack.enabled)).toBe(true);
- expect(requests).toBe(1);expect(issuerRequests).toBe(width===834?1:0);
- await expect(d.getByLabel('一次性短效憑證 JSON')).toHaveValue('');
- await expect(d.getByLabel('一次性短效憑證 JSON')).toBeHidden();
- await expect(context).toBeHidden();
+ expect(requests).toBe(1);expect(issuerRequests).toBe(1);
  await expect(d.getByLabel('暫存通話逐字稿')).toBeHidden();
  await expect(d.getByRole('button',{name:'送出這句話'})).toBeHidden();
  expect(await page.evaluate(()=>window.__rt.instructions)).toContain('A_CALL_PERSONALITY');expect(await page.evaluate(()=>window.__rt.instructions)).not.toMatch(/PRIVATE_B_ONLY|B_CALL_PRIVATE|B_AUTHORED_PRIVATE|PLAYER_LOCATION_PRIVATE|AUTHOR_PROMPT_PRIVATE/);
