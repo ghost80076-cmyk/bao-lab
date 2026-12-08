@@ -2,7 +2,7 @@
 日期：2026-11-28（台灣時間）｜範圍：最新 main 的靜態程式碼與公開產品文件。此 PR 只建立決策與驗收規格，不改 runtime、不新增依賴、不移植外部程式碼。後續實作以本文件為 UX 方向，與 voice-system-roadmap.md、stage-capability-contract.md、player-ui-v2.md、AGENTS.md 的安全與相容契約共同使用；若有衝突，先明確修訂契約，不靜默放寬。
 
 ## 1. 產品定位與參考邊界
-小手機是故事世界的線上社交介面，而不是另一個互不相干的遊戲或語音模型工作台。一般玩家不用理解 API 協議；進階玩家自行設定與付費。保留 local-first、BYOK、作者選配 phone_ui、Stage 選擇、故事回合與分支，零新增平台語音推論費用為目標。不自行訓練模型、不新增供應商、不下載權重、不增加常駐後端。
+小手機是故事世界的線上社交介面，而不是另一個互不相干的遊戲或語音模型工作台。一般玩家不用理解 API 協議；進階玩家自行設定與付費。保留 local-first、BYOK、作者選配 phone_ui、Stage 選擇、故事回合與分支，當時以零新增平台語音推論費用為目標；現行已核准會員語音及通話依服務總綱結算。不自行訓練模型、不新增供應商、不下載權重、不增加常駐後端。
 公開文件參考（2026-11-28 查閱，未安裝運行、未完整審查外部源碼或授權）：
 - [ST-iPhonie](https://github.com/hey8v0/ST-iPhonie/blob/main/README.md)：服務設定與角色音色分離、點播、重播已生成音訊、未接來電與語音留言、正文與手機連動。其電話目前為角色語音＋玩家打字；不是雙向音訊通話。只參考產品行為。
 - [Float Android](https://github.com/POPCORNqy/float-android/blob/main/README.md)：本機分庫、媒體引用、按需載入、按需麥克風權限、BYOK。其 AGPL-3.0-only 與 Android 原生服務不能直接移入夜灣；不改前端框架或引入原生 APK 架構。
@@ -93,6 +93,6 @@
 
 工程實作及已核對自動化驗收結案，剩餘實測維持開放；不因文件合併宣稱生產級完整支援。停止無界擴張語音系統，後續缺陷依既有安全及回歸契約獨立修正。
 
-下一產品工作項目為 [#1035 YoruOS](https://github.com/ghost80076-cmyk/bao-lab/pull/1035)：從「我的」／「我的手機」降低開局、續玩與設定門檻，與故事內 NPC Phone 分離；不預設重做首頁、替換世界引擎或新增付費服務。U7c/U8 依 [全站服務架構與商業化總綱](yorubay-service-commercial-roadmap.md) 另行盤點與決策；會員、平台費、價格、代付、憑證簽發及資料路由均未授權變更。
+下一產品工作項目為 [#1035 YoruOS](https://github.com/ghost80076-cmyk/bao-lab/pull/1035)：從「我的」／「我的手機」降低開局、續玩與設定門檻，與故事內 NPC Phone 分離；不預設重做首頁、替換世界引擎或新增付費服務。U7c/U8 依現行 [全站服務架構與商業化總綱](yorubay-service-commercial-roadmap.md) 推進；上述為當時的交付記錄，已核准的會員語音、即時通話及必要憑證配套不再重複審批。
 
 本結案 PR 僅保存原研究文件及成果交接，不變更 runtime、儲存格式、模型或依賴。結案 PR 自身 CI 仍須依最新 head 核對。詳細技術契約以 [語音 Roadmap](voice-system-roadmap.md) 與現行實作為準。
