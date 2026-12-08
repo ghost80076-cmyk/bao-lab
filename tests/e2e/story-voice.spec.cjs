@@ -1431,7 +1431,17 @@ for(const width of [320,834,1440])test('optional realtime call uses single conse
      connectionState='connected';addTrack(){}createDataChannel(){return dc;}async createOffer(){return {type:'offer',sdp:'v=0 offer'};}async setLocalDescription(){}async setRemoteDescription(){dc.onopen();}close(){}
    }});
  });
- let requests=0;
+ let requests=0,issuerRequests=0;
+ if(width===834){
+   await page.evaluate(()=>localStorage.setItem('yorubay-personal-realtime-v1',JSON.stringify({endpoint:'https://issuer.example.invalid/call',model:'fixture-realtime'})));
+   await page.route('https://issuer.example.invalid/call',route=>{
+     const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS'};
+     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+     issuerRequests++;
+     expect(route.request().postDataJSON()).toEqual({model:'fixture-realtime'});
+     return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify({value:'ek_fixture123456789',expires_at:Math.floor(Date.now()/1000)+120,session:{type:'realtime',model:'fixture-realtime'}})});
+   });
+ }
  await page.route('https://api.openai.com/v1/realtime/calls',route=>{
    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS'};
    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
@@ -1445,14 +1455,15 @@ for(const width of [320,834,1440])test('optional realtime call uses single conse
  const context=d.getByLabel('即時通話上下文（送出前可檢查）');
  await expect(context).toHaveValue(/只屬於 A 的訊息/);await expect(context).toHaveValue(/A_CALL_PERSONALITY/);await expect(context).toHaveValue(/A_AUTHORED_PERSONALITY/);await expect(context).toHaveValue(/A_AUTHORED_VOICE/);expect(await context.inputValue()).not.toMatch(/PRIVATE_B_ONLY|B_CALL_PRIVATE|B_AUTHORED_PRIVATE|PLAYER_LOCATION_PRIVATE|AUTHOR_PROMPT_PRIVATE/);
  const credential=JSON.stringify({value:'ek_fixture123456789',expires_at:Math.floor(Date.now()/1000)+120,session:{type:'realtime',model:'fixture-realtime'}});
- await d.getByLabel('一次性短效憑證 JSON').fill(credential);
+ if(width===834)await expect(d.getByLabel('一次性短效憑證 JSON')).toBeHidden();
+ else await d.getByLabel('一次性短效憑證 JSON').fill(credential);
  const start=d.getByRole('button',{name:'接通並開啟麥克風'});
- await expect(start).toBeDisabled();expect(requests).toBe(0);
+ await expect(start).toBeDisabled();expect(requests).toBe(0);expect(issuerRequests).toBe(0);
  await d.getByLabel('我同意將以上上下文與麥克風音訊傳給 OpenAI，依自帶服務計費').check();
  const before=await page.evaluate(()=>JSON.stringify(Chat.messages));
  await start.click();await expect(d.getByRole('button',{name:'靜音',exact:true})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>window.__rtTrack.enabled)).toBe(true);
- expect(requests).toBe(1);
+ expect(requests).toBe(1);expect(issuerRequests).toBe(width===834?1:0);
  await expect(d.getByLabel('一次性短效憑證 JSON')).toHaveValue('');
  await expect(d.getByLabel('一次性短效憑證 JSON')).toBeHidden();
  await expect(context).toBeHidden();
