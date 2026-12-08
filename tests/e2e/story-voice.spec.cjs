@@ -1338,6 +1338,8 @@ for(const auto of [false,true])test('one-to-one push to talk uses the existing s
  async function enter(name){await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:name}).click();}
  await enter('A 私訊');await page.getByRole('button',{name:'開始角色語音通話'}).click();
  const d=page.getByRole('dialog',{name:'角色語音通話'});await expect(d).toBeVisible();expect(requests).toBe(0);
+ await expect(d.getByRole('button',{name:'按住說話'})).toBeHidden();
+ await d.getByRole('button',{name:'輪流語音（按住說話）'}).click();
  await expect(d.getByRole('button',{name:'按住說話'})).toBeDisabled();
  await expect(d.getByLabel('通話回覆自動播放（使用已授權聲線；自訂服務可能收費）')).toBeHidden();
  await d.getByText('通話設定',{exact:true}).click();
@@ -1380,6 +1382,8 @@ for(const width of [320,360,390,430,1440])test('call closure keeps narrow contro
  await expect(d.locator('.yoru-call-transcript')).not.toHaveAttribute('open','');
  await expect(d.locator('.yoru-call-avatar img')).toHaveAttribute('src',await page.evaluate(()=>App.activeCharacter.phone_ui.contacts[0].avatar));
  await page.screenshot({path:'test-results/phone-call-initial-'+width+'.png',animations:'disabled'});
+ await expect(d.getByRole('button',{name:'按住說話'})).toBeHidden();
+ await d.getByRole('button',{name:'輪流語音（按住說話）'}).click();
  await d.getByLabel('我同意使用瀏覽器語音辨識服務（可能連網）').check();
  await d.getByText('通話設定',{exact:true}).click();
  await d.getByLabel('放開即送出辨識文字（依原故事模型計費）').check();
@@ -1433,21 +1437,28 @@ for(const width of [320,834,1440])test('optional realtime call uses single conse
  });
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:'A 私訊'}).click();
  await page.getByRole('button',{name:'開始角色語音通話'}).click();const d=page.getByRole('dialog',{name:'角色語音通話'});
- await d.getByRole('button',{name:'即時通話（需相容服務）'}).click();
+ await d.getByRole('button',{name:'即時通話'}).click();
  await expect(d.getByRole('button',{name:'按住說話'})).toBeHidden();
  const context=d.getByLabel('即時通話上下文（送出前可檢查）');
  await expect(context).toHaveValue(/只屬於 A 的訊息/);await expect(context).toHaveValue(/A_CALL_PERSONALITY/);await expect(context).toHaveValue(/A_AUTHORED_PERSONALITY/);await expect(context).toHaveValue(/A_AUTHORED_VOICE/);expect(await context.inputValue()).not.toMatch(/PRIVATE_B_ONLY|B_CALL_PRIVATE|B_AUTHORED_PRIVATE|PLAYER_LOCATION_PRIVATE|AUTHOR_PROMPT_PRIVATE/);
  const credential=JSON.stringify({value:'ek_fixture123456789',expires_at:Math.floor(Date.now()/1000)+120,session:{type:'realtime',model:'fixture-realtime'}});
  await d.getByLabel('一次性短效憑證 JSON').fill(credential);
- const start=d.getByRole('button',{name:'開始即時通話'});
+ const start=d.getByRole('button',{name:'接通並開啟麥克風'});
  await expect(start).toBeDisabled();expect(requests).toBe(0);
  await d.getByLabel('我同意將以上上下文與麥克風音訊傳給 OpenAI，依自帶服務計費').check();
  const before=await page.evaluate(()=>JSON.stringify(Chat.messages));
- await start.click();await expect(d).toContainText('已連線，麥克風靜音。');
- expect(requests).toBe(1);expect(await page.evaluate(()=>window.__rtTrack.enabled)).toBe(false);
+ await start.click();await expect(d.getByRole('button',{name:'靜音',exact:true})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>window.__rtTrack.enabled)).toBe(true);
+ expect(requests).toBe(1);
  await expect(d.getByLabel('一次性短效憑證 JSON')).toHaveValue('');
+ await expect(d.getByLabel('一次性短效憑證 JSON')).toBeHidden();
+ await expect(context).toBeHidden();
+ await expect(d.getByLabel('暫存通話逐字稿')).toBeHidden();
+ await expect(d.getByRole('button',{name:'送出這句話'})).toBeHidden();
  expect(await page.evaluate(()=>window.__rt.instructions)).toContain('A_CALL_PERSONALITY');expect(await page.evaluate(()=>window.__rt.instructions)).not.toMatch(/PRIVATE_B_ONLY|B_CALL_PRIVATE|B_AUTHORED_PRIVATE|PLAYER_LOCATION_PRIVATE|AUTHOR_PROMPT_PRIVATE/);
- await d.getByRole('button',{name:'開啟麥克風'}).click();
+ await d.getByRole('button',{name:'靜音',exact:true}).click();
+ expect(await page.evaluate(()=>window.__rtTrack.enabled)).toBe(false);
+ await d.getByRole('button',{name:'取消靜音'}).click();
  expect(await page.evaluate(()=>window.__rtTrack.enabled)).toBe(true);
  await page.evaluate(()=>{
    const emit=window.__rtEmit;
@@ -1459,7 +1470,11 @@ for(const width of [320,834,1440])test('optional realtime call uses single conse
    emit({type:'response.created',response:{id:'r1'}});emit({type:'output_audio_buffer.started',response_id:'r1'});
    emit({type:'response.output_audio_transcript.done',item_id:'i1',response_id:'r1',transcript:'測試台詞'});
  });
+ await expect(d.getByLabel('暫存通話逐字稿')).toBeHidden();
+ await d.getByRole('button',{name:'字幕',exact:true}).click();
  await expect(d.getByLabel('暫存通話逐字稿')).toContainText('測試台詞');
+ await d.getByRole('button',{name:'字幕',exact:true}).click();
+ await expect(d.getByLabel('暫存通話逐字稿')).toBeHidden();
  await d.getByRole('button',{name:'打斷角色'}).click();expect(await page.evaluate(()=>window.__rt.interrupt)).toBe(1);
  if(width===1440){
    await page.evaluate(()=>{Chat.messages.at(-1).content+='（已修訂）';});
@@ -1467,16 +1482,16 @@ for(const width of [320,834,1440])test('optional realtime call uses single conse
    expect(await page.evaluate(()=>window.__rt.close)).toBe(1);
  }
  if(width===834){
-   await d.getByRole('button',{name:'結束即時連線'}).click();
+   await d.getByRole('button',{name:'掛斷'}).click();
    await expect(d.getByRole('button',{name:'確認並保存通話紀錄'})).toBeVisible();
    await page.evaluate(()=>{Chat.messages[0].activeVariant=1;});
    await expect(d.getByText('故事或角色內容已變更，這次通話紀錄不能保存至目前故事。')).toBeVisible();
    await expect(d.getByRole('button',{name:'確認並保存通話紀錄'})).toBeHidden();
    await expect(d.getByRole('button',{name:'確認並帶回故事草稿'})).toBeHidden();
    expect(await page.evaluate(()=>GameState.current.phoneCallRecaps||[])).toEqual([]);
-   await d.getByRole('button',{name:'掛斷'}).click();
+   await d.getByRole('button',{name:'返回',exact:true}).click();
  }else if(width===320){
-   await d.getByRole('button',{name:'結束即時連線'}).click();
+   await d.getByRole('button',{name:'掛斷'}).click();
    const review=d.getByLabel('確認通話紀錄（可修改）');
    await expect(review).toHaveValue('玩家：晚安\n角色：完整台詞');
    await review.fill('玩家確認：明天共進晚餐。');
@@ -1523,7 +1538,7 @@ for(const width of [320,834,1440])test('optional realtime call uses single conse
    expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before);
  }else{
    await expect(d.getByRole('button',{name:'確認並帶回故事草稿'})).toBeHidden();
-   await d.getByRole('button',{name:'掛斷'}).click();
+   await d.getByRole('button',{name:'返回',exact:true}).click();
  }
  await expect(d).toHaveCount(0);
  expect(await page.evaluate(()=>window.__rt.close)).toBe(1);
