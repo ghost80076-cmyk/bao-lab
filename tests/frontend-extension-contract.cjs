@@ -106,7 +106,7 @@ increasing(siteUI, [
   'loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"])',
   'loadBAOScript("js/reader-context.js?v=7")',
   'loadBAOScript("js/bao-visual-ui.js?v=23")',
-  'loadBAOScript("js/player-shell-v2.js?v=37")'
+  'loadBAOScript("js/player-shell-v2.js?v=38")'
 ], "stage capability extension");
 
 // Builder progressive disclosure must be active before readiness decorates the same surface.
