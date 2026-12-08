@@ -1536,7 +1536,7 @@
    });
    draft.input.addEventListener('input',sync);micConsent.input.addEventListener('change',()=>{if(!micConsent.input.checked)cancelMic();sync();});
    autoSend.input.addEventListener('change',()=>{transcript.open=!autoSend.input.checked||!!draft.input.value.trim();});
-   const hangup=btn('掛斷',finish);hangup.className='yoru-call-hangup';
+   const hangup=btn('掛斷',()=>{if(!realtime?.hangup())finish();});hangup.className='yoru-call-hangup';
    const header=el('div');header.className='yoru-call-header';header.append(title,hangup);
    const settings=el('details');settings.append(el('summary','通話設定'),language.wrap,autoSend.wrap,autoPlay.wrap,el('p','逐字稿送往原故事模型，依原模型計費。掛斷停止錄音與播放，已送出的回合仍可能完成。未送出的逐字稿會捨棄。'));
    for(const choice of [micConsent,autoSend,autoPlay]){
@@ -1553,7 +1553,7 @@
    answer.className='yoru-call-answer';
    const controls=el('div');controls.className='yoru-call-actions';controls.append(send,replay,btn('停止播放',()=>{stopSequence();report('已停止播放。');}));
    transcript.append(controls,answer);
-   const modeHint=el('p','按住說話，角色會逐句回覆。');modeHint.className='yoru-call-mode-hint';
+   const modeHint=el('p','輪流語音：按住說話，角色會逐句回覆。');modeHint.className='yoru-call-mode-hint';
    const legacy=el('div');legacy.className='yoru-call-legacy';legacy.append(status,modeHint,micConsent.wrap,hold,transcript,settings);
    if(!Recognition)legacy.append(el('p','此瀏覽器不支援語音辨識，仍可使用鍵盤語音輸入或直接打字。'));
    modal.append(header,avatar);
@@ -1608,7 +1608,7 @@
        if(!marker||typeof text!=='string'||!text.trim()||text.length>1200)return false;
        sourceInput.value=marker+text.trim();sourceInput.dispatchEvent(new Event('input',{bubbles:true}));
        finish();closePhone?.();sourceInput.focus();return true;
-     },onEnter:()=>{cancelMic();stopSequence();reply=null;answer.textContent='';sync();},onExit:sync});
+     },onEnter:()=>{cancelMic();stopSequence();reply=null;answer.textContent='';sync();},onExit:sync,onCallState:state=>{hangup.textContent=state==='closed'?'返回':'掛斷';}});
    modal.append(legacy);
    settings.open=false;
    document.body.append(modal);active=modal;stopSequence();
