@@ -344,6 +344,32 @@
       !Number.isFinite(expiry)||expiry<=now||expiry-now>600000)throw new Error('需要有效的短效憑證與即時模型。');
     return {value:value.value,expires_at:expiry/1000,model};
   }
+  // An optional player-controlled issuer supplies a fresh single-use secret.
+  // It receives the selected model only, never story content or audio.
+  function issuerConfig(raw){
+    const url=new URL(String(raw?.endpoint||''));
+    const model=String(raw?.model||'').trim();
+    if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||
+      url.hostname==='api.openai.com'||!/^[-a-zA-Z0-9_.:]{1,128}$/.test(model))
+      throw Error('請輸入自己的 HTTPS 通話服務網址與相容模型。');
+    return {endpoint:url.href,model};
+  }
+  async function requestIssuerSecret(raw,{signal,request=fetch,now=Date.now}={}){
+    const cfg=issuerConfig(raw);
+    if(!signal||signal.aborted)throw Error('通話已取消。');
+    const token=String(raw?.token||'').trim();
+    if(token.length>4096||/[\r\n]/.test(token)||/^(?:sk-|yb_s_|__YORUBAY_ACCOUNT__|BAO_LOCAL_NO_AUTH)/.test(token))
+      throw Error('請使用自己的通話服務授權。');
+    const response=await request(cfg.endpoint,{method:'POST',signal,redirect:'error',credentials:'omit',cache:'no-store',
+      referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+      body:JSON.stringify({model:cfg.model})});
+    if(!response.ok||signal.aborted)throw Error('無法取得通話服務授權。');
+    const rawSecret=await response.text();
+    if(signal.aborted)throw Error('通話已取消。');
+    const secret=parseClientSecret(rawSecret,now());
+    if(secret.model!==cfg.model)throw Error('通話模型與設定不符。');
+    return secret;
+  }
   // Concrete official WebRTC adapter: a caller-provided, short-lived client
   // secret, never a standard API key. No arbitrary destination or retry.
   // getClientSecret is the player's approved credential issuer, not a platform
@@ -461,5 +487,5 @@
       }catch(_){close();throw new Error('即時語音連線失敗或已取消。');}
     }});
   }
-  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret,createRecapLedger,recapRecord,recapRecords,recapAnchor,recentRecaps,appendRecap,actorContext,callInstructions,callActorIdentity,storyRecap,callWorldbook,recapSchedule,recapTimelineProof});
+  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret,issuerConfig,requestIssuerSecret,createRecapLedger,recapRecord,recapRecords,recapAnchor,recentRecaps,appendRecap,actorContext,callInstructions,callActorIdentity,storyRecap,callWorldbook,recapSchedule,recapTimelineProof});
 });
