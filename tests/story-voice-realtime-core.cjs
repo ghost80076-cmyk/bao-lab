@@ -241,3 +241,20 @@ test('managed WebRTC negotiates with YoruBay only, no provider data channel or c
   }finally{session.close();}
   assert.equal(f.track.stopped,1);assert.equal(f.pc.closed,1);
 });
+
+test('member hangs up before server answer: cancel late stream and do not leave a billed call open',async()=>{
+  const f=fixture(),entered=deferred(),answer=deferred();let cancelled=0;
+  const stream=new ReadableStream({cancel(){cancelled++;}});
+  const adapter=Core.hostedWebRTC({audio:f.audio,instructions:'Only selected role.',env:f.env,
+    connectCall:async()=>{entered.resolve();return answer.promise;}});
+  const session=Core.createSession({adapter,active:()=>true,consent:true});
+  const running=session.start();
+  await entered.promise;
+  session.close();
+  answer.resolve(stream);
+  assert.equal(await running,false);
+  assert.equal(cancelled,1);
+  assert.equal(f.track.stopped,1);
+  assert.equal(f.pc.closed,1);
+  assert.equal(session.status,'closed');
+});
