@@ -13,7 +13,7 @@ assert(adminHTML.includes('src="js/admin-character-publish.js?v=4"'));
 assert(memoryWorkbenchSource.includes('data-summary-mode-notice'));
 assert(siteUI.includes('js/world-state-cost.js?v=14'));
 assert(siteUI.includes('js/provider-policy-guard.js?v=1'), 'policy circuit must load before hosted transport');
-assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=13'));
+assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=14'));
 assert(index.includes('src="js/site-ui.js?v=278"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/narrative-settings.js?v=21'), 'long instruction editor must use refreshed capacity limits');
 assert(siteUI.includes('js/google-drive-sync.js?v=7'), 'Drive reconnect identity guard must use refreshed sync script');
