@@ -32,7 +32,7 @@ async function ensureMediaAccounting(db) {
   )`).run();
 }
 
-async function reserveWallet(db, requestId, playerId, amount, { media = false, mediaSnapshot = null, speechBudget = null } = {}) {
+async function reserveWallet(db, requestId, playerId, amount, { media = false, mediaSnapshot = null, speechBudget = null, realtimeBudget = null } = {}) {
   if (!Number.isSafeInteger(amount) || amount < 0 || amount > 1_000_000_000_000) {
     throw new RangeError("invalid_wallet_reservation_amount");
   }
@@ -43,18 +43,22 @@ async function reserveWallet(db, requestId, playerId, amount, { media = false, m
   }
   if(speechBudget!==null && (!media || !Number.isSafeInteger(speechBudget) || speechBudget<amount || speechBudget>1_000_000_000_000))
     throw new RangeError("invalid_speech_budget");
+  if(realtimeBudget!==null && (!media || speechBudget!==null || !Number.isSafeInteger(realtimeBudget) || realtimeBudget<amount || realtimeBudget>1_000_000_000_000))
+    throw new RangeError("invalid_realtime_budget");
+  const budget=speechBudget??realtimeBudget;
+  const budgetKind=realtimeBudget===null?'speech_generation':'realtime_call';
   // Same D1 transaction as the wallet debit; pending/unknown reservations are
   // counted against the aggregate speech budget, including expired unknown costs.
-  const speechGuard=speechBudget===null?"":`
+  const budgetGuard=budget===null?"":`
     AND NOT EXISTS (SELECT 1 FROM api_usage u JOIN wallet_reservations r ON r.request_id=u.request_id
-      WHERE u.request_kind='speech_generation' AND (u.status='over_budget' OR
+      WHERE u.request_kind=? AND (u.status='over_budget' OR
       (r.player_id=? AND r.state='media_held')))
     AND COALESCE((SELECT SUM(CASE
       WHEN u.provider_cost_microusd IS NOT NULL THEN u.provider_cost_microusd
       WHEN u.cost_microusd IS NOT NULL THEN u.cost_microusd
       ELSE r.reserved_microusd END)
       FROM wallet_reservations r JOIN api_usage u ON u.request_id=r.request_id
-      WHERE u.request_kind='speech_generation'),0)<=?`;
+      WHERE u.request_kind=?),0)<=?`;
   const operationId = crypto.randomUUID();
   const results = await db.batch([
     db.prepare(`INSERT INTO wallet_reservations
@@ -62,9 +66,9 @@ async function reserveWallet(db, requestId, playerId, amount, { media = false, m
       SELECT ?, player_id, ?, 'reserving', ? FROM wallets
       WHERE player_id = ? AND enabled = 1 AND balance_microusd >= ?
         AND EXISTS (SELECT 1 FROM api_usage WHERE request_id = ? AND player_id = ? AND status = 'pending')
-        ${speechGuard}
+        ${budgetGuard}
       ON CONFLICT(request_id) DO NOTHING`)
-      .bind(requestId, amount, operationId, playerId, amount, requestId, playerId,...(speechBudget===null?[]:[playerId,speechBudget-amount])),
+      .bind(requestId, amount, operationId, playerId, amount, requestId, playerId,...(budget===null?[]:[budgetKind,playerId,budgetKind,budget-amount])),
     db.prepare(`UPDATE wallets SET balance_microusd = balance_microusd - ?,
       updated_at = CURRENT_TIMESTAMP WHERE player_id = ?
       AND EXISTS (SELECT 1 FROM wallet_reservations WHERE request_id = ?
@@ -184,6 +188,7 @@ async function recoverExpiredMediaReservations(db, playerId=null) {
       FROM wallet_media_accounting a JOIN wallet_reservations r ON r.request_id=a.request_id
       JOIN api_usage u ON u.request_id=r.request_id AND u.player_id=r.player_id
       WHERE r.state='media_held' AND u.status='pending'
+        AND COALESCE(u.request_kind,'')<>'realtime_call'
         AND a.deadline_at<=datetime('now') AND (? IS NULL OR r.player_id=?)
       ORDER BY a.deadline_at LIMIT 100`).bind(playerId,playerId).all();
   } catch (error) {
