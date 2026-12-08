@@ -1611,7 +1611,7 @@
        if(!marker||typeof text!=='string'||!text.trim()||text.length>1200)return false;
        sourceInput.value=marker+text.trim();sourceInput.dispatchEvent(new Event('input',{bubbles:true}));
        finish();closePhone?.();sourceInput.focus();return true;
-     },onEnter:()=>{cancelMic();stopSequence();reply=null;answer.textContent='';sync();},onExit:sync,onCallState:state=>{hangup.textContent=state==='closed'?'返回':'掛斷';}});
+     },onEnter:()=>{cancelMic();stopSequence();reply=null;answer.textContent='';sync();},onExit:sync,onCallState:state=>{const label=state==='closed'?'返回':'掛斷';if(hangup.textContent!==label)hangup.textContent=label;}});
    callBody.append(legacy);
    settings.open=false;
    document.body.append(modal);active=modal;stopSequence();
