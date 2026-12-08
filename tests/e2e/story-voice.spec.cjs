@@ -1391,6 +1391,9 @@ for(const width of [320,360,390,430,1440])test('call closure keeps narrow contro
  await d.getByRole('button',{name:'按住說話',exact:true}).focus();await page.keyboard.down('Space');await expect(d.getByRole('button',{name:'正在聆聽 · 放開停止'})).toBeVisible();
  await page.evaluate(()=>window.__callResult({results:[{isFinal:true,0:{transcript:'取消的台詞'}}]}));
  await expect(d.getByLabel('通話逐字稿（可修改）')).toHaveValue('取消的台詞');
+ // Scrolling/focus changes during recognition must not move the hangup target.
+ const hit=await d.evaluate(n=>{const body=n.querySelector('.yoru-call-body'),button=n.querySelector('.yoru-call-hangup');const before=button.getBoundingClientRect();body.scrollTop=body.scrollHeight;const after=button.getBoundingClientRect();return {delta:Math.abs(after.top-before.top),hit:button.contains(document.elementFromPoint(after.x+after.width/2,after.y+after.height/2))};});
+ expect(hit.delta).toBeLessThanOrEqual(1);expect(hit.hit).toBe(true);
  if(width===360)await page.goBack();
  else if(width===430)await page.keyboard.press('Escape');
  else await d.getByRole('button',{name:'掛斷'}).click();
