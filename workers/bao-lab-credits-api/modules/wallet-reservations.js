@@ -32,10 +32,11 @@ async function ensureMediaAccounting(db) {
   )`).run();
 }
 
-async function reserveWallet(db, requestId, playerId, amount, { media = false, mediaSnapshot = null, speechBudget = null, realtimeBudget = null } = {}) {
+async function reserveWallet(db, requestId, playerId, amount, { media = false, mediaSnapshot = null, speechBudget = null, realtimeBudget = null, minBalance = 0 } = {}) {
   if (!Number.isSafeInteger(amount) || amount < 0 || amount > 1_000_000_000_000) {
     throw new RangeError("invalid_wallet_reservation_amount");
   }
+  if(!Number.isSafeInteger(minBalance)||minBalance<0||minBalance>1_000_000_000_000)throw new RangeError('invalid_wallet_minimum');
   if (mediaSnapshot!==null) {
     if (!media || typeof mediaSnapshot!=="string" || mediaSnapshot.length>12000)
       throw new RangeError("invalid_media_snapshot");
@@ -68,7 +69,7 @@ async function reserveWallet(db, requestId, playerId, amount, { media = false, m
         AND EXISTS (SELECT 1 FROM api_usage WHERE request_id = ? AND player_id = ? AND status = 'pending')
         ${budgetGuard}
       ON CONFLICT(request_id) DO NOTHING`)
-      .bind(requestId, amount, operationId, playerId, amount, requestId, playerId,...(budget===null?[]:[budgetKind,playerId,budgetKind,budget-amount])),
+      .bind(requestId, amount, operationId, playerId, Math.max(amount,minBalance), requestId, playerId,...(budget===null?[]:[budgetKind,playerId,budgetKind,budget-amount])),
     db.prepare(`UPDATE wallets SET balance_microusd = balance_microusd - ?,
       updated_at = CURRENT_TIMESTAMP WHERE player_id = ?
       AND EXISTS (SELECT 1 FROM wallet_reservations WHERE request_id = ?
