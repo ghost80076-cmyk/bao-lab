@@ -27,7 +27,7 @@
   const styleLabels = {female_kfilm:'女性向 · 韓式電影感',male_visual:'男性向 · 視覺凝視',male_blunt:'男性向 · 直白粗獷',
     cinematic:'電影鏡頭',action_realism:'動作寫實',natural:'自然口語',tender:'細膩情感',suspense:'懸疑氛圍',literary:'文學留白',realist_subtext:'寫實留白'};
   // Difference against the production preference builder avoids duplicating its
-  // rules here; evidence is matched only in system messages, never old dialogue.
+  // rules here; fixed preferences are matched in system messages, never old dialogue.
   function contribution(prefs, key) {
     const build = window.BAONarrativeSettings?.buildPrompt;
     if (!build) return [];
@@ -70,9 +70,9 @@
         const selected = instruction.enabled && at>=0 && !['conflict','redundant'].includes(classification.kind);
         if (selected) remaining.splice(at,1);
         const status = !instruction.enabled?'off':selected?'ready':'excluded';
-        const detail = !instruction.enabled?'已保存，但未啟用。':selected?'會隨故事偏好加入請求。':
+        const detail = !instruction.enabled?'已保存，但未啟用。':selected?'會在本輪輸入附近加入請求。':
           ['conflict','redundant'].includes(classification.kind)?classification.message:'與其他已選指令重複，省略重複內容。';
-        add('custom-'+index,'自訂長期指令','指令 '+(index+1),instruction.text,narrativeScope,narrativeSource,status,detail,selected?[instruction.text]:[]);
+        add('custom-'+index,'自訂長期指令','指令 '+(index+1),instruction.text,narrativeScope,narrativeSource,status,detail,selected?['【玩家自訂長期指令】',instruction.text]:[],'latest');
       });
     } else add('narrative-unavailable','敘事與指令','敘事偏好','尚未載入','本故事','設定模組','unavailable');
 
