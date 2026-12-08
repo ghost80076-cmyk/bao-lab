@@ -40,7 +40,7 @@ function fixture(){
   const env={now:()=>1000,media:async()=>stream,peer:()=>pc,fetch:async(url,init)=>{requests.push({url,init});return {ok:true,text:async()=>'v=0 answer'};}};
   const make=(overrides={})=>Core.openAIWebRTC({getClientSecret:async()=>({value:'ek_fixture123456789',expires_at:61}),instructions:'Only the selected NPC.',audio,env,...overrides});
   const emit=e=>dc.onmessage?.({data:JSON.stringify(e)});
-  return {track,stream,remoteTrack,audio,dc,pc,requests,messages,events,make,emit};
+  return {track,stream,remoteTrack,audio,dc,pc,requests,messages,events,make,emit,env};
 }
 test('WebRTC uses real bidirectional media contract, bounded events and immediate cleanup (mock)',async()=>{
   const f=fixture(),s=Core.createSession({adapter:f.make(),active:()=>true,consent:true,onEvent:e=>f.events.push(e)});
