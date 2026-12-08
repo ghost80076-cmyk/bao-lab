@@ -236,6 +236,7 @@
     media_route_unverified:"目前模型的燈火圖片路線尚未開放。",
     media_pricing_unverified:"此圖片規格的費用尚未核實。",
     insufficient_wallet_balance:"夜灣燈火不足，本次未呼叫模型。",
+    media_minimum_lights:"至少需要 1,000 燈火才能使用此服務，請先補充燈火。",
     media_quote_unconfirmed:"費用或模型已改變，請重新確認。",
     media_reconciliation_pending:"本次費用待核對（最長預留期限 72 小時；期限後由維護排程解除未能確認的預留），請勿重複送出。",
     duplicate_media_request:"此請求已送出，請勿重複生成。"
