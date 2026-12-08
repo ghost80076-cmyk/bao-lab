@@ -576,6 +576,18 @@ test('personal media capability guidance never starts media, probes a provider o
  await expect(audio.locator('[data-bao-audio-status]')).toHaveText('尚未設定個人故事模型。');
  await expect(audio.locator('[data-bao-ptt-status]')).toContainText('尚未測試');await expect(audio.locator('[data-bao-realtime-status]')).toContainText('尚未驗證');
  await expect(center.locator('input,textarea')).toHaveCount(0);
+ await center.locator('[data-bao-personal-realtime]').click();
+ const rt=page.getByRole('dialog',{name:'我的即時通話服務'});
+ await expect(rt).toBeVisible();
+ await rt.getByLabel('自己的通話服務網址').fill('https://issuer.example.invalid/call');
+ await rt.getByLabel('即時語音模型').fill('fixture-realtime');
+ await rt.getByLabel('服務授權（選填，本頁有效）').fill('SYNTHETIC_ISSUER_AUTH');
+ await rt.getByRole('button',{name:'保存設定'}).click();
+ await expect(rt).toHaveCount(0);
+ await expect(center).toBeVisible();
+ await expect(center.locator('[data-bao-personal-realtime-status]')).toContainText('已有自備通話服務設定');
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('yorubay-personal-realtime-v1')))).toEqual({endpoint:'https://issuer.example.invalid/call',model:'fixture-realtime'});
+ expect(await center.innerText()).not.toContain('SYNTHETIC_ISSUER_AUTH');
  await center.locator('[data-bao-personal-api]').click();
  const editor=page.locator('#bao-chat-api-backdrop[data-personal="1"]');
  await expect(editor).toBeVisible();
