@@ -680,7 +680,7 @@
     };
   };
 
-  const buildPreferencePrompt = input => {
+  const buildPreferencePrompt = (input, { includeCustom = true } = {}) => {
     const prefs = normalizePrefs(input);
     const lines = [];
     const selected = new Set(prefs.stylePacks);
@@ -766,7 +766,7 @@
     }
 
     const customInstructions = effectiveCustomInstructions(prefs.customInstructions, prefs);
-    if (customInstructions.length) {
+    if (includeCustom && customInstructions.length) {
       lines.push(`玩家另加的故事級寫作指令：\n${customInstructions.map(text => `- ${text}`).join("\n")}`);
     }
 
@@ -816,8 +816,22 @@
   App.buildSystemPrompt = function() {
     const base = originalBuild();
     const prefs = resolvedPrefs(this.config);
-    const extra = buildPreferencePrompt(prefs);
-    return extra ? `${base}\n\n${extra}` : base;
+    const append = window.BAOPromptCache?.appendSection;
+    // Preserve the old single-system prompt on mixed-version pages.
+    const extra = buildPreferencePrompt(prefs, { includeCustom: !append });
+    const fixed = extra ? `${base}\n\n${extra}` : base;
+    if (!append) return fixed;
+    const instructions = effectiveCustomInstructions(prefs.customInstructions, prefs);
+    if (!instructions.length) return fixed;
+    const block = [
+      "【玩家自訂長期指令】",
+      "本輪明示的寫作要求優先於長期寫作偏好；長期寫作偏好優先於預設篇幅、節奏與文風。",
+      ...instructions.map(text => `- ${text}`),
+      "以上偏好不得破壞角色卡人格、世界規則、既有事實、玩家控制權或角色資訊邊界。"
+    ].join("\n");
+    // Register a trusted section so headings inside an instruction remain intact.
+    // The existing request builder places this block in the current user turn.
+    return append(fixed, "dynamic", block);
   };
 
   const originalRender = App.renderChatShell.bind(App);
