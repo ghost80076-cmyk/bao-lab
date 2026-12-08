@@ -48,4 +48,9 @@ const creator = fs.readFileSync('creator-policy.html', 'utf8');
 if (!creator.includes('作者保留作品')) throw new Error('Creator policy must preserve creator ownership.');
 if (!creator.includes('不代收、保管、分潤或抽取作者外部支持款項')) throw new Error('Creator policy must preserve direct-to-author support.');
 
+for (const file of ["index.html","lights.html","account.html","terms.html","privacy.html","lights-refund-policy.html","policies.html"]) {
+  const html = fs.readFileSync(file, 'utf8');
+  if (!html.includes('<a href="mailto:support@yorubay.com">support@yorubay.com</a>')) throw new Error(`Missing public support email: ${file}`);
+}
+
 console.log('PASS: YoruBay policy center contract is present and linked.');
