@@ -1556,8 +1556,11 @@
    const modeHint=el('p','輪流語音：按住說話，角色會逐句回覆。');modeHint.className='yoru-call-mode-hint';
    const legacy=el('div');legacy.className='yoru-call-legacy';legacy.append(status,modeHint,micConsent.wrap,hold,transcript,settings);
    if(!Recognition)legacy.append(el('p','此瀏覽器不支援語音辨識，仍可使用鍵盤語音輸入或直接打字。'));
-   modal.append(header,avatar);
-   realtime=window.BAOStoryRealtimeCallUI?.mount({host:modal,legacy,target,context:realtimeContext,
+   // Keep the end-call control outside the scrolling content. A focus/blur
+   // during push-to-talk must not move its hit target under the pointer.
+   const callBody=el('div');callBody.className='yoru-call-body';callBody.append(avatar);
+   modal.append(header,callBody);
+   realtime=window.BAOStoryRealtimeCallUI?.mount({host:callBody,legacy,target,context:realtimeContext,
      canSchedule:()=>!!window.BAONPCTimeline?.scheduleFromRecap&&Number.isSafeInteger(GameState.current?.worldClock?.tickMinutes)&&GameState.current.worldClock.tickMinutes>=0,
      canEnter:()=>ready()&&!speechTurn&&!draft.input.value.trim(),
      active:()=>valid()&&!busy&&!App.__requestPending&&draftClear()&&!sourceInput.value.trim()&&!window.BAOStoryImages?.hasDraft?.()&&!window.BAOStoryNativeTurn?.hasDraft?.(),
@@ -1609,7 +1612,7 @@
        sourceInput.value=marker+text.trim();sourceInput.dispatchEvent(new Event('input',{bubbles:true}));
        finish();closePhone?.();sourceInput.focus();return true;
      },onEnter:()=>{cancelMic();stopSequence();reply=null;answer.textContent='';sync();},onExit:sync,onCallState:state=>{hangup.textContent=state==='closed'?'返回':'掛斷';}});
-   modal.append(legacy);
+   callBody.append(legacy);
    settings.open=false;
    document.body.append(modal);active=modal;stopSequence();
    window.addEventListener('pagehide',finish);document.addEventListener('visibilitychange',hide);modal.addEventListener('cancel',e=>{e.preventDefault();finish();});modal.addEventListener('close',finish);
