@@ -1680,3 +1680,52 @@ test('explicit phone voice confirms Lantern charge and replays cached audio',asy
  expect(await page.evaluate(()=>window.__phoneHostedEvents.map(e=>e.phase))).toEqual(['quote','quote','generate']);
  expect(await page.evaluate(()=>window.__voiceCalls)).toEqual([]);
 });
+
+for(const balance of [1000000,999999])test('member phone uses automatic managed route at balance '+balance,async({page})=>{
+ await setup(page,390);
+ await page.evaluate(balance=>{
+   App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contactName:'A',contacts:[{id:'a',name:'A'}],threads:[{id:'private-a',name:'A 私訊',participants:['a'],messages:[]}]};
+   App.renderChatShell(false);
+   const config=JSON.stringify({endpoint:'https://issuer.example.invalid/call',model:'fixture-realtime'});
+   localStorage.setItem('yorubay-personal-realtime-v1',config);
+   localStorage.setItem('yorubay-personal-realtime-consent-v1',config);
+   window.__memberCall={mic:0,connect:0,cancel:0,close:0,stopped:0};
+   const track={kind:'audio',enabled:true,stop(){window.__memberCall.stopped++;}};
+   window.__memberTrack=track;
+   const stream={getAudioTracks:()=>[track],getTracks:()=>[track]};
+   Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{window.__memberCall.mic++;return stream;}}});
+   Object.defineProperty(window,'RTCPeerConnection',{configurable:true,value:class{
+     connectionState='connected';addTrack(){}createDataChannel(){throw Error('unexpected provider data channel');}
+     async createOffer(){return {type:'offer',sdp:'v=0 offer'};}
+     async setLocalDescription(){}async setRemoteDescription(){}
+     close(){window.__memberCall.close++;}
+   }});
+   window.BAOCreditsPilot={...window.BAOCreditsPilot,hasAccountSession:()=>true,
+     readAccountProfile:async()=>({membership:{active:true},wallet_balance_microusd:balance}),
+     connectRealtimeCall:async({sdp,instructions})=>{
+       window.__memberCall.connect++;window.__memberCall.sdp=sdp;window.__memberCall.instructions=instructions;
+       return new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(JSON.stringify({type:'answer',sdp:'v=0 answer'})+'\n'));},cancel(){window.__memberCall.cancel++;}});
+     }};
+ },balance);
+ let personal=0;
+ await page.route('https://issuer.example.invalid/**',route=>{personal++;return route.abort();});
+ await page.route('https://api.openai.com/v1/realtime/**',route=>{personal++;return route.abort();});
+ await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:'A 私訊'}).click();
+ await page.getByRole('button',{name:'開始角色語音通話'}).click();
+ const d=page.getByRole('dialog',{name:'角色語音通話'});
+ await expect(d.getByRole('button',{name:'按住說話',exact:true})).toBeHidden();
+ await expect(d.getByLabel('一次性短效憑證 JSON')).toHaveCount(0);
+ if(balance===1000000){
+   await expect(d.getByRole('button',{name:'靜音',exact:true})).toBeVisible();
+   await expect.poll(()=>page.evaluate(()=>window.__memberTrack.enabled)).toBe(true);
+   expect(await page.evaluate(()=>({mic:window.__memberCall.mic,connect:window.__memberCall.connect,sdp:window.__memberCall.sdp,hasInstructions:!!window.__memberCall.instructions}))).toEqual({mic:1,connect:1,sdp:'v=0 offer',hasInstructions:true});
+   await d.getByRole('button',{name:'掛斷'}).click();
+   await expect.poll(()=>page.evaluate(()=>({cancel:window.__memberCall.cancel,close:window.__memberCall.close,stopped:window.__memberCall.stopped}))).toEqual({cancel:1,close:1,stopped:1});
+   await d.getByRole('button',{name:'返回',exact:true}).click();
+ }else{
+   await expect(d).toContainText('燈火不足，至少需要 1,000 燈火。');
+   expect(await page.evaluate(()=>window.__memberCall)).toEqual({mic:0,connect:0,cancel:0,close:0,stopped:0});
+   await d.getByRole('button',{name:'掛斷'}).click();
+ }
+ await expect(d).toHaveCount(0);expect(personal).toBe(0);
+});
