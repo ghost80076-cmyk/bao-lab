@@ -236,6 +236,7 @@
     media_route_unverified:"目前模型的燈火圖片路線尚未開放。",
     media_pricing_unverified:"此圖片規格的費用尚未核實。",
     insufficient_wallet_balance:"夜灣燈火不足，本次未呼叫模型。",
+    media_minimum_lights:"至少需要 1,000 燈火才能使用此服務，請先補充燈火。",
     media_quote_unconfirmed:"費用或模型已改變，請重新確認。",
     media_reconciliation_pending:"本次費用待核對（最長預留期限 72 小時；期限後由維護排程解除未能確認的預留），請勿重複送出。",
     duplicate_media_request:"此請求已送出，請勿重複生成。"
@@ -259,6 +260,21 @@
       error.usage=data?.usage;error.code="BAO_HOSTED_MEDIA_ERROR";throw error;
     }
     return data;
+  };
+  const connectRealtimeCall=async({sdp,instructions,signal})=>{
+    if(!validAccountSession())throw Error("請先登入夜灣帳號。");
+    const token=accountToken(),legacy=/^yb_s_[A-Za-z0-9_-]{30,}$/.test(token);
+    const response=await fetch(BASE+"/media/realtime/connect",{method:"POST",credentials:legacy?"omit":"include",
+      headers:{"Content-Type":"application/json",...(legacy?{Authorization:"Bearer "+token}:{})},
+      body:JSON.stringify({request_id:crypto.randomUUID(),sdp,instructions}),signal,redirect:"error"});
+    if(response.ok&&response.headers.get("content-type")?.includes("application/x-ndjson")&&response.body)return response.body;
+    let data;try{data=await response.json();}catch{}
+    if(response.status===401)clearAccountSessionHint();
+    const messages={media_minimum_lights:"燈火不足，至少需要 1,000 燈火。",
+      insufficient_wallet_balance:"燈火不足，請補充後再撥打。",media_membership_required:"請先開通會員或設定自己的通話服務。",
+      unauthorized:"請先登入夜灣帳號。",hosted_realtime_unavailable:"通話服務目前無法使用。",
+      media_reconciliation_pending:"通話未接通，費用仍在核對中，請勿重複撥打。"};
+    throw Error(messages[data?.error]||"未能接通，請稍後再試。");
   };
   const mediaQuote=async(kind,body,signal)=>{
     const quote=await mediaRequest("/media/quote",{...body,kind},signal);
@@ -779,7 +795,7 @@
     isAccountConnection,
     isAccountReady,
     prepareAccountConfig,
-    mediaQuote,confirmMedia,mediaExecute,readAccountProfile,hasAccountSession:validAccountSession,refreshMediaAccess,hostedVisionAvailable,hostedImageModels,hostedSpeechModels,
+    mediaQuote,confirmMedia,mediaExecute,connectRealtimeCall,readAccountProfile,hasAccountSession:validAccountSession,refreshMediaAccess,hostedVisionAvailable,hostedImageModels,hostedSpeechModels,
     contextBudget: () => lastContextBudget ? { ...lastContextBudget } : null
   });
 })();

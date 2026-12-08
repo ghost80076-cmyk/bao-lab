@@ -204,7 +204,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOScript("js/model-routing.js?v=13"))
     .then(() => providerPolicyReady)
     .then(() => loadBAOScript("js/provider-diagnostics.js"))
-    .then(() => loadBAOScript("js/credits-pilot.js?v=13"))
+    .then(() => loadBAOScript("js/credits-pilot.js?v=14"))
     .catch(err => console.warn("BAO/LAB cost, provider compatibility, model routing or Hosted credits controls failed to load:", err));
   loadBAOScript("js/storage-write-guard.js?v=5")
     .then(() => loadBAOScript("js/chat-shell-fix.js?v=4"))
@@ -294,7 +294,7 @@ window.addEventListener("DOMContentLoaded", () => {
     .then(() => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]))
     .then(() => loadBAOScript("js/reader-context.js?v=7"))
     .then(() => loadBAOScript("js/bao-visual-ui.js?v=23"))
-    .then(() => loadBAOScript("js/player-shell-v2.js?v=38"))
+    .then(() => loadBAOScript("js/player-shell-v2.js?v=39"))
     .then(() => loadBAOScript("js/player-builder-v2.js?v=13"));
   playerPresentationReady
     .then(() => new Promise(resolve => setTimeout(resolve, 100)))

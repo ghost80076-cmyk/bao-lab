@@ -487,5 +487,116 @@
       }catch(_){close();throw new Error('即時語音連線失敗或已取消。');}
     }});
   }
-  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,normalizeEvent,parseClientSecret,issuerConfig,requestIssuerSecret,createRecapLedger,recapRecord,recapRecords,recapAnchor,recentRecaps,appendRecap,actorContext,callInstructions,callActorIdentity,storyRecap,callWorldbook,recapSchedule,recapTimelineProof});
+
+  // Account selection does not authorize charges: the Worker rechecks the
+  // current membership and balance before any provider dispatch.
+  function chooseCallService({hasAccount=false,profile=null,personal=false}={}){
+    if(hasAccount&&!profile)return 'unavailable';
+    if(profile?.membership?.active===true){
+      const balance=profile.wallet_balance_microusd;
+      if(!Number.isSafeInteger(balance)||balance<0)return 'unavailable';
+      return balance<1000000?'insufficient':'hosted';
+    }
+    return personal?'personal':'setup';
+  }
+  // Managed transport: the existing browser microphone/peer receives an SDP
+  // answer from YoruBay, not an API credential or a provider data channel.
+  // Only the authenticated backend can send response.create and count usage.
+  function hostedWebRTC({connectCall,instructions,audio,env={}}={}){
+    const peer=env.peer||(()=>new RTCPeerConnection());
+    const media=env.media||(()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false}));
+    if(typeof connectCall!=='function'||typeof instructions!=='string'||!instructions.trim()||
+       instructions.length>12000||typeof audio?.play!=='function'||typeof audio?.pause!=='function')
+      throw Error('通話服務無法使用。');
+    let used=false;
+    return Object.freeze({duplex:true,protocol:'hosted-webrtc',async connect({signal,emit=noop,fail=noop}){
+      if(used||!signal||signal.aborted)throw Error('通話已取消。');
+      used=true;
+      let closed=false,local=null,remote=null,pc=null,reader=null,buffer='',ready=false;
+      let resolveReady,rejectReady;
+      const established=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject;});
+      established.catch(noop);
+      const stopStream=s=>{for(const t of s?.getTracks?.()||[])safeCall(()=>t.stop());};
+      const close=()=>{
+        if(closed)return;closed=true;ready=false;signal.removeEventListener('abort',close);
+        rejectReady(Error('通話已結束。'));
+        if(reader)Promise.resolve(reader.cancel()).catch(noop);
+        for(const t of local?.getTracks?.()||[])t.removeEventListener?.('ended',failed);
+        stopStream(local);stopStream(remote);local=remote=null;
+        if(pc){pc.ontrack=pc.onconnectionstatechange=pc.oniceconnectionstatechange=null;safeCall(()=>pc.close());}
+        safeCall(()=>audio.pause());audio.muted=true;audio.srcObject=null;
+      };
+      const guard=()=>{if(closed||signal.aborted)throw Error('通話已取消。');};
+      const failed=()=>{if(!closed){close();safeCall(fail);}};
+      const connection=()=>{
+        if(closed)return;
+        if(['failed','closed','disconnected'].includes(pc.connectionState)||
+           ['failed','closed','disconnected'].includes(pc.iceConnectionState)){failed();return;}
+        if(pc.connectionState==='connected'||['connected','completed'].includes(pc.iceConnectionState))resolveReady();
+      };
+      const decoder=new TextDecoder();
+      async function readEvent(){
+        for(;;){
+          guard();
+          const end=buffer.indexOf('\n');
+          if(end>=0){
+            const line=buffer.slice(0,end);buffer=buffer.slice(end+1);
+            if(!line.trim())continue;
+            if(line.length>524288)throw Error('通話連線中斷。');
+            return JSON.parse(line);
+          }
+          const chunk=await reader.read();guard();
+          if(chunk.done)throw Error('通話已結束。');
+          buffer+=decoder.decode(chunk.value,{stream:true});
+          if(buffer.length>1048576)throw Error('通話連線中斷。');
+        }
+      }
+      signal.addEventListener('abort',close,{once:true});
+      try{
+        const acquired=await media();
+        if(closed||signal.aborted){stopStream(acquired);guard();}
+        local=acquired;
+        const tracks=local?.getAudioTracks?.()||[];
+        if(tracks.length!==1)throw Error('麥克風無法使用。');
+        for(const t of local.getTracks()){t.enabled=false;t.addEventListener?.('ended',failed,{once:true});}
+        audio.autoplay=false;audio.muted=true;
+        pc=peer();pc.addTrack(tracks[0],local);
+        pc.onconnectionstatechange=pc.oniceconnectionstatechange=connection;
+        pc.ontrack=e=>{
+          if(closed||e.track?.kind!=='audio'||!e.streams?.[0]){safeCall(()=>e.track?.stop());return;}
+          if(remote&&remote!==e.streams[0])stopStream(remote);
+          remote=e.streams[0];audio.srcObject=remote;
+          if(ready)try{Promise.resolve(audio.play()).catch(failed);}catch{failed();}
+        };
+        const offer=await pc.createOffer();guard();
+        await pc.setLocalDescription(offer);guard();
+        const stream=await connectCall({sdp:pc.localDescription?.sdp||offer.sdp,instructions,signal});
+        guard();
+        if(!stream?.getReader)throw Error('通話服務無法使用。');
+        reader=stream.getReader();
+        const first=await readEvent();
+        if(first.type!=='answer'||typeof first.sdp!=='string'||!first.sdp.startsWith('v=0')||first.sdp.length>262144)
+          throw Error('未能接通。');
+        await pc.setRemoteDescription({type:'answer',sdp:first.sdp});guard();connection();
+        // Keep consuming provider events while ICE connects. A closed or
+        // failed server stream must stop microphone and playback immediately.
+        void (async()=>{
+          try{
+            while(!closed){
+              const event=await readEvent();
+              if(event.type==='ended'){failed();return;}
+              if(ready){const normalized=normalizeEvent(event);if(normalized)safeCall(emit,normalized);}
+            }
+          }catch{failed();}
+        })();
+        await established;guard();
+        ready=true;audio.muted=false;
+        if(remote)try{Promise.resolve(audio.play()).catch(failed);}catch{failed();}
+        return Object.freeze({close,setMuted(value){guard();for(const t of tracks)t.enabled=!value;},
+          // The server manages automatic interruption on speech detection.
+          interrupt(){return false;}});
+      }catch(error){close();throw error;}
+    }});
+  }
+  return Object.freeze({MAX_SESSION_MS,createSession,openAIWebRTC,hostedWebRTC,chooseCallService,normalizeEvent,parseClientSecret,issuerConfig,requestIssuerSecret,createRecapLedger,recapRecord,recapRecords,recapAnchor,recentRecaps,appendRecap,actorContext,callInstructions,callActorIdentity,storyRecap,callWorldbook,recapSchedule,recapTimelineProof});
 });

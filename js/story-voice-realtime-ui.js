@@ -43,7 +43,7 @@
  function mount({host,legacy,target,context,canEnter,active,anchor,reviewAnchor,onDraft,onSave,onRecent,canSchedule,onEnter,onExit,onCallState}){
    if(!target||target.group||typeof context!=='function')return null;
    let selected=false,disposed=false,session=null,captured='',source='',rows=[],reviewSource='',fullSource='',ledger=Core.createRecapLedger(),saving=false,saved=false,accepted=false,recordId='',recordDate='',loadEpoch=0,recentText='',connectedOnce=false,recallAvailable=false,scheduleActor=null;
-   let personal=null,callInstructions='';
+   let personal=null,callInstructions='',profileAbort=null,managed=false;
    const panel=el('div');panel.className='yoru-call-realtime';
    const status=el('p','正在撥號…');status.setAttribute('role','status');
    const log=el('div');log.hidden=true;log.dataset.realtimeLog='1';log.setAttribute('aria-label','暫存通話逐字稿');
@@ -81,7 +81,7 @@
      log.hidden=state!=='connected'||captions.getAttribute('aria-pressed')!=='true';
      onCallState?.(state);
      mute.disabled=state!=='connected';mute.textContent=session?.muted===false?'靜音':'取消靜音';mute.setAttribute('aria-pressed',String(session?.muted===true));
-     interrupt.disabled=state!=='connected';
+     interrupt.hidden=managed;interrupt.disabled=state!=='connected';
      const ended=state==='closed'&&connectedOnce;
      const reviewing=ended&&reviewEligible()&&typeof onDraft==='function';
      staleReview.hidden=!ended||reviewing;
@@ -96,14 +96,13 @@
      saveLocal.textContent=saving?'正在保存…':saved?'已確認保存':accepted?'重試本機保存':'確認並保存通話紀錄';
 
    };
-   const clear=()=>{personal=null;callInstructions='';loadEpoch++;saving=saved=accepted=connectedOnce=recallAvailable=false;recall.input.checked=false;scheduleActor=null;schedule.open=false;task.input.value=delay.input.value='';recordId=recordDate=recentText=fullSource='';rows=[];ledger=Core.createRecapLedger();review.input.value='';reviewSource='';log.replaceChildren();captions.setAttribute('aria-pressed','false');};
+   const clear=()=>{profileAbort?.abort();profileAbort=null;managed=false;personal=null;callInstructions='';loadEpoch++;saving=saved=accepted=connectedOnce=recallAvailable=false;recall.input.checked=false;scheduleActor=null;schedule.open=false;task.input.value=delay.input.value='';recordId=recordDate=recentText=fullSource='';rows=[];ledger=Core.createRecapLedger();review.input.value='';reviewSource='';log.replaceChildren();captions.setAttribute('aria-pressed','false');};
    const readContext=details=>{try{return context(details);}catch(_){return null;}};
    const dial=async()=>{
      if(disposed||selected||!canEnter())return;
      selected=true;legacy.hidden=true;
      if(!supported()){status.textContent='這個瀏覽器無法使用語音通話。';return;}
      const issuer=personalConnection();
-     if(!issuer){status.textContent='尚未設定通話服務，請前往「我的」設定。';return;}
      const data=readContext(true),light=readContext(false);
      if(!data||!light){status.textContent='目前無法撥通，請稍後再試。';return;}
      const initial=Core.callInstructions(data);
@@ -113,15 +112,25 @@
      scheduleActor=data.actor?.identity?.kind==='npc'&&canSchedule?.()===true?data.actor.identity:null;
      onEnter?.();status.textContent='正在撥號…';
      if(!reviewEligible()||JSON.stringify(readContext(true))!==fullSource){status.textContent='故事內容已變更，請重新撥打。';return;}
-     const info=issuer;
-     let secret=null;
+     const pilot=window.BAOCreditsPilot,hasAccount=pilot?.hasAccountSession?.()===true;
+     profileAbort=new AbortController();let profile=null;
+     if(hasAccount)try{profile=await pilot.readAccountProfile(profileAbort.signal);}catch(_){}
+     if(disposed||profileAbort.signal.aborted||!reviewEligible()||JSON.stringify(readContext(true))!==fullSource)return;
+     profileAbort=null;
+     const route=Core.chooseCallService({hasAccount,profile,personal:!!issuer});
+     if(route==='insufficient'){status.textContent='燈火不足，至少需要 1,000 燈火。';return;}
+     if(route==='unavailable'){status.textContent='目前無法確認通話服務，請稍後再試。';return;}
+     if(route==='setup'){status.textContent='尚未設定通話服務，請前往「我的」設定。';return;}
+     managed=route==='hosted';let failureMessage='';
      recordId='recap-'+crypto.randomUUID();recordDate=new Date().toISOString();
      try{
-       const adapter=Core.openAIWebRTC({expectedModel:info.model,instructions:callInstructions,audio,
+       const adapter=managed?Core.hostedWebRTC({instructions:callInstructions,audio,
+         connectCall:async args=>{try{return await pilot.connectRealtimeCall(args);}catch(error){failureMessage=error?.message||'';throw error;}}}):
+         Core.openAIWebRTC({expectedModel:issuer.model,instructions:callInstructions,audio,
          getClientSecret:async({signal})=>Core.requestIssuerSecret(issuer,{signal})});
        const current=Core.createSession({adapter,consent:true,active:eligible,onEvent:reportEvent,onStatus:e=>{
          if(disposed)return;
-         if(e.status==='closed'){secret=null;review.input.value=ledger.draft();status.textContent=connectedOnce?'即時通話已停止。可選擇保存紀錄。':'未能接通，請返回後重試。';}
+         if(e.status==='closed'){review.input.value=ledger.draft();status.textContent=connectedOnce?'即時通話已停止。可選擇保存紀錄。':failureMessage||'未能接通，請返回後重試。';}
          else if(e.status==='connecting')status.textContent='正在接通…';
          else {connectedOnce=true;status.textContent=e.muted?'已靜音':'通話中';}
          sync();
@@ -131,8 +140,8 @@
        // the existing transport and reviewed story scope are confirmed.
        if(await current.start()&&eligible())current.setMuted(false);
        if(current.status==='idle')current.close('scope-changed');
-     }catch(_){secret=null;status.textContent='無法啟動即時通話，未自動重試。';}
-     finally{secret=null;sync();}
+     }catch(_){status.textContent='未能接通，請稍後再試。';}
+     finally{sync();}
    };
    const mute=btn('靜音',()=>{if(eligible())session?.setMuted(!session.muted);});
    const interrupt=btn('打斷角色',()=>{if(eligible()&&session?.interrupt())ledger.interrupt();});
