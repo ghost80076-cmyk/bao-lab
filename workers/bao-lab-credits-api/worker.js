@@ -1,6 +1,7 @@
 import { WorkerUsageSignals } from "./modules/usage-signals.js";
 import { officialAccountRoute, purgeOfficialCases } from "./modules/official-inbox.js";
 import { recoverExpiredMediaReservations } from "./modules/wallet-reservations.js";
+import { realtimeRoute } from "./modules/realtime-call-transport.js";
 
 import {
   WorkerChatInput,
@@ -426,6 +427,9 @@ export default {
           );
       }
 
+      else if (url.pathname==="/media/realtime/connect" && request.method==="POST") {
+        response=await realtimeRoute(request,env,db,context);
+      }
       else if (["/media/quote","/media/generate","/media/vision","/media/speech"].includes(url.pathname) && request.method==="POST") {
         response=await mediaRoute(request,env,db);
       }

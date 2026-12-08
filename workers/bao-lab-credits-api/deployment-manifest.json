@@ -33,6 +33,8 @@
     "modules/provider-routing.js",
     "modules/provider-transport.js",
     "modules/publication-format.js",
+    "modules/realtime-call-transport.js",
+    "modules/realtime-call-usage.js",
     "modules/request-trace.js",
     "modules/runtime-config.js",
     "modules/session-auth.js",
