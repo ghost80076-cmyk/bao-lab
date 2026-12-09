@@ -77,6 +77,11 @@ These instructions apply to Codex working in this repository. They coordinate th
 - Prefer one focused review per phase. Existing Playwright runs, screenshots, geometry records, and CI are evidence; avoid repeating equivalent audits with no distinct question.
 - Do not edit vendored upstream Skill files just to coordinate them. Keep any repo-specific cross-Skill rules here and in `.agents/skills/README.md`.
 
+## Chrome DevTools MCP 開發與驗收
+
+- 2026-12-09 維護者授權將 Chrome DevTools MCP 作為開發者工具，優先驗證網站載入、小手機、即時通話、手機操作及視覺一致性。實際執行順序、六項能力、官方 Skills、證據及環境界線見 [回歸契約的 MCP 流程](docs/pr-regression-contract.md#chrome-devtools-mcp實際瀏覽器驗收2026-12-09-維護者授權)。
+- 先讀核准產品規劃、原始參考、相關開源來源及受影響契約，再按既有 Skills 分工取得證據。每個環境須實際握手及呼叫工具；登錄設定、安裝 Skill 或 CI 通過不能替代實測。保留原有 Playwright／CI 與真機／真實通話驗收；不新增玩家端依賴、Hooks 或平行框架，不為工具驗證改玩家功能。
+
 ## Verification and execution boundaries
 
 - Keep UI changes scoped; verify relevant Chromium/Firefox/WebKit tests, desktop/mobile viewports, keyboard/focus/overlay behavior, theme contrast, and affected screenshot evidence. Report what was run; browser viewport simulation is **not** physical Android/iPhone keyboard validation.
