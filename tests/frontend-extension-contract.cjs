@@ -17,7 +17,7 @@ assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/cr
 assert(index.includes('src="js/site-ui.js?v=279"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/narrative-settings.js?v=21'), 'long instruction editor must use refreshed capacity limits');
 assert(siteUI.includes('js/google-drive-sync.js?v=7'), 'Drive reconnect identity guard must use refreshed sync script');
-assert(siteUI.includes('js/chat-tool-navigation.js?v=24'), 'tool search must use refreshed navigation');
+assert(siteUI.includes('js/chat-tool-navigation.js?v=25'), 'tool search must use refreshed navigation');
 assert(siteUI.includes('js/mobile-reading-layout.js?v=33'), 'mobile tools must use refreshed shortcuts');
 assert(siteUI.includes('js/story-control-center.js?v=17'), 'story overview must use refreshed common controls');
 assert(siteUI.includes('loadBAOScript("js/story-branches.js?v=8")'), 'reader positioning must use the refreshed branch script');
