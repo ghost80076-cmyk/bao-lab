@@ -71,6 +71,31 @@ test('opt-in launcher isolates existing stories and renders configurable phone a
   expect(text).toContain('오늘 밤에 봐');
   expect(text).toContain('KakaoTalk');
 });
+test('home shows a safe unread preview and app badge without consuming the notice',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await story(page,true);
+  await page.evaluate(()=>{
+    Chat.add('user','我繼續原本的行程。');
+    Chat.add('assistant','收到訊息。'+BAOPhoneStoryCore.OPEN+JSON.stringify({chat:[{from:'them',text:'SYNTHETIC_PRIVATE_MESSAGE_01',time:'23:45'}]})+BAOPhoneStoryCore.CLOSE);
+    App.saveStory(false);
+  });
+  await page.locator('#bao-phone-launch').click();
+  await page.locator('.bp-home-handle').click();
+  const home=page.locator('.bp-home-content');
+  expect(await page.evaluate(()=>GameState.current.phoneUI?.notifications.filter(n=>!n.read).length)).toBe(1);
+  const preview=home.locator('.bp-home-preview');
+  await expect(preview).toHaveText('收到新的手機訊息');
+  await expect(home).not.toContainText('SYNTHETIC_PRIVATE_MESSAGE_01');
+  await expect(home.locator('.bp-icon-kakao .bp-notification-badge')).toHaveText('1');
+  expect(await page.evaluate(()=>GameState.current.phoneUI.notifications.filter(n=>!n.read).length)).toBe(1);
+  await page.screenshot({path:'test-results/phone-home-unread-390.png'});
+  await preview.click();
+  await expect(page.locator('.bp-thread')).toContainText('SYNTHETIC_PRIVATE_MESSAGE_01');
+  await page.locator('.bp-home-handle').click();
+  await expect(home.locator('.bp-home-preview')).toHaveCount(0);
+  await expect(home.locator('.bp-icon-kakao .bp-notification-badge')).toHaveCount(0);
+  await expect(home.locator('.bp-notification-entry')).toHaveAttribute('aria-label','通知中心');
+});
 test('X, video call and Spotify remain purely optional interactive surfaces',async({page})=>{
   await story(page,true);
   await page.locator('#bao-phone-launch').click();

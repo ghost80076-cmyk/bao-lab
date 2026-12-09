@@ -146,15 +146,18 @@
     catch (_) { ownerState.phoneUI=before; window.BAOFeedback?.notify?.('故事儲存失敗，這次已讀狀態沒有保存。','error');return false; }
     makeLauncher();return true;
   }
-  function renderNotices(parent) {
+  function renderNotices(parent,{preview=false}={}) {
     const items=currentNotices().filter(item=>!item.read);
     if (!items.length) return;
-    const section=$('section','bp-notifications');section.setAttribute('aria-label','手機新動態');
-    section.append($('strong','','新動態 · '+items.length));
-    (page==='notifications'?items:items.slice(-6)).slice().reverse().forEach(item=>{
+    const section=preview?parent:$('section','bp-notifications');
+    if(!preview){
+      section.setAttribute('aria-label','手機新動態');
+      section.append($('strong','','新動態 · '+items.length));
+    }
+    (preview?items.slice(-1):page==='notifications'?items:items.slice(-6)).slice().reverse().forEach(item=>{
       const request=item.app==='kakao'&&Core.visibleFriendRequests(config).some(row=>'friend-request:'+row.id===item.targetId);
       const locked=!request&&item.app!=='instagram' && item.app!=='phone' && item.targetId && accessFor({app:item.app,id:item.targetId}).locked;
-      const entry=button('','notice:'+item.id,'bp-notification');
+      const entry=button('','notice:'+item.id,'bp-notification'+(preview?' bp-home-preview':''));
       const icon=$('span','bp-notification-icon');icon.append(storyHomeIcon(locked?'lock':Object.hasOwn(homeIconPaths,item.app)?item.app:'bell'));
       const missed=item.app==='phone'&&item.label==='未接來電'?incomingFor(config,ownerState).find(row=>'incoming:'+row.id===item.targetId):null;
       // Only already-visible public publications may identify their publisher
@@ -166,7 +169,7 @@
       const label=locked?'有一項鎖定內容更新':missed?missed.authorName+' 未接來電':publication?publication.authorName+' '+item.label:item.label;
       add(entry,icon,$('span','bp-notification-copy',label));section.append(entry);
     });
-    parent.append(section);
+    if(!preview)parent.append(section);
   }
   function openNotice(id) {
     const item=currentNotices().find(item=>item.id===id);
@@ -540,11 +543,13 @@
     const clockGroup=$('div','bp-home-time');
     add(clockGroup,stamp,date,clockSource);
     const top=$('div','bp-home-top');
-    const unread=currentNotices().filter(item=>!item.read).length;
+    const unreadItems=currentNotices().filter(item=>!item.read);
+    const unread=unreadItems.length;
     const notice=button('','notifications','bp-notification-entry'+(unread?' bp-notification-summary':''));
     notice.setAttribute('aria-label',unread?'查看新動態 · '+unread:'通知中心');notice.append(storyHomeIcon('bell'));
     if(unread)notice.append($('span','bp-notification-badge',String(unread)));
     add(top,brand,notice);add(content,top,clockGroup);
+    renderNotices(content,{preview:true});
 
     const grid=$('div','bp-apps');
     const apps=[
@@ -556,6 +561,13 @@
       const icon=button('','app:'+id,'bp-icon bp-icon-'+id);
       icon.setAttribute('aria-label',label);
       icon.append(storyHomeIcon(id));
+      const count=unreadItems.filter(item=>item.app===id).length;
+      if(count){
+        const badge=$('span','bp-notification-badge',String(count));
+        badge.setAttribute('aria-hidden','true');
+        icon.setAttribute('aria-description',count+' 則新動態');
+        icon.append(badge);
+      }
       add(wrap,icon,$('span','bp-app-name',label));grid.append(wrap);
     });
     content.append(grid);

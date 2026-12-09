@@ -35,6 +35,9 @@ for (const width of [390,1280]) {
     await page.waitForFunction(() => Boolean(window.BAOStudioNPCEditor && window.BAOCharacterStudio));
     await page.locator('#studio-jump-library').click();
     await page.locator('#studio-drafts .studio-draft-row button').first().click();
+    // The draft is loaded asynchronously; its editor route is restored before the library closes.
+    await expect(page.locator('#studio-status')).toContainText('已載入本機草稿');
+    await expect(page.locator('#studio-draft-library')).not.toBeVisible();
     await page.evaluate(() => BAOCharacterStudioFlow.go('people',true));
     await panel.locator('summary').click();
     await panel.getByRole('button',{name:'編輯 林曼'}).click();

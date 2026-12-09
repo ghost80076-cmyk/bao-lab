@@ -294,7 +294,7 @@ section.bp-notifications{position:relative;z-index:2;display:grid;gap:6px;margin
 .bp-home .bp-notification-summary,.bp-home .bp-inspection-entry{align-self:center;min-height:44px;width:fit-content;max-width:100%;padding:8px 18px;border-radius:999px;border:1px solid #c9a87888;background:#221c32ed;color:#f6e6c8;box-shadow:0 3px 12px #0003}
 .bp-home .bp-apps,.bp-home.bp-has-notifications .bp-apps{margin-top:auto;max-height:none;overflow:visible;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 8px;padding:10px 0 8px}
 .bp-home .bp-app-wrap{gap:7px;min-width:0}
-.bp-home .bp-icon{width:min(62px,100%);height:58px;min-height:44px;min-width:44px;border-radius:17px;border:1px solid #b8a5cf6b;background:linear-gradient(160deg,#34304c,#211f33 74%,#382a3c);color:#e8cba5;box-shadow:0 4px 12px #08081766,inset 0 1px 0 #ffffff0d;transition:transform 120ms ease,border-color 120ms ease}
+.bp-home .bp-icon{position:relative;width:min(62px,100%);height:58px;min-height:44px;min-width:44px;border-radius:17px;border:1px solid #b8a5cf6b;background:linear-gradient(160deg,#34304c,#211f33 74%,#382a3c);color:#e8cba5;box-shadow:0 4px 12px #08081766,inset 0 1px 0 #ffffff0d;transition:transform 120ms ease,border-color 120ms ease}
 .bp-home .bp-icon svg{width:27px;height:27px;flex:none}
 .bp-home .bp-icon:active{transform:scale(.96)}
 .bp-home .bp-icon:focus-visible,.bp-home .bp-notification-summary:focus-visible,.bp-home .bp-inspection-entry:focus-visible,.bp-home-details summary:focus-visible{outline:2px solid var(--yoru-lantern-bright,#e2b66d);outline-offset:3px}
@@ -368,6 +368,9 @@ section.bp-notifications{position:relative;z-index:2;display:grid;gap:6px;margin
 .bp-notification-icon{flex:0 0 34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#484158;color:#e8d9f3}
 .bp-notification-icon svg{width:19px;height:19px}
 .bp-notification-copy{min-width:0;overflow-wrap:anywhere;line-height:1.5}
+.bp-home .bp-home-preview{width:100%;min-height:54px;max-width:100%;background:#28233cdd;border:1px solid #b8a5cf55;color:#f6e6c8;box-shadow:0 3px 12px #08081744;touch-action:manipulation}
+.bp-home .bp-home-preview .bp-notification-icon{background:#3c3049;color:#e8cba5}
+.bp-home .bp-home-preview:focus-visible{outline:2px solid var(--yoru-lantern-bright,#e2b66d);outline-offset:3px}
 .bp-native-app{background:var(--bp-native-bg);color:var(--bp-native-text);padding:44px 16px max(60px,calc(44px + env(safe-area-inset-bottom)));scrollbar-width:thin;overscroll-behavior:contain}
 .bp-native-app:not(.bp-chat-page)>.bp-app-header{position:sticky;top:-44px;z-index:3;background:var(--bp-native-panel);margin:0 -16px 12px;padding:0 8px;min-height:52px;border-bottom:1px solid var(--bp-native-line)}
 .bp-native-app:not(.bp-chat-page)>.bp-app-header>strong{flex:1;min-width:0;text-align:center;margin-right:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
