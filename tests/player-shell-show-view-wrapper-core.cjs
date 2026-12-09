@@ -10,8 +10,17 @@ assert.ok(match, "playerShellViewWrapper must remain directly testable");
 const calls = [];
 const context = {
   personalLaunchEpoch: 0,
+  personalClockTimer: null,
   dismissNavigationSurfaces() { calls.push("dismiss"); },
   refreshMeView() { calls.push("refresh-me"); },
+  refreshPersonalClock() { calls.push("clock"); },
+  setInterval(callback,delay) {
+    assert.equal(callback,context.refreshPersonalClock);
+    assert.equal(delay,15000);
+    calls.push("start-clock");
+    return 7;
+  },
+  clearInterval(timer) { assert.equal(timer,7);calls.push("stop-clock"); },
   decorateDetail() { calls.push("decorate-detail"); },
   syncNavigation(view) { calls.push("sync-nav:" + view); },
   requestAnimationFrame(callback) {
@@ -40,10 +49,12 @@ let result = wrapper(
 );
 assert.equal(result, "me-result");
 assert.equal(context.personalLaunchEpoch, 1, "navigation invalidates pending personal launches");
+assert.equal(context.personalClockTimer,7);
 assert.deepEqual(calls, [
   "dismiss",
   ["view", "me", "extra"],
   "refresh-me",
+  "start-clock",
   "sync-nav:me",
   "raf",
   "mobile-sync"
@@ -59,9 +70,11 @@ result = wrapper(
 );
 assert.equal(result, "detail-result");
 assert.equal(context.personalLaunchEpoch, 2);
+assert.equal(context.personalClockTimer,null,"leaving My stops its clock");
 assert.deepEqual(calls, [
   "dismiss",
   ["view", "detail"],
+  "stop-clock",
   "raf",
   "decorate-detail",
   "sync-nav:detail",
