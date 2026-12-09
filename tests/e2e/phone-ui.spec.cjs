@@ -75,11 +75,14 @@ test('home shows a safe unread preview and app badge without consuming the notic
   await page.setViewportSize({width:390,height:844});
   await story(page,true);
   await page.evaluate(()=>{
+    Chat.add('user','我繼續原本的行程。');
     Chat.add('assistant','收到訊息。'+BAOPhoneStoryCore.OPEN+JSON.stringify({chat:[{from:'them',text:'SYNTHETIC_PRIVATE_MESSAGE_01',time:'23:45'}]})+BAOPhoneStoryCore.CLOSE);
+    App.saveStory(false);
   });
   await page.locator('#bao-phone-launch').click();
   await page.locator('.bp-home-handle').click();
   const home=page.locator('.bp-home-content');
+  expect(await page.evaluate(()=>GameState.current.phoneUI?.notifications.filter(n=>!n.read).length)).toBe(1);
   const preview=home.locator('.bp-home-preview');
   await expect(preview).toHaveText('收到新的手機訊息');
   await expect(home).not.toContainText('SYNTHETIC_PRIVATE_MESSAGE_01');
