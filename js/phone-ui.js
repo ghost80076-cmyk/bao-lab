@@ -20,7 +20,11 @@
   function rememberDrafts(){
     root?.querySelectorAll('textarea[data-phone-draft-key]').forEach(input=>{
       const key=input.dataset.phoneDraftKey;
-      if(input.value)textDrafts.set(key,input.value);else textDrafts.delete(key);
+      const anonymous=input.form?.elements.namedItem('anonymous')?.checked===true;
+      const previous=textDrafts.get(key);
+      if(input.value||anonymous){
+        if(previous?.text!==input.value||previous?.anonymous!==anonymous)textDrafts.set(key,{text:input.value,anonymous});
+      }else textDrafts.delete(key);
     });
     while(textDrafts.size>31)textDrafts.delete(textDrafts.keys().next().value);
   }
@@ -494,8 +498,10 @@
     screen.querySelectorAll('form[data-phone-form] textarea[name=text]').forEach(input=>{
       input.dataset.phoneDraftKey=draftScope;
       const draft=textDrafts.get(draftScope);
-      if(draft){input.value=draft;input.dispatchEvent(new Event('input'));}
+      const anonymous=input.form?.elements.namedItem('anonymous');
+      if(draft){input.value=draft.text;if(anonymous)anonymous.checked=draft.anonymous;input.dispatchEvent(new Event('input'));}
       input.addEventListener('input',rememberDrafts);
+      anonymous?.addEventListener('change',rememberDrafts);
     });
     restoreReading();
     updateClock();
@@ -1936,13 +1942,16 @@
     // story composer's draft is a different interaction, never a transport.
     const draftInput=root?.querySelector('textarea[data-phone-draft-key]');
     const draftKey=draftInput?.dataset.phoneDraftKey;
+    const submittedDraft=textDrafts.get(draftKey);
     const draftState=ownerState,draftCharacter=ownerCharacter;
     const send=async()=>{
       const before=Chat.messages.at(-1)?.id;
       const result=await (dm?.image ? App.sendMessage() : App.sendMessage(undefined,{kind:'phone',text:nextText}));
       if(GameState.current===draftState&&App.activeCharacter===draftCharacter&&Chat.messages.at(-1)?.role==='assistant'&&Chat.messages.at(-1).id!==before){
-        if(draftInput?.isConnected&&draftInput.value.trim()===text.trim())draftInput.value='';
-        textDrafts.delete(draftKey);
+        if(textDrafts.get(draftKey)===submittedDraft){
+          if(draftInput?.isConnected&&draftInput.value.trim()===text.trim())draftInput.value='';
+          textDrafts.delete(draftKey);
+        }
       }
       return result;
     };

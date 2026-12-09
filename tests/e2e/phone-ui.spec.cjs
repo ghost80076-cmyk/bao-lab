@@ -954,3 +954,27 @@ test('the platform private space has a live clock and reuses its services and ap
   await expect(page.locator('[data-bao-personal-clock]')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('an X recipient draft retains its explicit anonymous choice without sending or crossing stories',async({page})=>{
+  await continuityStory(page);
+  const openX=async()=>{
+    await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+    await page.getByRole('button',{name:'X',exact:true}).click();
+    await page.locator('[data-phone-action="x-post:public-lin"]').click();
+  };
+  await openX();
+  await page.getByRole('textbox',{name:'回覆 X 貼文'}).fill('只以小號保留這句話');
+  await page.getByRole('checkbox',{name:'以匿名小號留言（只送文字）'}).check();
+  await page.getByRole('button',{name:'返回',exact:true}).click();
+  await page.locator('[data-phone-action="x-post:public-lin"]').click();
+  await expect(page.getByRole('textbox',{name:'回覆 X 貼文'})).toHaveValue('只以小號保留這句話');
+  await expect(page.getByRole('checkbox',{name:'以匿名小號留言（只送文字）'})).toBeChecked();
+  await page.getByRole('button',{name:'關閉手機'}).click();await openX();
+  await expect(page.getByRole('checkbox',{name:'以匿名小號留言（只送文字）'})).toBeChecked();
+  expect(await page.evaluate(()=>window.__requests.length)).toBe(0);
+  await page.getByRole('button',{name:'關閉手機'}).click();
+  await page.evaluate(()=>{GameState.current=structuredClone(GameState.current);BAOPhoneUI.refresh();});
+  await openX();
+  await expect(page.getByRole('textbox',{name:'回覆 X 貼文'})).toHaveValue('');
+  await expect(page.getByRole('checkbox',{name:'以匿名小號留言（只送文字）'})).not.toBeChecked();
+});
