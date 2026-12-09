@@ -12,9 +12,22 @@
   const backgroundInert = new Map();
   let prevFocus = null, selfDragging = null, activeThread = '';
   let ownerState=null, ownerCharacter=null, eventNotice='';
-  // Reading position is local to this open overlay and exact recipient set.
+  // Reading positions and drafts are local to the current story and exact recipient set.
   // Never serialize it into story state or carry it across chapters/works.
   const readingPositions=new Map();
+  const textDrafts=new Map();
+  let cacheState=null,cacheCharacter=null;
+  function rememberDrafts(){
+    root?.querySelectorAll('textarea[data-phone-draft-key]').forEach(input=>{
+      const key=input.dataset.phoneDraftKey;
+      const anonymous=input.form?.elements.namedItem('anonymous')?.checked===true;
+      const previous=textDrafts.get(key);
+      if(input.value||anonymous){
+        if(previous?.text!==input.value||previous?.anonymous!==anonymous)textDrafts.set(key,{text:input.value,anonymous});
+      }else textDrafts.delete(key);
+    });
+    while(textDrafts.size>31)textDrafts.delete(textDrafts.keys().next().value);
+  }
   let readingThread=null;
   const HISTORY_PAGE_SIZE=50;
   let previousView='', revealedKind='', xAccountReturn='', inspectionReturn='';
@@ -64,15 +77,16 @@
   function ownerAvatar() {
     const persona=ownerState?.config?.persona;
     const name=ownerName();
-    if(!name || name!==String(persona?.name||'').trim() ||
-      config.contacts.some(contact=>contact.name.trim()===name) ||
+    if(!name)return '';
+    if(name!==String(persona?.name||'').trim())return contactAvatar(name,true);
+    if(config.contacts.some(contact=>contact.name.trim()===name) ||
       config.contactName.trim()===name || config.instagram.callerName.trim()===name)return '';
     const actor=(window.BAOAvatarChat?.people?.()||[]).find(item=>item.id==='player'&&item.name===name);
     return Core.media(actor?.avatar||persona?.avatar);
   }
-  function contactAvatar(contactName=displayName()) {
+  function contactAvatar(contactName=displayName(),forOwner=false) {
     const name=String(contactName||'').trim();
-    if(!name || name===ownerName())return '';
+    if(!name || !forOwner&&name===ownerName())return '';
     const matches=config.contacts.filter(contact=>contact.name.trim()===name);
     if(matches.length>1)return '';
     if(matches.length===1 && matches[0].avatar)return matches[0].avatar;
@@ -292,7 +306,7 @@
     playing = false; position = 0; trackIndex = -1; expanded = false;
   }
   function close() {
-    readingThread?.cleanup?.();readingThread=null;readingPositions.clear();previousView='';revealedKind='';xAccountReturn='';inspectionReturn='';
+    rememberDrafts();rememberReading();previousView='';revealedKind='';xAccountReturn='';inspectionReturn='';
     xDraftScope='';
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
     voicePanel?.cleanup();voicePanel=null;
@@ -313,6 +327,7 @@
     close(); config = phoneSource();
     if (!config) return;
     ownerState=window.GameState?.current;ownerCharacter=App.activeCharacter;eventNotice=Puzzles?.validate(config).length?'這份作品的手機機關設定有誤，請作者檢查條件與引用。':'';
+    if(cacheState!==ownerState||cacheCharacter!==ownerCharacter){readingPositions.clear();textDrafts.clear();cacheState=ownerState;cacheCharacter=ownerCharacter;}
     prevFocus = document.activeElement; page = 'lock'; subpage = ''; activeThread = '';
     const overlay = $('div', 'bao-phone-overlay');
     overlay.id = 'bao-phone-stage';
@@ -456,6 +471,7 @@
   }
   function handle() { const node=button('', 'home', 'bp-home-handle');node.setAttribute('aria-label',page==='lock'?'解鎖手機':'返回手機桌面');return node; }
   function render() {
+    rememberDrafts();
     rememberReading();
     xDraftScope='';
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
@@ -477,6 +493,16 @@
     root.querySelector('.bp-event-notice')?.remove();
     if(eventNotice){const notice=$('div','bp-event-notice'+(page==='kakao' && subpage==='chat'?' bp-chat-notice':''));notice.setAttribute('role','status');
       const dismiss=button('×','dismiss-notice');dismiss.setAttribute('aria-label','關閉手機通知');add(notice,$('span','',eventNotice),dismiss);root.querySelector('.bp-frame').append(notice);}
+    const storyScope=window.BAOStoryLibrary?.refs?.()||{};
+    const draftScope=JSON.stringify([storyScope.storyId,storyScope.chapterId,config.userName,config.twitterHandle,page,subpage,activeThread,selectedThread()?.participants||[]]);
+    screen.querySelectorAll('form[data-phone-form] textarea[name=text]').forEach(input=>{
+      input.dataset.phoneDraftKey=draftScope;
+      const draft=textDrafts.get(draftScope);
+      const anonymous=input.form?.elements.namedItem('anonymous');
+      if(draft){input.value=draft.text;if(anonymous)anonymous.checked=draft.anonymous;input.dispatchEvent(new Event('input'));}
+      input.addEventListener('input',rememberDrafts);
+      anonymous?.addEventListener('change',rememberDrafts);
+    });
     restoreReading();
     updateClock();
     if (!clock) clock=window.setInterval(updateClock,1000);
@@ -1237,7 +1263,7 @@
           const friend=button('', 'thread:'+index,'bp-friend');
           const contact=thread.participants.length===1?config.contacts.find(item=>item.id===thread.participants[0]):null;
           const last=locked?null:thread.messages.at(-1);
-          add(friend,image(locked?'':contact?.avatar,'bp-friend-avatar',thread.participants.length>1?'群':threadName(thread).slice(0,1)),
+          add(friend,image(locked?'':contact?.avatar||contactAvatar(contact?.name||''),'bp-friend-avatar',thread.participants.length>1?'群':threadName(thread).slice(0,1)),
             add($('span','bp-track-meta'),$('strong','',threadName(thread)),
               $('small','bp-muted',locked?'已鎖定':last?.kind==='voice'?'語音訊息':last?.text||'尚無訊息')),$('small','bp-list-time',last?.time||''));
           area.append(friend);
@@ -1832,7 +1858,7 @@
     if (App.__requestPending || phoneSending) { window.BAOFeedback?.notify?.('故事仍在回覆中，請稍後再傳送。','error');return; }
     const composer=document.getElementById('user-input');
     if (!composer) return;
-    if (composer.value.trim() && !window.confirm('目前故事輸入框有尚未送出的內容，要用手機訊息取代嗎？')) return;
+    if (dm?.image && composer.value.trim() && !window.confirm('目前故事輸入框有尚未送出的內容，要用手機訊息取代嗎？')) return;
     if(window.BAOStoryNativeTurn?.hasDraft?.()){(dm?.error || window.alert)('故事輸入框已有待送音訊，請先處理，以免傳錯對象。');return;}
     if(window.BAOStoryImages?.hasDraft?.()){(dm?.error || window.alert)('故事輸入框已有待送照片，請先處理，以免傳錯對象。');return;}
     let xPrefix='';
@@ -1912,7 +1938,24 @@
         window.BAOStoryImages.stagePhoneImage(dm.image,{text:nextText,valid});
       }catch(error){dm.error(error.message);return;}
     }
-    composer.value=nextText;
+    // Text actions use the existing story request lifecycle directly. The
+    // story composer's draft is a different interaction, never a transport.
+    const draftInput=root?.querySelector('textarea[data-phone-draft-key]');
+    const draftKey=draftInput?.dataset.phoneDraftKey;
+    const submittedDraft=textDrafts.get(draftKey);
+    const draftState=ownerState,draftCharacter=ownerCharacter;
+    const send=async()=>{
+      const before=Chat.messages.at(-1)?.id;
+      const result=await (dm?.image ? App.sendMessage() : App.sendMessage(undefined,{kind:'phone',text:nextText}));
+      if(GameState.current===draftState&&App.activeCharacter===draftCharacter&&Chat.messages.at(-1)?.role==='assistant'&&Chat.messages.at(-1).id!==before){
+        if(textDrafts.get(draftKey)===submittedDraft){
+          if(draftInput?.isConnected&&draftInput.value.trim()===text.trim())draftInput.value='';
+          textDrafts.delete(draftKey);
+        }
+      }
+      return result;
+    };
+    if(dm?.image)composer.value=nextText;
     if(medium==='KakaoTalk'&&!dm?.image){
       const input=root?.querySelector('.bp-composer textarea[name=text]'),thread=root?.querySelector('.bp-thread');
       const state=ownerState,card=ownerCharacter,threadId=activeThread;
@@ -1928,14 +1971,13 @@
         if(Chat.messages.at(-1)?.role==='assistant'&&Chat.messages.at(-1).id!==before){config=phoneSource();render();return;}
         bubble.remove();if(input?.isConnected){input.disabled=false;if(!input.value)input.value=text;input.dispatchEvent(new Event('input'));}
         if(submit?.isConnected)submit.disabled=false;
-        if(composer.value===nextText)composer.value='';
         dm?.error('未完成回覆，訊息已保留，可再次傳送。');
       };
-      void Promise.resolve().then(()=>App.sendMessage()).then(finish,finish);
+      void Promise.resolve().then(send).then(finish,finish);
     }else if(dm){
       const before=Chat.messages.at(-1)?.id;
       dm.error(dm.x?'等待公開貼文回覆…':dm.group?'等待群聊回覆…':'等待私訊回覆…');
-      void Promise.resolve(App.sendMessage()).finally(()=>{
+      void Promise.resolve(send()).finally(()=>{
         if(!dm.current())return;
         if(Chat.messages.at(-1)?.role==='assistant' && Chat.messages.at(-1).id!==before){
           if(medium==='X'&&!post&&subpage==='compose')subpage='';
@@ -1946,7 +1988,7 @@
       });
     }else{
       close();
-      void App.sendMessage();
+      void send();
     }
   }
   function onSubmit(e) {

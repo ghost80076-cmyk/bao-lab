@@ -270,8 +270,8 @@ test('X renders separate NPC accounts and a reply thread, and routes player repl
   expect(read.prompt).toContain('目擊者（@witness）：我看到校慶舞台上的衝突');
   expect(read.prompt).toContain('"authorHandle":"@witness"');
   expect(read.prompt).not.toContain('我聽說的版本不一樣');
-  await page.evaluate(()=>{window.__xSent=[];App.sendMessage=()=>{
-    window.__xSent.push(document.getElementById('user-input').value);
+  await page.evaluate(()=>{window.__xSent=[];App.sendMessage=(_ticket,phoneTurn)=>{
+    window.__xSent.push(phoneTurn?.text||document.getElementById('user-input').value);
   };});
   await page.locator('[data-phone-form="x-reply"] textarea').fill('我也在現場');
   await page.locator('[data-phone-form="x-reply"] button[type=submit]').click();
@@ -697,9 +697,9 @@ test('public text replies and root posts use explicit X intent without media hel
     App.saveStory(false);
     window.BAOPhoneDMPhotos=undefined;
     window.__publicTextSends=[];
-    App.sendMessage=()=>{
+    App.sendMessage=(_ticket,phoneTurn)=>{
       const input=document.getElementById('user-input');
-      const text=input.value;
+      const text=phoneTurn?.text||input.value;
       window.__publicTextSends.push(text);
       input.value='';
       Chat.add('user',text);
@@ -1044,8 +1044,8 @@ test('player can explicitly reply with a story-only anonymous account and reuse 
     App.saveStory(false);window.__aliasBefore=structuredClone(Storage.loadStory());
     window.BAOPhoneDMPhotos=undefined;
     window.__aliasSends=[];
-    App.sendMessage=()=>{
-      const input=document.getElementById('user-input'),text=input.value;
+    App.sendMessage=(_ticket,phoneTurn)=>{
+      const input=document.getElementById('user-input'),text=phoneTurn?.text||input.value;
       window.__aliasSends.push(text);input.value='';
       Chat.add('user',text);Chat.add('assistant','小夏稍後才查看公開留言。');App.saveStory(false);
     };
@@ -1169,7 +1169,7 @@ test('public Instagram story notifies on the lock screen and only explicit viewi
   await expect(page.getByRole('button',{name:'林曼的限時動態',exact:true})).toBeVisible();
   await page.screenshot({path:'test-results/phone-ig-home-1280.png'});
   await page.getByRole('button',{name:'林曼的限時動態',exact:true}).click();
-  await page.evaluate(()=>{window.__igSend='';App.sendMessage=()=>{window.__igSend=document.getElementById('user-input').value;};});
+  await page.evaluate(()=>{window.__igSend='';App.sendMessage=(_ticket,phoneTurn)=>{window.__igSend=phoneTurn?.text||document.getElementById('user-input').value;};});
   await page.getByRole('textbox',{name:'限動私人回覆'}).fill('晚安');
   await page.locator('.bp-ig-story-reply button').click();
   expect(await page.evaluate(()=>window.__igSend)).toBe('【Instagram｜限動回覆：["ig-rain","林曼","林曼"]】晚安');
@@ -1311,8 +1311,8 @@ test('friend requests stay on the existing phone and only explicit choices estab
     Chat.add('assistant',rows.map(r=>r.quote).join('')+OPEN+JSON.stringify({friendRequests:rows,contacts:[{id:'friend-a',name:'阿青'}]})+CLOSE);
     App.saveStory(false);
     window.__friendSends=[];
-    App.sendMessage=async()=>{
-      const input=document.getElementById('user-input'),content=input.value;input.value='';
+    App.sendMessage=async(_ticket,phoneTurn)=>{
+      const input=document.getElementById('user-input'),content=phoneTurn?.text||input.value;if(!phoneTurn)input.value='';
       window.__friendSends.push(content);
       Chat.add('user',content);Chat.add('assistant','手機上的選擇已完成。');App.saveStory(false);
     };
@@ -1454,7 +1454,7 @@ test('Instagram public comments use the existing story action and remain on the 
    const row={id:'comment-post',authorId:'林曼',authorName:'林曼',visibility:'public',text:'街景',quote:'林曼公開發布貼文。'};
    Chat.add('assistant',row.quote+OPEN+JSON.stringify({igPosts:[row]})+CLOSE);App.saveStory(false);
    window.__igCommentSends=0;
-   App.sendMessage=async()=>{const input=document.getElementById('user-input'),content=input.value;input.value='';window.__igCommentSends++;Chat.add('user',content);Chat.add('assistant','她看見了留言。');App.saveStory(false);};
+   App.sendMessage=async(_ticket,phoneTurn)=>{const input=document.getElementById('user-input'),content=phoneTurn?.text||input.value;if(!phoneTurn)input.value='';window.__igCommentSends++;Chat.add('user',content);Chat.add('assistant','她看見了留言。');App.saveStory(false);};
  },{OPEN,CLOSE});
  await page.locator('#bao-phone-launch').click();
  await page.locator('.bp-notification').filter({hasText:'有新的 Instagram 貼文'}).click();
@@ -1638,7 +1638,7 @@ test('mixed Instagram comments stay in story order across phone reopening',async
    const first={id:'first-comment',postId:post.id,authorId:'林曼',authorName:'林曼',text:'第一則留言',quote:'林曼在林曼的公開貼文留言。'};
    Chat.add('assistant',first.quote+OPEN+JSON.stringify({igNpcComments:[first]})+CLOSE);App.saveStory(false);
    window.__orderSends=0;
-   App.sendMessage=async()=>{const input=document.getElementById('user-input'),content=input.value;input.value='';window.__orderSends++;Chat.add('user',content);const next={...first,id:'last-comment',text:'第三則留言'};Chat.add('assistant',next.quote+OPEN+JSON.stringify({igNpcComments:[next]})+CLOSE);App.saveStory(false);};
+   App.sendMessage=async(_ticket,phoneTurn)=>{const input=document.getElementById('user-input'),content=phoneTurn?.text||input.value;if(!phoneTurn)input.value='';window.__orderSends++;Chat.add('user',content);const next={...first,id:'last-comment',text:'第三則留言'};Chat.add('assistant',next.quote+OPEN+JSON.stringify({igNpcComments:[next]})+CLOSE);App.saveStory(false);};
  },{OPEN,CLOSE});
  await page.locator('#bao-phone-launch').click();
  await page.locator('.bp-notification').filter({hasText:'Instagram 有新留言'}).click();

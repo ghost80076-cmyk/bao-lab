@@ -151,7 +151,7 @@
       bubble.innerHTML = BAOChatMarkup.sanitize(content);
       bubble.classList.add("authored-rich-message");
     } else {
-      bubble.innerHTML = App.formatMessage(content) + (window.BAOStoryImages?.html?.(message.storyImage) || "");
+      bubble.innerHTML = (message.role === 'user' ? App.renderStoryMessage(content,'user') : App.formatMessage(content)) + (window.BAOStoryImages?.html?.(message.storyImage) || "");
       bubble.classList.remove("authored-rich-message");
     }
   };
@@ -514,7 +514,7 @@
     tools.querySelector("[data-inspire]").onclick = event => generateInspirations(index, event.currentTarget);
     tools.querySelector("[data-copy]").onclick = async event => {
       const button = event.currentTarget;
-      await clipboard(message.content);
+      await clipboard(message.role==='user' ? (window.BAOPhoneStoryBridge?.userDisplayText(message.content)??message.content) : message.content);
       const before = button.textContent;
       button.textContent = "已複製";
       setTimeout(() => { button.textContent = before; }, 900);

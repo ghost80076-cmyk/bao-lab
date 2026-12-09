@@ -54,6 +54,9 @@
 | 角色與故事優先、工具退居次要 | [視覺方向](docs/yorubay-visual-direction-audit.md)、[夜幕典藏](design/night-reading-room.md) |
 | 沿用互動與狀態責任，再精修外觀 | [AGENTS.md](AGENTS.md)、[首次 Skill 應用](docs/audits/skill-871-873-first-use-2026-10-30.md) |
 | 不因改版增加重複設定、步驟或工程用詞 | [YoruOS 路線圖](docs/yoruos-platform-ecosystem-roadmap.md)、[玩家介面](docs/player-ui-v2.md)；2026-12-03 維護者再次確認 |
+| 平台「我的」、故事手機、即時通話分別呈現 | 2026-12-09 維護者明示：平台私人空間採夜紫暖金與港灣情境；故事手機保留作者桌布、App 與世界設定；通話沿用直接撥號、接聽與掛斷 |
+
+平台「我的」使用獨立的 `assets/personal-harbor-night.webp` 情境桌布（依核准視覺方向生成，1024 × 1536，約 97 KB）；時間、日期與既有 App 入口由程式呈現，不把概念圖當作固定介面，也不套用到作者的故事手機。
 
 ## 參考資料與畫面對齊（2026-12-03 維護者確認）
 

@@ -132,6 +132,22 @@ assert.equal(
   assert.equal(App.__requestPending, false);
   BAOCreditsPilot.ready = false;
 
+  // A Phone text turn has its own input; an empty story composer must not
+  // bypass the shared lock or cancellation (including Hosted account sends).
+  App.config.api.key = 'TEST-KEY';
+  input.value = '';
+  const phoneTurn={kind:'phone',text:'phone recipient fixture'};
+  const phoneCallsBefore=sendCalls;
+  const phonePending=App.sendMessage(undefined,phoneTurn);
+  await Promise.resolve();
+  await App.sendMessage(undefined,phoneTurn);
+  assert.equal(sendCalls,phoneCallsBefore+1);
+  assert.equal(App.__requestPending,true);
+  assert.equal(input.value,'');
+  assert.equal(App.cancelGeneration(),true);
+  await assert.rejects(phonePending,{name:'AbortError'});
+  assert.equal(App.__requestPending,false);
+
   // exitChat must cancel an active request before leaving the story.
   baseMode = "abortable";
   App.config.api.key = "TEST-KEY";

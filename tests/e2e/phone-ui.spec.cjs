@@ -62,7 +62,7 @@ test('opt-in launcher isolates existing stories and renders configurable phone a
   await page.locator('.bp-friend').last().click();
   await expect(page.locator('.bp-thread')).toContainText('안녕 <script>alert(1)</script>');
   await expect(page.locator('.bp-thread script')).toHaveCount(0);
-  await page.evaluate(()=>{window.__phoneSendText='';App.sendMessage=()=>{window.__phoneSendText=document.getElementById('user-input').value;};});
+  await page.evaluate(()=>{window.__phoneSendText='';App.sendMessage=(_ticket,phoneTurn)=>{window.__phoneSendText=phoneTurn?.text||document.getElementById('user-input').value;};});
   await page.locator('.bp-composer textarea').fill('오늘 밤에 봐');
   await page.locator('.bp-composer button[type=submit]').click();
   await expect(page.locator('.bao-phone-overlay')).toBeVisible();
@@ -326,7 +326,7 @@ for (const width of [320,1280]) test(`multiple chat recipients, documents and st
     });
     // Invalid media is removed by the adapter; use a valid inline bitmap for the actual picture.
     App.activeCharacter.phone_ui.photos=[{id:'rain',src:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6e7sAAAAASUVORK5CYII=',title:'雨港照片',caption:'收到的雨景'}];
-    window.__phoneSendText='';App.sendMessage=()=>{window.__phoneSendText=document.getElementById('user-input').value;};
+    window.__phoneSendText='';App.sendMessage=(_ticket,phoneTurn)=>{window.__phoneSendText=phoneTurn?.text||document.getElementById('user-input').value;};
   });
   await page.locator('#bao-phone-launch').click();
   await expect(page.locator('.bp-lock-clock')).toHaveText('23:17');
@@ -454,7 +454,7 @@ for(const width of [320,390,1440])test('long Phone threads preserve separate rea
   expect(Math.abs((await metrics()).top-groupSaved)).toBeLessThanOrEqual(2);
   await page.getByRole('button',{name:'關閉手機'}).click();
   await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();
-  const reopened=await open('A 私訊');expect(reopened.max-reopened.top).toBeLessThanOrEqual(24);
+  await open('A 私訊',150);expect(Math.abs((await metrics()).top-saved)).toBeLessThanOrEqual(2);
 });
 
 
@@ -800,9 +800,9 @@ test('phone multiline text and every accepted reply remain inside the conversati
     App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,contactName:'A',apps:['kakao'],storyTime:'23:17'});
     GameState.current.time='23:44';
     window.__phoneSent=0;
-    App.sendMessage=async()=>{
+    App.sendMessage=async(_ticket,phoneTurn)=>{
       const input=document.getElementById('user-input');
-      Chat.add('user',input.value);input.value='';window.__phoneSent++;
+      Chat.add('user',phoneTurn?.text||input.value);if(!phoneTurn)input.value='';window.__phoneSent++;
       await new Promise(resolve=>setTimeout(resolve,120));
       Chat.add('assistant','回覆'+BAOPhoneStoryCore.OPEN+JSON.stringify({chat:Array.from({length:8},(_,i)=>({from:'them',text:'回覆 '+(i+1),time:'23:44'}))})+BAOPhoneStoryCore.CLOSE);
     };
@@ -870,4 +870,111 @@ test('phone and story share selected history without reinjecting verified phone 
   expect(result.secondCount).toEqual([1,1]);
   expect(result.secondLimited).toEqual([true,true]);
   expect(result.unchanged).toBe(true);
+});
+
+
+async function continuityStory(page){
+  await page.goto('/');
+  await page.waitForFunction(()=>window.BAOPhoneStoryBridge&&window.BAOPlayerShellV2&&App.prompts?.world);
+  await page.evaluate(()=>{
+    App.activeCharacter=CharacterEngine.normalize({id:'continuity-fixture',name:'港灣故事',system_prompt:'合成驗收',greeting:'窗外的雨還沒有停。',
+      phone_ui:{enabled:true,userName:'小夏',contactName:'林曼',storyTime:'22:47',storyDate:'故事中的星期五',apps:['kakao','x','instagram','phone'],
+        contacts:[{id:'lin',name:'林曼',avatar:'assets/bao-bun.svg'}],
+        threads:[{id:'private-lin',name:'林曼',participants:['lin'],messages:Array.from({length:16},(_,i)=>({from:'them',senderId:'lin',text:'在港邊等你 '+i,time:'22:40'}))}],tweets:[{id:'public-lin',authorId:'lin',authorName:'林曼',text:'雨停後一起散步。'}]}});
+    App.config={narrativeMode:'world',displayMode:'text',persona:{name:'小夏',avatar:'assets/bao-mark.svg'},api:{model:'mock',baseUrl:'https://example.invalid',key:'synthetic'},memory:{mode:'rounds',maxRounds:20,maxContext:32000,cache:false}};
+    GameState.create(App.activeCharacter,App.config);Chat.reset();Chat.add('assistant','窗外的雨還沒有停。');
+    window.__requests=[];window.__failPhone=false;
+    API.send=async(config,messages)=>{
+      window.__requests.push(messages);
+      if(window.__failPhone)throw new Error('測試斷線');
+      await new Promise(resolve=>setTimeout(resolve,90));
+      return {text:'林曼回覆：「我也到了。」'+BAOPhoneStoryCore.OPEN+JSON.stringify({threads:[{id:'private-lin',messages:[{from:'them',senderId:'lin',text:'我也到了。',time:'22:48'}]}]})+BAOPhoneStoryCore.CLOSE,usage:{}};
+    };
+    App.renderChatShell(false);App.showView('chat');
+  });
+}
+async function continuityChat(page){
+  await page.locator('#bao-phone-launch').click();
+  await page.locator('.bp-home-handle').click();
+  await page.locator('.bp-icon-kakao').click();
+  await page.locator('[data-phone-action^="thread:"]').click();
+}
+for(const width of [320,390,1280])test(`phone text preserves the parallel story draft, recipient and saved history at ${width}`,async({page})=>{
+  await page.setViewportSize({width,height:900});await continuityStory(page);
+  const storyDraft=width===320?'':'我仍然看著窗外，還沒決定下一步。';
+  await page.locator('#user-input').fill(storyDraft);
+  await continuityChat(page);
+  const input=page.getByRole('textbox',{name:'手機訊息'});
+  await input.fill('我到了。');await page.getByRole('button',{name:'傳送訊息',exact:true}).click();
+  await expect(page.locator('.bp-thread')).toContainText('我也到了。');
+  await expect(page.locator('#user-input')).toHaveValue(storyDraft);
+  const evidence=await page.evaluate(()=>({history:Chat.messages.filter(m=>m.role==='user').map(m=>m.content),phone:GameState.current.phoneUI,
+    rendered:document.querySelector('#chat-stream').textContent,saved:Storage.loadStory()?.messages}));
+  expect(evidence.history).toHaveLength(1);expect(evidence.history[0]).toContain('聊天室 ID：private-lin');
+  expect(evidence.phone.threads[0].messages.some(m=>m.from==='me'&&m.text==='我到了。')).toBe(true);
+  expect(evidence.rendered).toContain('KakaoTalk：我到了。');expect(evidence.rendered).not.toContain('private-lin');
+  await page.locator('.bp-home-handle').click();await page.locator('.bp-close').click();
+  await page.evaluate(()=>App.renderChatShell(false));
+  await expect(page.locator('#chat-stream')).not.toContainText('private-lin');
+});
+test('failed phone sends recover in the phone without exposing protocol or replacing a story draft',async({page})=>{
+  await continuityStory(page);await page.locator('#user-input').fill('原正文草稿');await continuityChat(page);
+  await page.evaluate(()=>window.__failPhone=true);
+  await page.getByRole('textbox',{name:'手機訊息'}).fill('晚一點見。');
+  await page.getByRole('button',{name:'傳送訊息',exact:true}).click();
+  await expect(page.getByRole('textbox',{name:'手機訊息'})).toHaveValue('晚一點見。');
+  await expect(page.locator('#user-input')).toHaveValue('原正文草稿');
+  await expect(page.locator('#chat-stream')).not.toContainText('private-lin');
+  expect(await page.evaluate(()=>App.__requestPending)).toBe(false);
+  await page.evaluate(()=>window.__failPhone=false);
+  await page.getByRole('button',{name:'傳送訊息',exact:true}).click();
+  await expect(page.locator('.bp-thread')).toContainText('我也到了。');
+  expect(await page.evaluate(()=>Chat.messages.filter(m=>m.role==='user').length)).toBe(1);
+});
+test('phone reading and recipient draft survive a return to the same story, never another story',async({page})=>{
+  await page.setViewportSize({width:390,height:844});await continuityStory(page);await continuityChat(page);
+  await page.getByRole('textbox',{name:'手機訊息'}).fill('未送出的私訊');
+  await page.locator('.bp-thread').evaluate(e=>e.scrollTop=0);
+  await page.locator('.bp-close').click();await continuityChat(page);
+  await expect(page.getByRole('textbox',{name:'手機訊息'})).toHaveValue('未送出的私訊');
+  expect(await page.locator('.bp-thread').evaluate(e=>e.scrollTop)).toBeLessThan(25);
+  await page.locator('.bp-close').click();
+  await page.evaluate(()=>{GameState.current=structuredClone(GameState.current);GameState.current.id='another-story';BAOPhoneUI.refresh();});
+  await continuityChat(page);await expect(page.getByRole('textbox',{name:'手機訊息'})).toHaveValue('');
+});
+test('the platform private space has a live clock and reuses its services and app controls',async({page})=>{
+  await page.setViewportSize({width:390,height:844});await continuityStory(page);
+  await page.evaluate(()=>App.showView('me'));
+  await expect(page.locator('[data-bao-personal-clock]')).toHaveText(/^\d{2}:\d{2}$/);
+  expect(await page.locator('[data-bao-personal-clock]').getAttribute('datetime')).toMatch(/^\d{4}-/);
+  await expect(page.locator('.bao-personal-desktop .bao-personal-app')).toHaveCount(6);
+  await page.getByRole('button',{name:'服務設定',exact:false}).click();
+  await expect(page.locator('#bao-personal-services')).toBeVisible();
+  await page.getByRole('button',{name:'返回我的桌面',exact:true}).last().click();
+  await expect(page.locator('[data-bao-personal-clock]')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('an X recipient draft retains its explicit anonymous choice without sending or crossing stories',async({page})=>{
+  await continuityStory(page);
+  const openX=async()=>{
+    await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+    await page.getByRole('button',{name:'X',exact:true}).click();
+    await page.locator('[data-phone-action="x-post:public-lin"]').click();
+  };
+  await openX();
+  await page.getByRole('textbox',{name:'回覆 X 貼文'}).fill('只以小號保留這句話');
+  await page.getByRole('checkbox',{name:'以匿名小號留言（只送文字）'}).check();
+  await page.getByRole('button',{name:'返回',exact:true}).click();
+  await page.locator('[data-phone-action="x-post:public-lin"]').click();
+  await expect(page.getByRole('textbox',{name:'回覆 X 貼文'})).toHaveValue('只以小號保留這句話');
+  await expect(page.getByRole('checkbox',{name:'以匿名小號留言（只送文字）'})).toBeChecked();
+  await page.getByRole('button',{name:'關閉手機'}).click();await openX();
+  await expect(page.getByRole('checkbox',{name:'以匿名小號留言（只送文字）'})).toBeChecked();
+  expect(await page.evaluate(()=>window.__requests.length)).toBe(0);
+  await page.getByRole('button',{name:'關閉手機'}).click();
+  await page.evaluate(()=>{GameState.current=structuredClone(GameState.current);BAOPhoneUI.refresh();});
+  await openX();
+  await expect(page.getByRole('textbox',{name:'回覆 X 貼文'})).toHaveValue('');
+  await expect(page.getByRole('checkbox',{name:'以匿名小號留言（只送文字）'})).not.toBeChecked();
 });

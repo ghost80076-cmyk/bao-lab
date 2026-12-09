@@ -14,14 +14,14 @@ assert(memoryWorkbenchSource.includes('data-summary-mode-notice'));
 assert(siteUI.includes('js/world-state-cost.js?v=14'));
 assert(siteUI.includes('js/provider-policy-guard.js?v=1'), 'policy circuit must load before hosted transport');
 assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=14'));
-assert(index.includes('src="js/site-ui.js?v=279"'), 'story lifecycle loader must use refreshed site UI');
+assert(index.includes('src="js/site-ui.js?v=280"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/narrative-settings.js?v=21'), 'long instruction editor must use refreshed capacity limits');
 assert(siteUI.includes('js/google-drive-sync.js?v=7'), 'Drive reconnect identity guard must use refreshed sync script');
 assert(siteUI.includes('js/chat-tool-navigation.js?v=25'), 'tool search must use refreshed navigation');
 assert(siteUI.includes('js/mobile-reading-layout.js?v=33'), 'mobile tools must use refreshed shortcuts');
 assert(siteUI.includes('js/story-control-center.js?v=17'), 'story overview must use refreshed common controls');
 assert(siteUI.includes('loadBAOScript("js/story-branches.js?v=8")'), 'reader positioning must use the refreshed branch script');
-assert(index.includes('src="js/app.js?v=23"'));
+assert(index.includes('src="js/app.js?v=24"'));
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-memory"'), 'chapter workbench must not block story sends');
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-recall"'), 'optional recall must not block story sends');
 assert(siteUI.indexOf('js/episodic-memory.js?v=6') < siteUI.indexOf('js/chapter-memory-recall.js?v=1'), 'chapter recall must follow knowledge resolver');
@@ -98,7 +98,7 @@ increasing(siteUI, [
   'then(() => worldModulesReady)',
   'loadBAOScript("js/three-realms-events.js?v=3")',
   'loadBAOScript("js/streaming-ui.js',
-  'loadBAOScript("js/request-lifecycle.js?v=10")'
+  'loadBAOScript("js/request-lifecycle.js?v=11")'
 ], "story extension");
 
 // Stage capability must resolve before Reader Context / Player Shell consume it.
@@ -106,7 +106,7 @@ increasing(siteUI, [
   'loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"])',
   'loadBAOScript("js/reader-context.js?v=7")',
   'loadBAOScript("js/bao-visual-ui.js?v=23")',
-  'loadBAOScript("js/player-shell-v2.js?v=39")'
+  'loadBAOScript("js/player-shell-v2.js?v=40")'
 ], "stage capability extension");
 
 // Builder progressive disclosure must be active before readiness decorates the same surface.
