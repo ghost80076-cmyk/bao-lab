@@ -15,6 +15,10 @@ vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'cache-cost
 const panel = global.BAOCacheCostPanel;
 assert.ok(panel, 'cache dashboard must be exported');
 assert.equal(panel.describeCache(App.config.api).gemini, true);
+assert.equal(panel.describeCache(App.config.api).mode, '自動快取（依 Google 回報確認）');
+const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'cache-cost-panel.js'), 'utf8');
+assert.doesNotMatch(source, /bao-cache-open-gemini|BAOGeminiExplicitCache/);
+assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'js', 'prompt-cache.js'), 'utf8'), /gemini-explicit-cache\.js/);
 assert.equal(panel.describeCache({ protocol: 'anthropic', baseUrl: 'https://api.anthropic.com/v1/messages' }).gemini, false);
 assert.match(panel.describeCache({ protocol: 'openai', baseUrl: 'https://openrouter.ai/api/v1/chat/completions' }).mode, /模型/);
 assert.equal(panel.estimateDifference({ input_tokens: 10000, cached_tokens: 8000 }, { inputPerMillion: 2, cachePerMillion: 0.2 }), 0.0144);
