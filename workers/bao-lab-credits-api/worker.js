@@ -1,6 +1,7 @@
 import { WorkerUsageSignals } from "./modules/usage-signals.js";
 import { officialAccountRoute, purgeOfficialCases } from "./modules/official-inbox.js";
 import { recoverExpiredMediaReservations } from "./modules/wallet-reservations.js";
+import { realtimeRoute, recoverExpiredRealtimeCalls } from "./modules/realtime-call-transport.js";
 
 import {
   WorkerChatInput,
@@ -216,6 +217,7 @@ export default {
         const results = await Promise.allSettled([
           (async () => {
             await purgeOfficialCases(db);
+            await recoverExpiredRealtimeCalls(db,env);
             for(let i=0;i<10;i++)if(await recoverExpiredMediaReservations(db)<100)break;
           })(),
           WorkerUsageSignals.purge(db)
@@ -426,6 +428,9 @@ export default {
           );
       }
 
+      else if (url.pathname==="/media/realtime/connect" && request.method==="POST") {
+        response=await realtimeRoute(request,env,db,context);
+      }
       else if (["/media/quote","/media/generate","/media/vision","/media/speech"].includes(url.pathname) && request.method==="POST") {
         response=await mediaRoute(request,env,db);
       }

@@ -40,7 +40,7 @@ function fixture(){
   const env={now:()=>1000,media:async()=>stream,peer:()=>pc,fetch:async(url,init)=>{requests.push({url,init});return {ok:true,text:async()=>'v=0 answer'};}};
   const make=(overrides={})=>Core.openAIWebRTC({getClientSecret:async()=>({value:'ek_fixture123456789',expires_at:61}),instructions:'Only the selected NPC.',audio,env,...overrides});
   const emit=e=>dc.onmessage?.({data:JSON.stringify(e)});
-  return {track,stream,remoteTrack,audio,dc,pc,requests,messages,events,make,emit};
+  return {track,stream,remoteTrack,audio,dc,pc,requests,messages,events,make,emit,env};
 }
 test('WebRTC uses real bidirectional media contract, bounded events and immediate cleanup (mock)',async()=>{
   const f=fixture(),s=Core.createSession({adapter:f.make(),active:()=>true,consent:true,onEvent:e=>f.events.push(e)});
@@ -200,4 +200,61 @@ test('confirmed schedule plan is an exact bounded recap excerpt with a specific 
   assert.equal(Core.recapTimelineProof([...history,{id:'u2',role:'user',content:'繼續'}],1,signature),proof);
   assert.notEqual(Core.recapTimelineProof([{...history[0],content:'改寫'},history[1]],1,signature),proof);
   assert.notEqual(Core.recapTimelineProof([history[0],{...history[1],activeVariant:1}],1,signature),proof);
+});
+
+test('personal issuer validates destination and model; only sends the model with explicit scoped authorization',async()=>{
+  const cfg={endpoint:'https://issuer.example.invalid/call',model:'fixture-realtime',token:'personal-fixture'};
+  for(const endpoint of ['http://issuer.example.invalid/call','https://user:pass@issuer.example.invalid/call','https://issuer.example.invalid/call?token=x','https://issuer.example.invalid/call#x','https://api.openai.com/v1/realtime/client_secrets'])assert.throws(()=>Core.issuerConfig({...cfg,endpoint}));
+  const signal=new AbortController().signal,requests=[];
+  const request=async(url,init)=>{requests.push({url,init});return {ok:true,text:async()=>JSON.stringify({value:'ek_fixture123456789',expires_at:61,session:{type:'realtime',model:'fixture-realtime'}})};};
+  const result=await Core.requestIssuerSecret(cfg,{signal,request,now:()=>1000});
+  assert.equal(result.model,cfg.model);assert.equal(requests.length,1);assert.equal(requests[0].url,cfg.endpoint);
+  assert.equal(requests[0].init.credentials,'omit');assert.equal(requests[0].init.redirect,'error');
+  assert.deepEqual(JSON.parse(requests[0].init.body),{model:cfg.model});assert.equal(requests[0].init.headers.Authorization,'Bearer personal-fixture');
+  await assert.rejects(Core.requestIssuerSecret({...cfg,token:'sk-not-a-personal-token'},{signal,request,now:()=>1000}));
+  const controller=new AbortController();controller.abort();await assert.rejects(Core.requestIssuerSecret(cfg,{signal:controller.signal,request}));
+  assert.equal(requests.length,1);
+  await assert.rejects(Core.requestIssuerSecret({...cfg,model:'other-model'},{signal,request,now:()=>1000}));
+});
+
+test('call selection uses account membership, 1000 Lanterns, or saved personal service without hidden fallback',()=>{
+  const profile=n=>({membership:{active:true},wallet_balance_microusd:n});
+  assert.equal(Core.chooseCallService({hasAccount:true,profile:profile(1000000),personal:true}),'hosted');
+  assert.equal(Core.chooseCallService({hasAccount:true,profile:profile(999999),personal:true}),'insufficient');
+  assert.equal(Core.chooseCallService({hasAccount:true,profile:{membership:{active:false}},personal:true}),'personal');
+  assert.equal(Core.chooseCallService({personal:false}),'setup');
+  assert.equal(Core.chooseCallService({hasAccount:true,profile:null,personal:true}),'unavailable');
+});
+test('managed WebRTC negotiates with YoruBay only, no provider data channel or credential (mock)',async()=>{
+  const f=fixture(),encoder=new TextEncoder();let controller,offers=0;
+  const stream=new ReadableStream({start(c){controller=c;c.enqueue(encoder.encode(JSON.stringify({type:'answer',sdp:'v=0 answer'})+'\n'));}});
+  f.pc.createDataChannel=()=>{throw Error('managed call must not expose provider control');};
+  f.pc.setRemoteDescription=async answer=>{assert.equal(answer.sdp,'v=0 answer');f.pc.ontrack({track:f.remoteTrack,streams:[{getTracks:()=>[f.remoteTrack]}]});};
+  const adapter=Core.hostedWebRTC({audio:f.audio,instructions:'Only selected role.',env:f.env,connectCall:async args=>{
+    offers++;assert.equal(args.sdp,'v=0 offer');assert.equal(args.instructions,'Only selected role.');assert.ok(args.signal);return stream;
+  }});
+  const session=Core.createSession({adapter,active:()=>true,consent:true});
+  try{
+    assert.equal(await session.start(),true);assert.equal(offers,1);assert.equal(f.requests.length,0);
+    assert.equal(session.setMuted(false),true);assert.equal(f.track.enabled,true);
+    assert.equal(session.interrupt(),false);
+  }finally{session.close();}
+  assert.equal(f.track.stopped,1);assert.equal(f.pc.closed,1);
+});
+
+test('member hangs up before server answer: cancel late stream and do not leave a billed call open',async()=>{
+  const f=fixture(),entered=deferred(),answer=deferred();let cancelled=0;
+  const stream=new ReadableStream({cancel(){cancelled++;}});
+  const adapter=Core.hostedWebRTC({audio:f.audio,instructions:'Only selected role.',env:f.env,
+    connectCall:async()=>{entered.resolve();return answer.promise;}});
+  const session=Core.createSession({adapter,active:()=>true,consent:true});
+  const running=session.start();
+  await entered.promise;
+  session.close();
+  answer.resolve(stream);
+  assert.equal(await running,false);
+  assert.equal(cancelled,1);
+  assert.equal(f.track.stopped,1);
+  assert.equal(f.pc.closed,1);
+  assert.equal(session.status,'closed');
 });

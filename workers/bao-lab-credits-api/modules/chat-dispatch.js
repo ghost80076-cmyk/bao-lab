@@ -94,7 +94,7 @@ async function chatRoute(
       const body=await readJsonWithLimit(request,500000);
       const kind=action==="/media/quote"?body?.kind:action==="/media/generate"?"image_generation":action==="/media/speech"?"speech_generation":"vision";
       const prepared=await prepareUsdMediaQuote(env,db,player,kind,body);
-      if (!prepared.ok) return fail(prepared.error,prepared.error==="insufficient_wallet_balance"?402:400);
+      if (!prepared.ok) return fail(prepared.error,["insufficient_wallet_balance","media_minimum_lights"].includes(prepared.error)?402:400);
       if (action==="/media/quote") return json(prepared.quote);
       if (typeof body.request_id!=="string" ||
           !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(body.request_id) ||
