@@ -82,3 +82,11 @@ Use existing `tests/e2e/`, GitHub Actions, screenshot and geometry audits, and t
 | `prototype` | 已授權的方案比較，只使用開發環境 |
 
 先讀 AGENTS.md、PRODUCT.md、DESIGN.md 及受影響契約，按問題挑選最少 Skills。game-ui-ux 保持行為與狀態責任，Impeccable 保持視覺責任，Unslop 仍為獨立選用審美檢查。上游建議不構成擴張任務、改動架構、加套件或重複整站審查的授權。原型及測試切換不得進正式站。附帶的 shifts.cjs 只保留供參考，預設不執行；不安裝新瀏覽器、ffmpeg 或依賴、不取用真實玩家資料或憑證。使用現有 Playwright/CI，依任務選擇合成資料、慢速載入或受影響尺寸；未實測項目照實標記。
+
+## Chrome DevTools MCP 配合方式（2026-12-09）
+
+Chrome DevTools MCP 提供實際操作、截圖、手機模擬、Console、Network、Performance、DOM／CSS 證據，沿用上面的產品與 UI/UX 分工，不另造設計或執行框架。網站載入、小手機、即時通話、手機體驗及視覺一致性優先；[完整流程與六項能力](../../docs/pr-regression-contract.md#chrome-devtools-mcp實際瀏覽器驗收2026-12-09-維護者授權) 納入既有回歸契約。
+
+官方 [ChromeDevTools Skills](https://github.com/ChromeDevTools/chrome-devtools-mcp/tree/main/skills) 按需要安裝在開發環境：chrome-devtools（MCP 操作）、debug-optimize-lcp（載入）、a11y-debugging、cookie-debugging、memory-leak-debugging、inspect-in-devtools、troubleshooting。CLI Skill 僅另有 CLI 需求時採用，不為 MCP 加裝全域 CLI。記錄上游提交、MCP 版本與安裝位置；更新時核對實際工具 schema。本機安裝不代表專案、雲端或排程環境已安裝，也不代表所有 Skills 已執行。
+
+互動先用 game-ui-ux，手機平台問題配 mobile-native／gestures，視覺由 impeccable 負責；performance-optimization 維持先量測再優化，debug-optimize-lcp 補充分段分析。其他既有 Skills 僅按具體缺口選用。正式站 smoke 以公開資料為限，完整故事／小手機／通話用既有合成 fixtures；保留原有 CI，真機、真實服務及計費另列。不上傳玩家資料、不新增網站依賴、不自動執行上游腳本或啟用 Hooks。
