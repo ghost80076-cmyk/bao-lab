@@ -72,7 +72,9 @@
       return;
     }
     if (this.config?.demoMode) return next(...args);
-    const text = document.getElementById("user-input")?.value.trim();
+    const phoneTurn = args[1];
+    const text = phoneTurn?.kind === 'phone' && typeof phoneTurn.text === 'string'
+      ? phoneTurn.text.trim() : document.getElementById("user-input")?.value.trim();
     const accountReady = Boolean(window.BAOCreditsPilot?.isAccountReady?.(this.config?.api));
     if ((!text && !window.BAOStoryImages?.hasDraft?.()) || (!this.config?.api?.key && !accountReady)) return next(...args);
     if (this.__requestPending) return;

@@ -52,6 +52,7 @@ global.App = {
   __sendMessageWrapperIds: new Set(),
   __renderChatShellWrapperIds: new Set(),
   formatMessage(value) { return String(value); },
+  renderStoryMessage(value) { return String(value); },
   async sendMessage() { appSendCount += 1; return "sent"; },
   wrapSendMessage(id, wrapper) {
     if (this.__sendMessageWrapperIds.has(id)) return false;

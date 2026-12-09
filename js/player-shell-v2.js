@@ -27,7 +27,7 @@
     if (document.querySelector('link[href^="css/player-shell-v2.css"]')) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/player-shell-v2.css?v=14";
+    link.href = "css/player-shell-v2.css?v=15";
     document.head.appendChild(link);
   };
 
@@ -177,9 +177,12 @@
     section.className = "view";
     section.innerHTML = `
       <div class="bao-player-hub">
+        <div class="bao-personal-desktop">
         <header class="bao-player-hub-head">
           <div>
             <h1>我的</h1>
+            <time class="bao-personal-clock" data-bao-personal-clock aria-label="目前時間"></time>
+            <p class="bao-personal-date" data-bao-personal-date></p>
             <div id="bao-player-membership" class="bao-member-summary" role="status" hidden>
               <span data-bao-member-name></span>
               <span data-bao-member-founder hidden></span>
@@ -260,6 +263,7 @@
           </section>
         </section>
 
+        </div>
         <div class="bao-player-grid bao-player-primary-grid">
 
           <section class="bao-player-panel" data-bao-content-visibility>
@@ -495,8 +499,15 @@
         wallet.textContent=(profile.wallet_balance_microusd/1000).toLocaleString("zh-TW",{maximumFractionDigits:3})+" 燈火";
     }catch(_){if(current())status.textContent="暫時無法確認會員身分";}
   };
+  let personalClockTimer=null;
+  const refreshPersonalClock=()=>{
+    const now=new Date(),clock=document.querySelector('[data-bao-personal-clock]'),date=document.querySelector('[data-bao-personal-date]');
+    if(clock){clock.dateTime=now.toISOString();clock.textContent=new Intl.DateTimeFormat('zh-TW',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);}
+    if(date)date.textContent=new Intl.DateTimeFormat('zh-TW',{month:'long',day:'numeric',weekday:'long'}).format(now);
+  };
   const refreshMeView = () => {
     renderMeView();
+    refreshPersonalClock();
     void refreshMembership();
     syncAppearanceSummary();
     const adultToggle = document.querySelector("[data-bao-adult-content-toggle]");
@@ -890,7 +901,8 @@
     personalLaunchEpoch++;
     dismissNavigationSurfaces();
     const result = next(view, ...args);
-    if (view === "me") refreshMeView();
+    if(personalClockTimer){clearInterval(personalClockTimer);personalClockTimer=null;}
+    if (view === "me") {refreshMeView();personalClockTimer=setInterval(refreshPersonalClock,15000);}
     if (view === "detail") requestAnimationFrame(decorateDetail);
     syncNavigation(view);
     if (view !== "chat") requestAnimationFrame(() => window.BAOMobileReadingLayout?.sync?.());

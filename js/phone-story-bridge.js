@@ -93,7 +93,15 @@
     return message;
   };
   const oldRender = App.renderStoryMessage.bind(App);
+  const userDisplayText=content=>{
+    if(!enabled())return content;
+    const action=/^【(KakaoTalk|Instagram|X)｜[^】\r\n]+】([\s\S]*)$/.exec(String(content||''));
+    return action ? action[1]+'：'+action[2].replace(/（這段(?:群聊|私訊)之前已收到照片：[^\n]*）$/,'') : content;
+  };
   App.renderStoryMessage = function(content, role='assistant', greeting=false, ...rest) {
+    // Keep routing/recipient evidence in saved history and model requests,
+    // while the reader sees the player's actual message, including old saves.
+    if(role==='user')return oldRender(userDisplayText(content),role,greeting,...rest);
     const clean = enabled() && role === 'assistant' && !greeting
       ? Core.extract(content).text : content;
     return oldRender(clean, role, greeting, ...rest);
@@ -197,7 +205,7 @@
     owner.phoneUI = shadow.phoneUI;
     return { applied: true, unconfirmed: false };
   };
-  window.BAOPhoneStoryBridge = Object.freeze({enabled, inspectionOwners, withRequestContext, coveredPhoneRows, rebuildFromHistory, extractRevision: (content,user,originalPatch) => {
+  window.BAOPhoneStoryBridge = Object.freeze({enabled, userDisplayText, inspectionOwners, withRequestContext, coveredPhoneRows, rebuildFromHistory, extractRevision: (content,user,originalPatch) => {
     if(!enabled())return {text:String(content||''),patch:null};
     const parsed=Core.extract(content);
     const preceding=user===undefined?Chat.messages.slice().reverse().find(m=>m.role==='user'):user;
