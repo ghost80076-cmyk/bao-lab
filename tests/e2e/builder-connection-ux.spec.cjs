@@ -1,11 +1,5 @@
 const { test, expect } = require('@playwright/test');
 
-const expectAllHidden = async locator => {
-  const matches = await locator.all();
-  expect(matches.length).toBeGreaterThan(0);
-  for (const match of matches) await expect(match).toBeHidden();
-};
-
 const openBuilder = async (page, width) => {
   await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
   await page.goto('./');
@@ -60,7 +54,7 @@ for (const width of [390, 1440]) {
     await page.locator('#bao-lm-manual > summary').click();
     await page.locator('#bao-lm-model-manual').fill('manual-local-model');
     await expect(page.locator('#model-id')).toHaveValue('manual-local-model');
-    await expectAllHidden(page.locator('[data-bao-gemini-cache-open]'));
+    await expect(page.locator('[data-bao-gemini-cache-open]')).toHaveCount(0);
     await expect(page.locator('#bao-quick-intro')).toContainText('不需要雲端連線金鑰');
     await expect(page.locator('#bao-connection-account')).toBeHidden();
     await expect(page.locator('#bao-connection-help')).toHaveAttribute('href', 'lm-studio-guide.html');
@@ -75,7 +69,14 @@ for (const width of [390, 1440]) {
     await expect(page.locator('.bao-relay-probe')).toBeVisible();
     await expect(page.locator('.bao-demo-box')).toBeVisible();
     await expect(page.locator('#bao-demo-mode')).toBeVisible();
-    await expectAllHidden(page.locator('[data-bao-gemini-cache-open]'));
+    await expect(page.locator('[data-bao-gemini-cache-open]')).toHaveCount(0);
+
+    await page.locator('#api-type').selectOption('gemini');
+    await page.locator('button[data-bao-setup="advanced"]').click();
+    await page.evaluate(() => App.setStep(4));
+    await page.waitForFunction(() => window.BAOPromptCache && window.BAOCacheCostPanel);
+    await expect(page.locator('[data-bao-gemini-cache-open], #bao-gemini-cache-dialog, #bao-cache-open-gemini')).toHaveCount(0);
+    expect(await page.evaluate(() => typeof window.BAOGeminiExplicitCache)).toBe('undefined');
 
     const viewport = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, viewport: innerWidth }));
     expect(viewport.content).toBeLessThanOrEqual(viewport.viewport + 1);

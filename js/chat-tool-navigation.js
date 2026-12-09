@@ -274,7 +274,17 @@
     // Recompute after disclosure, search and mobile enhancement; hidden and
     // collapsed controls must never become keyboard destinations.
     const items = [...dialog.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]')]
-      .filter(node => !node.disabled && node.tabIndex >= 0 && !node.closest('[inert]') && node.getClientRects().length);
+      .filter(node => {
+        if (node.disabled || node.tabIndex < 0 || node.closest('[inert], [hidden]') ||
+            !node.getClientRects().length || getComputedStyle(node).visibility !== 'visible') return false;
+        // Chromium can expose layout rectangles for content inside closed details.
+        // Only its first summary remains a keyboard destination.
+        for (let parent = node.parentElement; parent && parent !== dialog; parent = parent.parentElement) {
+          if (parent.tagName === 'DETAILS' && !parent.open &&
+              !parent.querySelector(':scope > summary')?.contains(node)) return false;
+        }
+        return true;
+      });
     const first = items[0], last = items[items.length - 1];
     if (!first) { event.preventDefault(); return; }
     if (!dialog.contains(document.activeElement) ||

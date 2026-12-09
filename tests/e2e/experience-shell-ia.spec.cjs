@@ -144,23 +144,18 @@ for (const width of [390, 900, 1440]) {
     const drawer = page.locator('#bao-chat-tool-drawer');
     await expect(drawer).toBeVisible();
     await expect(page.locator('.app-shell')).toHaveAttribute('inert', '');
-    // Focus must wrap at both ends, including controls added by mobile enhancement.
-    const focusEnds = () => page.evaluate(() => {
-      const dialog = document.querySelector('#bao-chat-tool-drawer [role="dialog"]');
-      const items = [...dialog.querySelectorAll('button,a[href],input,select,textarea,summary,[tabindex]')]
-        .filter(node => !node.disabled && node.tabIndex >= 0 && node.getClientRects().length);
-      items[items.length - 1].focus();
-    });
-    await focusEnds();
-    await page.keyboard.press('Tab');
-    expect(await page.evaluate(() => document.activeElement === document.querySelector('#bao-chat-tool-drawer header button'))).toBe(true);
+    // Exercise actual keyboard traversal rather than treating layout rectangles
+    // inside closed details as proof that a control is focusable.
+    const first = drawer.locator('header button').first();
+    await first.focus();
+    await expect(first).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     expect(await page.evaluate(() => {
       const dialog = document.querySelector('#bao-chat-tool-drawer [role="dialog"]');
-      const items = [...dialog.querySelectorAll('button,a[href],input,select,textarea,summary,[tabindex]')]
-        .filter(node => !node.disabled && node.tabIndex >= 0 && node.getClientRects().length);
-      return document.activeElement === items[items.length - 1];
+      return dialog.contains(document.activeElement) && document.activeElement !== dialog.querySelector('header button');
     })).toBe(true);
+    await page.keyboard.press('Tab');
+    await expect(first).toBeFocused();
     const overview = drawer.locator('[data-story-settings-hub]');
     await drawer.getByRole('button', { name:'目前設定', exact:true }).click();
     const search = drawer.getByRole('searchbox', { name:'搜尋故事工具' });

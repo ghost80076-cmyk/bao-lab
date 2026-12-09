@@ -11,7 +11,7 @@
     let host = '';
     try { host = new URL(cfg.baseUrl || '').hostname.toLowerCase(); } catch (_) { /* Unknown route. */ }
     if (cfg.protocol === 'gemini' && host === 'generativelanguage.googleapis.com' && cfg.type === 'gemini')
-      return { label: 'Gemini 官方 API', mode: '自動快取；也可自行建立付費顯式快取', gemini: true };
+      return { label: 'Gemini 官方 API', mode: '自動快取（依 Google 回報確認）', gemini: true };
     if (host === 'api.anthropic.com' && cfg.protocol === 'anthropic')
       return { label: 'Claude 官方 API', mode: '提示前綴快取（依模型及請求設定）', gemini: false };
     if (host === 'openrouter.ai')
@@ -69,9 +69,7 @@
     const total = window.Chat?.usage || {};
     text('bao-cache-cumulative', !window.GameState?.current ? '尚未開始故事' : total.cachedUnknown ? '不完整：部分 API 沒有回報快取用量' : Number(total.cached || 0).toLocaleString('zh-TW') + ' Token（含輔助請求）');
     text('bao-cache-difference', saved === null ? '無法估算（需本輪回報及正確的兩種輸入單價）' : '約 US$' + saved.toFixed(6) + '（僅本輪快取讀取的輸入費差額）');
-    text('bao-cache-disclaimer', '價格由玩家手動填寫，非供應商帳單；不包含快取建立／寫入、Gemini 保管費、模型切換、輔助模型或中轉站附加費，不能當成淨節省金額。未回報不等於零。');
-    const button = $('bao-cache-open-gemini');
-    if (button) button.hidden = !type.gemini;
+    text('bao-cache-disclaimer', '價格由玩家手動填寫，非供應商帳單；不包含快取建立／寫入、模型切換、輔助模型或中轉站附加費，不能當成淨節省金額。未回報不等於零。');
   };
 
   const open = () => {
@@ -89,14 +87,9 @@
     const dialog = document.createElement('dialog');
     dialog.id = 'bao-cache-cost-dialog';
     dialog.setAttribute('aria-label', '快取與費用管理');
-    dialog.innerHTML = '<h3>快取與費用管理</h3><p class="bao-cache-note">只顯示已收到的 API 用量；不會讀取服務商帳單，也不會上傳聊天紀錄。</p><div class="bao-cache-row"><span>服務商／模型</span><strong id="bao-cache-provider">—</strong></div><div class="bao-cache-row"><span>快取方式</span><strong id="bao-cache-mode">—</strong></div><div class="bao-cache-row"><span>本輪輸入</span><strong id="bao-cache-input">—</strong></div><div class="bao-cache-row"><span>本輪快取命中</span><strong id="bao-cache-hit">—</strong></div><div class="bao-cache-row"><span>本輪快取寫入</span><strong id="bao-cache-write">—</strong></div><div class="bao-cache-row"><span>本輪輸出</span><strong id="bao-cache-output">—</strong></div><div class="bao-cache-row"><span>故事累積快取命中</span><strong id="bao-cache-cumulative">—</strong></div><div class="bao-cache-row"><span>快取讀取費差估算</span><strong id="bao-cache-difference">—</strong></div><p class="bao-cache-note" id="bao-cache-disclaimer"></p><div><button type="button" id="bao-cache-open-gemini" class="secondary" hidden>管理 Gemini 付費快取</button><button type="button" id="bao-cache-close" class="secondary">關閉</button></div>';
+    dialog.innerHTML = '<h3>快取與費用管理</h3><p class="bao-cache-note">只顯示已收到的 API 用量；不會讀取服務商帳單，也不會上傳聊天紀錄。</p><div class="bao-cache-row"><span>服務商／模型</span><strong id="bao-cache-provider">—</strong></div><div class="bao-cache-row"><span>快取方式</span><strong id="bao-cache-mode">—</strong></div><div class="bao-cache-row"><span>本輪輸入</span><strong id="bao-cache-input">—</strong></div><div class="bao-cache-row"><span>本輪快取命中</span><strong id="bao-cache-hit">—</strong></div><div class="bao-cache-row"><span>本輪快取寫入</span><strong id="bao-cache-write">—</strong></div><div class="bao-cache-row"><span>本輪輸出</span><strong id="bao-cache-output">—</strong></div><div class="bao-cache-row"><span>故事累積快取命中</span><strong id="bao-cache-cumulative">—</strong></div><div class="bao-cache-row"><span>快取讀取費差估算</span><strong id="bao-cache-difference">—</strong></div><p class="bao-cache-note" id="bao-cache-disclaimer"></p><div><button type="button" id="bao-cache-close" class="secondary">關閉</button></div>';
     document.body.append(dialog);
     $('bao-cache-close').addEventListener('click', () => { if (typeof dialog.close === 'function') dialog.close(); else dialog.removeAttribute('open'); });
-    $('bao-cache-open-gemini').addEventListener('click', () => {
-      if (typeof dialog.close === 'function') dialog.close(); else dialog.removeAttribute('open');
-      if (window.BAOGeminiExplicitCache?.open) window.BAOGeminiExplicitCache.open();
-      else window.alert('Gemini 顯式快取功能尚在載入，請稍後再試。');
-    });
     const bar = document.querySelector('#chat-view .usage-bar');
     if (bar && !$('bao-cache-cost-entry')) {
       const button = document.createElement('button');

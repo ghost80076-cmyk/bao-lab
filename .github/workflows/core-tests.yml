@@ -700,7 +700,6 @@ jobs:
           node tests/memory-prompt-sections-core.cjs
           node tests/summary-knowledge-core.cjs
           node tests/summary-knowledge-longplay-core.cjs
-          node tests/gemini-explicit-cache-core.cjs
       - name: P1 long-memory synthetic tier cost acceptance
         run: |
           node --check scripts/memory-tier-cost-lab.cjs
