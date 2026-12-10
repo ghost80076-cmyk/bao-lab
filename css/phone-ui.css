@@ -262,7 +262,7 @@ section.bp-notifications{position:relative;z-index:2;display:grid;gap:6px;margin
 
 .bp-voice-message-button{min-height:44px;align-self:flex-start;margin:2px 0}
 .bp-voice-messages:empty{display:none}
-.bp-voice-messages .yoru-story-voice-message{border-color:#e5cb00;background:#fff7c3;color:#25220b}
+.bp-voice-messages .yoru-story-voice-message{border-color:transparent;border-radius:15px 4px 15px 15px;background:var(--bp-chat-sent,var(--panel,#20212b));color:var(--bp-chat-text,var(--text,#eee))}
 
 /* Lightweight navigation feedback; never animate the input or outer overlay. */
 .bp-app-header{touch-action:pan-y}

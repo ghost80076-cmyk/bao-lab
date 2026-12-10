@@ -94,6 +94,10 @@ jobs:
         env:
           STORY_VOICE_BASE_URL: https://yorubay.com
         run: npx playwright test tests/e2e/story-voice.spec.cjs --project=chromium --workers=1 --grep 'optional realtime call|confirmed call and schedule survive'
+      - name: Production native Phone audio with synthetic clips and mocked provider
+        env:
+          STORY_VOICE_BASE_URL: https://yorubay.com
+        run: npx playwright test tests/e2e/story-voice.spec.cjs --project=chromium --workers=1 --grep 'Phone native audio'
       - name: Production image UX with synthetic local image and mocked provider
         env:
           STORY_IMAGES_BASE_URL: https://yorubay.com
