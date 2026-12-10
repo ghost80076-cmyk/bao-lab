@@ -1393,7 +1393,7 @@
       form.append(send);area.append(form);
       if(photos && (!post || publicPost(config,post.id))){
         const location=subpage;
-        dmPhotos=photos.mount({form,thread:area,target:{x:true,replyTo:post?.id||''},composerIcon:storyHomeIcon('photos'),
+        dmPhotos=photos.mount({form,thread:area,target:{x:true,replyTo:post?.id||'',key:JSON.stringify(['x',xComposeScope(config),post?.id||'',post?.text||''])},composerIcon:storyHomeIcon('photos'),
           active:()=>active() && subpage===location && (!post || !!publicPost(phoneSource(),post.id)),refresh:render});
       }
     };
@@ -1856,11 +1856,14 @@
   function sendToStory(text, medium, post=null, dm=null, anonymous=false) {
     if (!App.config || typeof App.sendMessage !== 'function' || (dm && !dm.current())) return;
     if (App.__requestPending || phoneSending) { window.BAOFeedback?.notify?.('故事仍在回覆中，請稍後再傳送。','error');return; }
-    const composer=document.getElementById('user-input');
-    if (!composer) return;
-    if (dm?.image && composer.value.trim() && !window.confirm('目前故事輸入框有尚未送出的內容，要用手機訊息取代嗎？')) return;
-    if(window.BAOStoryNativeTurn?.hasDraft?.()){(dm?.error || window.alert)('故事輸入框已有待送音訊，請先處理，以免傳錯對象。');return;}
-    if(window.BAOStoryImages?.hasDraft?.()){(dm?.error || window.alert)('故事輸入框已有待送照片，請先處理，以免傳錯對象。');return;}
+    if (!document.getElementById('user-input')) return;
+    const outgoingImage=dm?.image;
+    if(outgoingImage && (!App.phoneImageTickets || !window.BAOStoryImages?.preparePhone)){
+      dm.error('照片功能尚未完整載入，請重新整理後再試。');return;
+    }
+    if(outgoingImage && dm.imageRoute!==BAOStoryImagesCore.routeKey(App.config.api)){
+      dm.error('照片的 Vision 路徑已改變，請重新選圖並確認。');return;
+    }
     let xPrefix='';
     // Fully public text replies and image posts share the same explicit
     // player-owned publication. A visible reply with a hidden ancestor
@@ -1912,16 +1915,21 @@
       const threadContext=medium==='KakaoTalk' && selectedThread() ? '｜聊天室 ID：'+selectedThread().id : '';
       nextText=(dm?.group ? dm.prefix : '【'+medium+'｜對 '+recipient+' 發送訊息'+threadContext+'】')+text+(dm?.receipt || '');
     }
-    if(dm?.image){
+    let imageTicket;
+    if(outgoingImage){
       const state=GameState.current,card=App.activeCharacter,threadId=activeThread;
       const originalTarget=medium==='KakaoTalk'?chatPhotoTarget(phoneSource(),threadId,state):null;
+      if(medium==='KakaoTalk'&&(!originalTarget||originalTarget.key!==dm.key||originalTarget.prefix!==dm.prefix)){
+        dm.error('照片的原收件範圍已改變，請回到對話重新選圖。');return;
+      }
+      const originalXScope=xComposeScope(config);
       const postFingerprint=t=>JSON.stringify([t.id,t.authorId,t.authorName,t.from,t.replyTo,t.text]);
       const originalPost=post && postFingerprint(post);
       const valid=()=>{
         if(GameState.current!==state || App.activeCharacter!==card)return false;
         const live=phoneSource();
         if(medium==='X'){
-          if(!live?.apps.includes('x'))return false;
+          if(!live?.apps.includes('x')||xComposeScope(live)!==originalXScope)return false;
           if(!post)return true;
           const target=window.BAOPhoneStoryCore.xPublicPost(live.tweets,post.id,id=>{
             const access=Puzzles?.access(live,state.phoneInteractions,{app:'x',id});
@@ -1935,18 +1943,19 @@
       try{
         if(dm.confirmedRoute && dm.confirmedRoute===BAOStoryImagesCore.routeKey(App.config.api))
           App.config.api.visionConfirmedRoute=dm.confirmedRoute;
-        window.BAOStoryImages.stagePhoneImage(dm.image,{text:nextText,valid});
+        imageTicket=window.BAOStoryImages.stagePhoneImage(outgoingImage,{text:nextText,valid,delivered:()=>dm.delivered?.(outgoingImage)});
       }catch(error){dm.error(error.message);return;}
     }
-    // Text actions use the existing story request lifecycle directly. The
+    // Phone actions use the existing story request lifecycle directly. The
     // story composer's draft is a different interaction, never a transport.
     const draftInput=root?.querySelector('textarea[data-phone-draft-key]');
     const draftKey=draftInput?.dataset.phoneDraftKey;
     const submittedDraft=textDrafts.get(draftKey);
     const draftState=ownerState,draftCharacter=ownerCharacter;
+    const sendingView=JSON.stringify([page,subpage,activeThread]);
     const send=async()=>{
       const before=Chat.messages.at(-1)?.id;
-      const result=await (dm?.image ? App.sendMessage() : App.sendMessage(undefined,{kind:'phone',text:nextText}));
+      const result=await App.sendMessage(undefined,{kind:'phone',text:nextText,imageTicket});
       if(GameState.current===draftState&&App.activeCharacter===draftCharacter&&Chat.messages.at(-1)?.role==='assistant'&&Chat.messages.at(-1).id!==before){
         if(textDrafts.get(draftKey)===submittedDraft){
           if(draftInput?.isConnected&&draftInput.value.trim()===text.trim())draftInput.value='';
@@ -1955,8 +1964,7 @@
       }
       return result;
     };
-    if(dm?.image)composer.value=nextText;
-    if(medium==='KakaoTalk'&&!dm?.image){
+    if(medium==='KakaoTalk'&&!outgoingImage){
       const input=root?.querySelector('.bp-composer textarea[name=text]'),thread=root?.querySelector('.bp-thread');
       const state=ownerState,card=ownerCharacter,threadId=activeThread;
       const sameView=()=>root&&ownerState===state&&GameState.current===state&&ownerCharacter===card&&App.activeCharacter===card&&page==='kakao'&&subpage==='chat'&&activeThread===threadId;
@@ -1977,15 +1985,16 @@
     }else if(dm){
       const before=Chat.messages.at(-1)?.id;
       dm.error(dm.x?'等待公開貼文回覆…':dm.group?'等待群聊回覆…':'等待私訊回覆…');
-      void Promise.resolve(send()).finally(()=>{
-        if(!dm.current())return;
+      const finish=()=>{
+        if(!root||ownerState!==draftState||GameState.current!==draftState||App.activeCharacter!==draftCharacter||JSON.stringify([page,subpage,activeThread])!==sendingView)return;
         if(Chat.messages.at(-1)?.role==='assistant' && Chat.messages.at(-1).id!==before){
           if(medium==='X'&&!post&&subpage==='compose')subpage='';
           config=phoneSource();render();
         }else{
-          close(); // The story composer owns the recoverable text/image draft.
+          (dmPhotos||dm).error(outgoingImage?'未完成回覆，照片與文字已保留，可確認後再次傳送。':'未完成回覆，文字已保留，可確認後再次傳送。');
         }
-      });
+      };
+      void Promise.resolve().then(send).then(finish,finish);
     }else{
       close();
       void send();
@@ -2006,7 +2015,9 @@
       if(pending.busy){pending.error('請等照片處理完成。');return;}
       if(!value && !pending.image)return;
       void pending.ready.then(()=>{
-        if(pending===dmPhotos && pending.current())sendToStory(value || (pending.group?'傳給群組一張照片。':'傳給你一張照片。'),'KakaoTalk',null,pending);
+        if(pending!==dmPhotos)return;
+        if(!pending.current()){pending.error('原收件範圍已改變，請重新開啟對話後確認。');return;}
+        sendToStory(value || (pending.group?'傳給群組一張照片。':'傳給你一張照片。'),'KakaoTalk',null,pending);
       });
       return;
     }
@@ -2026,7 +2037,9 @@
       const post=form.dataset.phoneForm==='x-reply'?config.tweets.find(item=>subpage==='post:'+item.id):null;
       if(form.dataset.phoneForm==='x-reply' && (!post || post.id!==pending.replyTo))return;
       void pending.ready.then(()=>{
-        if(pending===dmPhotos && pending.current())sendToStory(value || '分享一張照片。','X',post,post && !pending.image?null:pending);
+        if(pending!==dmPhotos)return;
+        if(!pending.current()){pending.error('貼文或帳號已改變，請重新開啟貼文後確認。');return;}
+        sendToStory(value || '分享一張照片。','X',post,post && !pending.image?null:pending);
       });return;
     }
     if(!value)return;

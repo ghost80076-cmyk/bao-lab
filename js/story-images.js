@@ -3,7 +3,7 @@
   'use strict';
   const Core = window.BAOStoryImagesCore;
   if (!Core || typeof App === 'undefined' || typeof API === 'undefined') return;
-  const drafts = new WeakMap(), requests = new WeakMap();
+  const drafts = new WeakMap(), requests = new WeakMap(), phoneImages = new WeakMap();
   let job = 0;
   const owner = () => GameState.current;
   const draft = () => owner() && drafts.get(owner());
@@ -115,19 +115,15 @@
     const current = draft();
     if (!current) return null;
     if (current.processing) throw new Error('圖片仍在處理，請完成後再送出；文字已保留。');
-    if (current.phone) {
-      Core.assertPhoneDraft(current.phone,document.getElementById('user-input')?.value,phoneScope(),App.config?.api);
-      if(!current.phone.valid())throw new Error('手機照片的原收件範圍已改變。請移除照片，回到原手機對話重新選圖。');
-    }
     if (App.config?.demoMode || App.config?.offlineWorldPreview) throw new Error('離線預覽無法理解圖片，請先設定 Vision 模型。');
     Core.assertCapability(App.config.api);
     Core.validateMessages([...Chat.messages, {role:'user', storyImage:current.image}]);
     return Core.validate(current.image);
   }
-  // Hand off a reviewed phone attachment only at explicit send, with an
-  // immutable retry binding. Do not overwrite unrelated story drafts.
-  function stagePhoneImage(image,{text,valid:destinationValid}={}) {
-    if (!owner() || draft() || App.__requestPending) throw new Error('請先處理故事輸入框的待送圖片。');
+  // A Phone send hands off a reviewed attachment without staging it in the
+  // story composer. Both preparation and dispatch recheck its exact scope.
+  function stagePhoneImage(image,{text,valid:destinationValid,delivered}={}) {
+    if (!owner() || App.__requestPending) throw new Error('請等目前的故事回覆完成。');
     if (App.config?.demoMode || App.config?.offlineWorldPreview) throw new Error('離線預覽無法理解圖片。');
     Core.assertCapability(App.config.api);
     const valid = Core.validate(image);
@@ -136,11 +132,35 @@
       route:Core.routeKey(App.config.api),valid:destinationValid};
     Core.assertPhoneDraft(phone,text,scope,App.config.api);
     if(typeof destinationValid!=='function' || !destinationValid())throw new Error('手機照片的原收件範圍已改變，請重新選圖。');
-    drafts.set(owner(), {image:valid,phone});
-    sync();
+    const ticket=Object.freeze({});
+    phoneImages.set(ticket,{owner:owner(),image:Object.freeze(valid),phone,prepared:false,dispatched:false,delivered});
+    return ticket;
   }
-  const bindRequest = (config, image) => {
+  function phoneImageRecord(ticket,config) {
+    const record=phoneImages.get(ticket);
+    if(!record || record.owner!==owner())throw new Error('手機照片的原故事已改變，請回到手機重新確認。');
+    Core.assertPhoneDraft(record.phone,record.phone.text,phoneScope(),config);
+    if(!record.phone.valid())throw new Error('手機照片的原收件範圍已改變，請重新確認。');
+    return record;
+  }
+  function preparePhone(ticket,text) {
+    if(ticket===undefined)return null;
+    const record=phoneImageRecord(ticket,App.config?.api);
+    if(record.prepared)throw new Error('這張手機照片已開始傳送，請勿重複送出。');
+    Core.assertPhoneDraft(record.phone,text,phoneScope(),App.config?.api);
+    if(App.config?.demoMode || App.config?.offlineWorldPreview)throw new Error('離線預覽無法理解圖片。');
+    Core.assertCapability(App.config.api);
+    Core.validateMessages([...Chat.messages,{role:'user',storyImage:record.image}]);
+    record.prepared=true;
+    return record.image;
+  }
+  const bindRequest = (config, image, phoneTicket) => {
     if (!image) return config;
+    if(phoneTicket!==undefined){
+      const record=phoneImageRecord(phoneTicket,config);
+      if(!record.prepared || record.dispatched || record.image!==image)throw new Error('無法確認手機照片，請重新選圖。');
+      record.dispatched=true;
+    }
     const ticket = {}; requests.set(ticket, {image, route:Core.routeKey(config)});
     return {...config, __storyImageTicket:ticket};
   };
@@ -180,6 +200,13 @@
   const finish = image => {
     if (draft()?.image?.data === image?.data) { drafts.delete(owner()); sync(); status(''); }
   };
+  const finishPhone = ticket => {
+    const record=phoneImages.get(ticket);
+    if(!record?.dispatched)return;
+    phoneImages.delete(ticket);
+    // UI cleanup must not turn an accepted provider reply into a retry.
+    try{record.delivered?.();}catch(_){}
+  };
   App.wrapRenderChatShell('story-images:composer', function(next, ...args) { const result = next(...args); ensure(); return result; });
-  window.BAOStoryImages = Object.freeze({ stagePhoneImage, encode, prepare, bindRequest, html, finish, hasDraft: () => Boolean(draft()), status, sync });
+  window.BAOStoryImages = Object.freeze({ stagePhoneImage, preparePhone, finishPhone, encode, prepare, bindRequest, html, finish, hasDraft: () => Boolean(draft()), status, sync });
 })();

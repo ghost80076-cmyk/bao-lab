@@ -297,6 +297,73 @@ test('X photo exchange root publication does not depend on model echo',async({pa
  expect(await page.evaluate(()=>GameState.current.phoneUI.tweets.filter(t=>t.from==='me').map(t=>t.text))).toEqual(['分享今天的晚餐']);
 });
 
+for(const width of [320,1280])test(`phone photo keeps an identical story attachment and parallel draft at ${width}px`,async({page})=>{
+ await setup(page,width);
+ await page.evaluate(()=>{App.activeCharacter.phone_ui.contactName='A';App.config.api.baseUrl='https://vision.example.test/v1/chat/completions';App.config.api.visionConfirmedRoute=BAOStoryImagesCore.routeKey(App.config.api);});
+ const requests=[];
+ await page.route('https://vision.example.test/**',async route=>{
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
+   requests.push(route.request().postDataJSON());
+   const content='A 回覆了。[[YORUBAY_PHONE_V1]]{"chat":[{"from":"them","text":"收到你的照片。"}]}[[/YORUBAY_PHONE_V1]]';
+   await route.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({choices:[{message:{content},finish_reason:'stop'}]})});
+ });
+ const png=await page.evaluate(()=>document.createElement('canvas').toDataURL('image/png').split(',')[1]);
+ const file={name:'parallel.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')};
+ await page.locator('#user-input').fill('我還沒送出這段正文。');
+ await page.locator('#story-image-file').setInputFiles(file);
+ await expect(page.locator('#story-image-panel img')).toBeVisible();
+ const original=await page.locator('#story-image-panel img').getAttribute('src');
+ await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+ await page.locator('[data-phone-action="app:kakao"]').click();await page.locator('[data-phone-action="kakao-chat"]').click();
+ await page.locator('.bp-dm-photo-controls input[type=file]').setInputFiles(file);
+ await expect(page.getByAltText('待傳送私訊照片')).toBeVisible();
+ expect(await page.getByAltText('待傳送私訊照片').getAttribute('src')).toBe(original);
+ await page.getByRole('textbox',{name:'手機訊息'}).fill('這是給你的晚餐照。');
+ await page.getByRole('button',{name:'傳送訊息',exact:true}).click();
+ await expect(page.getByText('收到你的照片。',{exact:true}).last()).toBeVisible();
+ await expect(page.locator('#user-input')).toHaveValue('我還沒送出這段正文。');
+ await expect(page.locator('#story-image-panel img')).toHaveAttribute('src',original);
+ expect(await page.evaluate(()=>BAOStoryImages.prepare().data)).toBe(original);
+ expect(requests.filter(r=>r.messages?.some(m=>Array.isArray(m.content)&&m.content.some(p=>p.type==='image_url')))).toHaveLength(1);
+ expect(await page.evaluate(()=>Chat.messages.filter(m=>m.storyImage).length)).toBe(1);
+ await page.getByRole('button',{name:'關閉手機'}).click();
+ await expect(page.locator('#story-image-panel img')).toBeVisible();
+ await expect(page.locator('#chat-stream')).not.toContainText('聊天室 ID：');
+});
+
+test('cancelled phone photo restores only its phone preview for an explicit retry',async({page})=>{
+ await setup(page);
+ await page.evaluate(()=>{App.activeCharacter.phone_ui.contactName='A';App.config.api.baseUrl='https://vision.example.test/v1/chat/completions';App.config.api.visionConfirmedRoute=BAOStoryImagesCore.routeKey(App.config.api);});
+ let calls=0,unblock;
+ const firstResponse=new Promise(resolve=>unblock=resolve);
+ await page.route('https://vision.example.test/**',async route=>{
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
+   calls++;if(calls===1)await firstResponse;
+   const content='A 回覆了。[[YORUBAY_PHONE_V1]]{"chat":[{"from":"them","text":"晚餐照收到了。"}]}[[/YORUBAY_PHONE_V1]]';
+   try{await route.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({choices:[{message:{content},finish_reason:'stop'}]})});}catch(_){}
+ });
+ const open=async()=>{await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('[data-phone-action="app:kakao"]').click();await page.locator('[data-phone-action="kakao-chat"]').click();};
+ await page.locator('#user-input').fill('正文仍然在這裡。');await open();
+ const png=await page.evaluate(()=>document.createElement('canvas').toDataURL('image/png').split(',')[1]);
+ await page.locator('.bp-dm-photo-controls input[type=file]').setInputFiles({name:'cancel.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+ await expect(page.getByAltText('待傳送私訊照片')).toBeVisible();
+ const original=await page.getByAltText('待傳送私訊照片').getAttribute('src');
+ await page.getByRole('textbox',{name:'手機訊息'}).fill('給 A 的晚餐照');
+ await page.getByRole('button',{name:'傳送訊息',exact:true}).click();await expect.poll(()=>calls).toBe(1);
+ await page.getByRole('button',{name:'傳送訊息',exact:true}).click();expect(calls).toBe(1);
+ await page.getByRole('button',{name:'關閉手機'}).click();await page.locator('[data-cancel-generation]').click();
+ await expect.poll(()=>page.evaluate(()=>App.__requestPending)).toBe(false);unblock();
+ await expect(page.locator('#user-input')).toHaveValue('正文仍然在這裡。');
+ await expect(page.locator('#story-image-panel')).toBeHidden();
+ expect(await page.evaluate(()=>Chat.messages.filter(m=>m.role==='user').length)).toBe(0);
+ await open();await expect(page.getByAltText('待傳送私訊照片')).toHaveAttribute('src',original);
+ await expect(page.getByRole('textbox',{name:'手機訊息'})).toHaveValue('給 A 的晚餐照');expect(calls).toBe(1);
+ await page.getByRole('button',{name:'傳送訊息',exact:true}).click();
+ await expect(page.getByText('晚餐照收到了。',{exact:true}).last()).toBeVisible();expect(calls).toBe(2);
+ await expect(page.getByAltText('待傳送私訊照片')).toBeHidden();
+ expect(await page.evaluate(()=>Chat.messages.filter(m=>m.storyImage).length)).toBe(1);
+});
+
 test('phone photo retry cannot silently change private recipient, public scope or Vision route',async({page})=>{
  await setup(page);
  await page.evaluate(()=>{
@@ -311,38 +378,44 @@ test('phone photo retry cannot silently change private recipient, public scope o
    const content='A 收到了照片。[[YORUBAY_PHONE_V1]]'+JSON.stringify({chat:[{from:'them',text:'收到照片。'}]})+'[[/YORUBAY_PHONE_V1]]';
    return route.fulfill({status:fail?400:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(fail?{error:{message:'vision request rejected'}}:{choices:[{message:{content},finish_reason:'stop'}]})});
  });
- await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
- await page.locator('[data-phone-action="app:kakao"]').first().click();await page.locator('[data-phone-action="kakao-chat"]').click();
+ const storyDraft='我還在想下一步，這段正文尚未送出。';
+ await page.locator('#user-input').fill(storyDraft);
+ const enterChat=async()=>{await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+   await page.locator('[data-phone-action="app:kakao"]').first().click();await page.locator('[data-phone-action="kakao-chat"]').click();};
+ await enterChat();
  const png=await page.evaluate(()=>document.createElement('canvas').toDataURL('image/png').split(',')[1]);
  await page.locator('.bp-dm-photo-controls input[type=file]').setInputFiles({name:'private.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  await expect(page.getByAltText('待傳送私訊照片')).toBeVisible();
- await page.locator('.bp-composer').getByRole('button',{name:'傳送訊息',exact:true}).click();
- await expect(page.locator('#bao-phone-stage')).toHaveCount(0);
- await expect(page.locator('#story-image-panel img')).toBeVisible();
+ const send=()=>page.locator('.bp-composer').getByRole('button',{name:'傳送訊息',exact:true}).click();
+ await page.getByRole('textbox',{name:'手機訊息'}).fill('晚餐照片');
+ await page.evaluate(()=>App.phoneImageTickets=false);await send();
+ await expect(page.locator('.bp-dm-photo-controls')).toContainText('重新整理');expect(calls).toBe(0);
+ await page.evaluate(()=>App.phoneImageTickets=true);await send();
+ await expect(page.locator('.bp-dm-photo-controls')).toContainText('未完成回覆');
+ await expect(page.getByAltText('待傳送私訊照片')).toBeVisible();
+ await expect(page.getByRole('textbox',{name:'手機訊息'})).toHaveValue('晚餐照片');
+ await expect(page.locator('#user-input')).toHaveValue(storyDraft);
+ await expect(page.locator('#story-image-panel')).toBeHidden();
  expect(calls).toBe(1);
- const original=await page.locator('#user-input').inputValue();
- expect(original).toContain('KakaoTalk｜對 A');
  const originalMessages=await page.evaluate(()=>Chat.messages.length);
- for(const next of ['【KakaoTalk｜對 B 發送訊息】照片','【X｜公開發佈】照片']){
-   await page.locator('#user-input').fill(next);
-   await page.locator('[data-send-message]').click();
-   await expect(page.locator('#story-image-status')).toContainText('原訊息、章節或 Vision 路徑已改變');
-   expect(calls).toBe(1);
- }
- await page.locator('#user-input').fill(original);
+ await page.locator('.bp-home-handle').click();await page.locator('[data-phone-action="app:x"]').click();
+ await page.getByRole('button',{name:'發文',exact:true}).click();
+ await expect(page.getByAltText('待公開發布的 X 照片')).toBeHidden();expect(calls).toBe(1);
+ await page.getByRole('button',{name:'關閉手機'}).click();await enterChat();
+ await expect(page.getByAltText('待傳送私訊照片')).toBeVisible();
  await page.evaluate(()=>{App.activeCharacter.phone_ui.contactName='B';});
- await page.locator('[data-send-message]').click();
- await expect(page.locator('#story-image-status')).toContainText('原收件範圍已改變');
+ await send();await expect(page.locator('.bp-dm-photo-controls')).toContainText('原收件範圍已改變');
  expect(calls).toBe(1);
  await page.evaluate(()=>{App.activeCharacter.phone_ui.contactName='A';App.config.api.model='another-vision';App.config.api.visionConfirmedRoute=BAOStoryImagesCore.routeKey(App.config.api);});
- await page.locator('[data-send-message]').click();
- await expect(page.locator('#story-image-status')).toContainText('原訊息、章節或 Vision 路徑已改變');
+ await send();await expect(page.locator('.bp-dm-photo-controls')).toContainText('Vision 路徑已改變');
  expect(calls).toBe(1);
  expect(await page.evaluate(()=>Chat.messages.length)).toBe(originalMessages);
  await page.evaluate(()=>{App.config.api.model='text-fixture';App.config.api.visionConfirmedRoute=BAOStoryImagesCore.routeKey(App.config.api);});
  fail=false;
- await page.locator('[data-send-message]').click();
+ await send();await expect(page.getByText('收到照片。',{exact:true}).last()).toBeVisible();
+ await expect(page.getByAltText('待傳送私訊照片')).toBeHidden();
  await expect(page.locator('#story-image-panel')).toBeHidden();
+ await expect(page.locator('#user-input')).toHaveValue(storyDraft);
  expect(calls).toBe(2);
  expect(await page.evaluate(()=>Chat.messages.filter(m=>m.storyImage).length)).toBe(1);
 });

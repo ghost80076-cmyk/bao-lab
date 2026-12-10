@@ -43,7 +43,8 @@ const original = JSON.stringify(messages);
 const calls = [], inspected = [];
 const c = {console,URL,atob,AbortController,TextDecoder,TextEncoder,setTimeout,clearTimeout,
   document:{getElementById:()=>null,querySelector:()=>null},
-  GameState:{current:{}},App:{config:{api:cloud},wrapRenderChatShell(){}},
+  GameState:{current:{}},App:{config:{api:cloud},wrapRenderChatShell(){}},Chat:{messages:[]},
+  BAOStoryLibrary:{refs:()=>({...phoneScope})},
   fetch:async (url,init)=>{
     calls.push({url,body:JSON.parse(init.body)});
     return {ok:true,status:200,text:async()=>JSON.stringify(String(url).includes(':generateContent')
@@ -56,6 +57,37 @@ for (const file of ['story-images-core.js','api.js','story-images.js','lm-studio
 c.API.wrapSend('context-inspector:request',async(next,config,payload)=>{inspected.push(JSON.stringify(payload));return next(config,payload)});
 c.API.wrapSend('lm-studio:local-transport',(next,config,payload)=>config.type==='lmstudio'?c.BAOLMStudioCore.send(config,payload,c.API,c.fetch):next(config,payload));
 (async()=>{
+  const phone=c.BAOStoryImages;
+  let destinationValid=true,delivered=0;
+  const makePhone=()=>phone.stagePhoneImage(image,{text:phoneText,valid:()=>destinationValid,delivered:()=>delivered++});
+  const ticket=makePhone();
+  assert.equal(phone.hasDraft(),false,'a Phone photo must not enter the story composer');
+  const reviewed=phone.preparePhone(ticket,phoneText);
+  assert.deepEqual(plain(reviewed),image);
+  assert.throws(()=>phone.preparePhone(ticket,phoneText),/重複送出/);
+  await c.API.send(phone.bindRequest(cloud,reviewed,ticket),messages);
+  assert.equal(calls.at(-1).body.messages.at(-1).content[1].image_url.url,image.data);
+  assert.throws(()=>phone.bindRequest(cloud,reviewed,ticket),/無法確認手機照片/,'a consumed ticket cannot dispatch twice');
+  phone.finishPhone(ticket);phone.finishPhone(ticket);
+  assert.equal(delivered,1,'a confirmed reply clears only its submitted preview once');
+  assert.throws(()=>phone.preparePhone(ticket,phoneText),/原故事已改變/);
+  assert.throws(()=>phone.preparePhone({},phoneText),/原故事已改變/);
+  assert.throws(()=>phone.preparePhone(makePhone(),'【X｜公開發佈】照片'),/原訊息/);
+  const beforeInvalid=calls.length;
+  const ownerChanged=makePhone(),priorOwner=c.GameState.current;
+  c.GameState.current={};
+  assert.throws(()=>phone.preparePhone(ownerChanged,phoneText),/原故事已改變/);
+  c.GameState.current=priorOwner;
+  const routeChanged=makePhone(),prepared=phone.preparePhone(routeChanged,phoneText);
+  assert.throws(()=>phone.bindRequest({...cloud,baseUrl:'https://other.test'},prepared,routeChanged),/Vision 路徑已改變/);
+  const chapterChanged=makePhone();phone.preparePhone(chapterChanged,phoneText);
+  c.BAOStoryLibrary.refs=()=>({...phoneScope,chapterId:'other'});
+  assert.throws(()=>phone.bindRequest(cloud,reviewed,chapterChanged),/章節/);
+  c.BAOStoryLibrary.refs=()=>({...phoneScope});
+  const recipientChanged=makePhone();phone.preparePhone(recipientChanged,phoneText);destinationValid=false;
+  assert.throws(()=>phone.bindRequest(cloud,reviewed,recipientChanged),/原收件範圍/);
+  destinationValid=true;
+  assert.equal(calls.length,beforeInvalid,'invalid Phone bindings never reach a provider');
   const bind = config => c.BAOStoryImages.bindRequest(config,image);
   for (const type of ['custom','openrouter','lmstudio']) {
     const config = {...cloud,type,baseUrl:type==='lmstudio'?'http://localhost:1234/v1':cloud.baseUrl};
