@@ -1,5 +1,6 @@
 const App = {
   storyTurnReceipts: true,
+  phoneImageTickets: true,
   characters: [], characterManifest: [], characterCache: new Map(), communityCatalogManifest: null, communityCatalogCursor: -1, communityCatalogLoaded: new Set(), activeCharacter: null, prompts: {}, modelRegistry: null, modelPresets: [], currentStep: 1, config: {},
   wrapSendMessage(id, wrapper){
     const key=String(id||"").trim();
@@ -206,10 +207,11 @@ const App = {
   async sendMessage(nativeTicket, phoneTurn) {
     const input = document.getElementById("user-input");
     const fromPhone = phoneTurn?.kind === 'phone' && typeof phoneTurn.text === 'string';
+    const originalText = (fromPhone ? phoneTurn.text : input.value).trim();
     let image;
-    try { image = fromPhone ? null : window.BAOStoryImages?.prepare?.(); }
+    try { image = fromPhone ? window.BAOStoryImages?.preparePhone?.(phoneTurn.imageTicket,originalText) : window.BAOStoryImages?.prepare?.(); }
     catch (error) { window.BAOStoryImages?.sync?.(); window.BAOStoryImages?.status?.(error.message, true); return; }
-    const originalText = (fromPhone ? phoneTurn.text : input.value).trim(), text = originalText || (image ? '【玩家提供一張圖片】' : '');
+    const text = originalText || (image ? '【玩家提供一張圖片】' : '');
     let nativeAudio;
     try { nativeAudio = fromPhone ? null : window.BAOStoryNativeTurn?.prepare(nativeTicket, originalText, image); }
     catch (error) { window.BAOStoryNativeTurn?.status(error.message); return; }
@@ -244,13 +246,14 @@ const App = {
       if (requestSignal?.aborted) throw Object.assign(new Error("已取消生成。"), { code: "BAO_ABORTED" });
       if (!isCurrent()) return;
       const apiConfig = this.applyProviderContext ? this.applyProviderContext(config.api) : config.api;
-      const imageConfig = window.BAOStoryImages?.bindRequest?.(apiConfig, image) || apiConfig;
+      const imageConfig = window.BAOStoryImages?.bindRequest?.(apiConfig, image, fromPhone ? phoneTurn.imageTicket : undefined) || apiConfig;
       const requestConfig = nativeAudio ? window.BAOStoryNativeTurn.bind(imageConfig, nativeAudio, pendingUser) : imageConfig;
       const result = await API.send(requestConfig, messages);
       if (!isCurrent()) return;
       if (nativeAudio) window.BAOStoryNativeTurn.assertDelivered(nativeAudio);
       const assistant = Chat.add("assistant", result.text);
-      if (image) window.BAOStoryImages?.finish?.(image);
+      if (image && fromPhone) window.BAOStoryImages?.finishPhone?.(phoneTurn.imageTicket);
+      if (image && !fromPhone) window.BAOStoryImages?.finish?.(image);
       window.BAOChatSystemNotices?.reportCompletion?.(result, owner);
       expected = signature();
       loading.innerHTML = `<div class="bubble">${this.renderStoryMessage(result.text, "assistant", false)}</div>`;

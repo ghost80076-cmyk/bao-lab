@@ -73,8 +73,8 @@
     return { count, total };
   }
   const routeKey = config => JSON.stringify([config?.type || '', config?.protocol || 'openai', config?.baseUrl || '', config?.model || '']);
-  // A failed phone upload may be retried from the story composer. Do not
-  // silently repurpose that reviewed attachment for a new recipient or route.
+  // Keep a reviewed Phone attachment bound to its message, chapter and route,
+  // including while asynchronous story context is being prepared.
   function assertPhoneDraft(binding,text,scope,config) {
     if(!binding || typeof binding.text!=='string' || !binding.text.trim() ||
        String(text || '').trim()!==binding.text ||

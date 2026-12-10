@@ -4,6 +4,9 @@
   'use strict';
   const assets = window.BAOImageAssets;
   const generation = window.BAOImageGeneration;
+  // Unsent previews remain in memory, keyed by their story and destination.
+  // Reuse the existing attachment limits; never evict a player's draft silently.
+  const pendingPhotos=new WeakMap();
   const node = (tag, text) => {
     const element = document.createElement(tag);
     if (text) element.textContent = text;
@@ -69,6 +72,11 @@
   }
   function mount({form,thread,target,active,refresh,historyPlan,onHistoryChange,composerIcon}) {
     const scope = assets.scope();
+    const owner=GameState.current;
+    let pending=owner&&pendingPhotos.get(owner);
+    if(!pending){pending=new Map();if(owner)pendingPhotos.set(owner,pending);}
+    const draftKey=JSON.stringify([scope.storyId,scope.chapterId,target.key,target.prefix||'']);
+    const previous=pending.get(draftKey);
     const controls = node('div');
     controls.className='bp-dm-photo-controls';
     if(composerIcon&&!target.x)form.before(controls);else form.after(controls);
@@ -79,7 +87,7 @@
     const remove=node('button','移除照片');remove.type='button';remove.hidden=true;
     const confirmRoute=node('label'), confirmed=node('input');
     confirmed.type='checkbox';confirmRoute.append(confirmed,document.createTextNode('我已確認此模型與端點支援 Vision'));
-    const routeKey=BAOStoryImagesCore.routeKey(App.config.api);
+    let routeKey=previous?.route||BAOStoryImagesCore.routeKey(App.config.api);
     confirmRoute.hidden=true;
     controls.append(file,pick,preview,remove,confirmRoute,status);
     if(composerIcon){
@@ -88,27 +96,45 @@
       else form.prepend(pick);
     }
     const caption=form.elements.namedItem('text');
-    let draft=null,busy=false,dead=false,ticket=0;
+    let draft=previous?.image||null,busy=false,dead=false,ticket=0;
     const cleanups=[];
     const current=()=>!dead && active() && form.isConnected &&
+      GameState.current===owner &&
       assets.scope().storyId===scope.storyId && assets.scope().chapterId===scope.chapterId;
+    function showDraft(){
+      preview.hidden=remove.hidden=!draft;caption.required=!draft;
+      if(!draft){preview.removeAttribute('src');return;}
+      preview.src=draft.data;
+      confirmRoute.hidden=BAOStoryImagesCore.capability(App.config.api)!=='unknown';
+      status.textContent='傳送後，照片隨故事保存並交給目前的 Vision 模型。可能產生費用。'+(target.x?'範圍：故事內公開 X '+(target.replyTo?'留言':'貼文')+'，不會發到現實社群。':target.group?'收件群組：'+target.name+'（'+target.audience+'）':'收件人：'+target.name);
+    }
     function reset(){
       ++ticket;busy=false;draft=null;preview.removeAttribute('src');preview.hidden=remove.hidden=true;
+      pending.delete(draftKey);
       file.value='';confirmed.checked=false;confirmRoute.hidden=true;caption.required=true;status.textContent='';
     }
-    pick.onclick=()=>file.click();remove.onclick=reset;
+    pick.onclick=()=>{if(!App.__requestPending)file.click();};
+    remove.onclick=()=>{if(!App.__requestPending)reset();};
+    confirmed.checked=previous?.confirmed===true;
+    confirmed.onchange=()=>{const record=pending.get(draftKey);if(record?.image===draft)record.confirmed=confirmed.checked;};
+    showDraft();
     file.onchange=async()=>{
-      const selected=file.files[0];if(!selected)return;
-      reset();const attempt=ticket;busy=true;status.textContent='正在處理照片…';
+      const selected=file.files[0];if(!selected||App.__requestPending)return;
+      file.value='';
+      const selectedRoute=BAOStoryImagesCore.routeKey(App.config.api);
+      const attempt=++ticket;busy=true;status.textContent='正在處理照片…';
       try{
         const image=await BAOStoryImages.encode(selected);
         const space=await navigator.storage?.estimate?.();
         if(space?.quota && space.quota-space.usage < image.data.length*12+1024*1024)
           throw new Error('本機空間不足，請先備份並清理空間。');
         if(!current() || attempt!==ticket)return;
-        confirmRoute.hidden=BAOStoryImagesCore.capability(App.config.api)!=='unknown';
-        draft=image;preview.src=image.data;preview.hidden=remove.hidden=false;caption.required=false;
-        status.textContent='傳送後，照片隨故事保存並交給目前的 Vision 模型。可能產生費用。'+(target.x?'範圍：故事內公開 X '+(target.replyTo?'留言':'貼文')+'，不會發到現實社群。':target.group?'收件群組：'+target.name+'（'+target.audience+'）':'收件人：'+target.name);
+        if(selectedRoute!==BAOStoryImagesCore.routeKey(App.config.api))throw new Error('圖片服務已改變，請重新選圖並確認。');
+        const others=[...pending].filter(([key])=>key!==draftKey).map(([,record])=>record.image.data.length);
+        if(others.length>=BAOStoryImagesCore.MAX_COUNT||others.reduce((sum,n)=>sum+n,0)+image.data.length>BAOStoryImagesCore.MAX_TOTAL)
+          throw new Error('待送照片已達本機上限，請先傳送或移除其他對話的照片。');
+        draft=Object.freeze(image);routeKey=selectedRoute;confirmed.checked=false;
+        pending.set(draftKey,{image:draft,route:routeKey,confirmed:false});showDraft();
       }catch(error){if(current() && attempt===ticket)status.textContent=error.message;}
       finally{if(attempt===ticket)busy=false;}
     };
@@ -203,7 +229,12 @@
       else if(anchor&&Number.isFinite(top))thread.scrollTop+=anchor.getBoundingClientRect().top-top;
     }
     const ready=paint().catch(()=>{if(current())status.textContent='無法讀取私訊照片。';});
-    return {ready, current, refreshHistory, group:target.group===true,x:target.x===true,replyTo:target.replyTo||'',prefix:target.prefix,get image(){return draft;}, get busy(){return busy;},
+    return {ready, current, refreshHistory, group:target.group===true,x:target.x===true,replyTo:target.replyTo||'',key:target.key,prefix:target.prefix,get image(){return draft;}, get busy(){return busy;},
+      get imageRoute(){return draft?routeKey:'';},
+      delivered(image){
+        if(pending.get(draftKey)?.image===image)pending.delete(draftKey);
+        if(draft===image&&current())reset();
+      },
       get confirmedRoute(){return !confirmRoute.hidden && confirmed.checked?routeKey:'';},
       get receipt(){return receipts.length?'（這段'+(target.group?'群聊':'私訊')+'之前已收到照片：'+receipts.slice(-3).join('、')+'）':'';},
       error:text=>{status.textContent=text;},cleanup(){dead=true;for(const [entry,record] of mounted)release(entry,record);cleanups.forEach(fn=>fn());}};
