@@ -1130,11 +1130,13 @@
      try{
        const live=()=>localLive()&&localEpoch===epoch&&routeStillCurrent();
        if(phone){
+         if(!App.phoneNativeTickets||!window.BAOStoryNativeTurn?.phoneTickets)throw Error('語音功能尚未完整載入，請重新整理後再試。');
          if(!phone.draftClear?.())throw Error('請先處理這個聊天室未送出的文字或照片；語音附註可在此填寫。');
-         await window.BAOStoryNativeTurn.stagePhone(localBlob,localDuration,{target:phone.target,valid:phone.recipientValid,caption:phoneCaption.input.value},()=>live()&&phone.draftClear(),true);
+         const authorization=await window.BAOStoryNativeTurn.stagePhone(localBlob,localDuration,{ticketed:true,target:phone.target,valid:phone.recipientValid,caption:phoneCaption.input.value},()=>live()&&phone.draftClear(),true);
          if(valid())close();
-         const completed=await window.BAOStoryNativeTurn.send();
-         if(completed)phone.refreshPhone?.();else phone.closePhone?.();
+         const completed=await window.BAOStoryNativeTurn.send(authorization);
+         phone.refreshPhone?.();
+         if(!completed)window.BAOFeedback?.notify?.('語音回覆未完成，音檔已留在原對話。再次開啟語音訊息並確認後才會重試；先前請求可能已計費。','error');
        }else{
          await window.BAOStoryNativeTurn.stage(localBlob,localDuration,live,true);
          if(valid())close();
@@ -1142,7 +1144,7 @@
      }catch(e){if(valid())nativeStatus.textContent=e.message||'無法準備本輪音訊。';}
      finally{localSaving=false;if(valid())syncLocal();}
    });
-   if(phone)nativeSection.replaceChildren(el('summary','原始音訊角色回覆（進階 BYOK）'),el('p',nativeRoute?'目前模型：'+nativeRoute.model+'。只會把音訊傳給 '+Core.nativeAudioLabel(nativeRoute)+'；模型將收到本輪故事上下文，可能增加費用。收件範圍固定為此聊天室及原成員。':'目前未使用符合條件的 Gemini、OpenAI 或 OpenRouter 自帶 API。仍可傳送本機語音。'),el('p','WAV、MP3；Gemini 另支援 OGG，最多 60 秒、8 MiB。若有未送出的文字、圖片或其他音訊，請先處理。'),phoneCaption.wrap,storyConsent.wrap,stageStory,nativeStatus);
+   if(phone)nativeSection.replaceChildren(el('summary','原始音訊角色回覆（進階 BYOK）'),el('p',nativeRoute?'目前模型：'+nativeRoute.model+'。只會把音訊傳給 '+Core.nativeAudioLabel(nativeRoute)+'；模型將收到本輪故事上下文，可能增加費用。收件範圍固定為此聊天室及原成員。':'目前未使用符合條件的 Gemini、OpenAI 或 OpenRouter 自帶 API。仍可傳送本機語音。'),el('p','WAV、MP3；Gemini 另支援 OGG，最多 60 秒、8 MiB。正文草稿會保留。這個聊天室的待送文字與照片請先處理，再確認語音附註。'),phoneCaption.wrap,storyConsent.wrap,stageStory,nativeStatus);
    else nativeSection.append(nativeConsent.wrap,nativeAnalyze,nativeCancel,nativeResult.wrap,
      el('p','也可附到故事本輪，而非獨立分析。先在故事輸入框寫明誰能聽見及本輪行動，再選擇音檔、確認模型支援與可能費用。準備後回到故事，按專用送出才會傳送。沿用既有故事上下文；本輪不使用顯式快取或自動重試。成功後才保存音訊。'),
      storyConsent.wrap,stageStory,nativeStatus);
@@ -1185,7 +1187,7 @@
    backup.append(exportAudio,restoreAudio.wrap,retryCleanup,backupStatus);
    collection.append(collectionInfo,collectionList,backup);
    collection.addEventListener('toggle',()=>{if(collection.open&&localSection.open)void refreshCollection();else if(!collection.open)collectionEpoch++;});
-   localSection.append(localFile.wrap,localStart,localStop,btn('捨棄本機音檔／取消錄音',()=>{clearLocal();localInfo.textContent='已捨棄本機音檔。';}),localAudio,localDownload,localSave,localSend,localInfo,collection);
+   localSection.append(localFile.wrap,localStart,localStop,btn('捨棄本機音檔／取消錄音',()=>{if(phone)window.BAOStoryNativeTurn?.discardPhone?.(phone.target);clearLocal();localInfo.textContent='已捨棄本機音檔。';}),localAudio,localDownload,localSave,localSend,localInfo,collection);
    localSection.append(nativeSection);
    localSection.addEventListener('toggle',()=>{if(!localSection.open){if(localJob){clearLocal();localInfo.textContent='已停止並捨棄本機錄音。';}else localAudio.pause();cancelNative();nativeConsent.input.checked=false;storyConsent.input.checked=false;syncLocal();}});
    syncLocal();
@@ -1194,6 +1196,8 @@
      localSave.remove();
      collection.remove();
      if(inline)localSection.querySelector('summary').after(hold,el('small','本機語音：不會傳給模型或觸發回覆。鍵盤可用開始／停止與手動傳送。'));
+     const pending=window.BAOStoryNativeTurn?.pendingPhone?.(phone.target);
+     if(pending){phoneCaption.input.value=pending.caption;nativeSection.open=true;queueMicrotask(()=>{if(localLive())void previewLocal(pending.blob,localEpoch,pending.duration);});}
    }
    modal.append(title);
    if(quick==='input'&&!phone){

@@ -461,6 +461,103 @@ function voiceWav(){
  return wav;
 }
 
+async function nativePhoneFixture(page,width=390){
+ await setup(page,width);
+ await page.evaluate(()=>{
+  Object.assign(App.config.api,{type:'gemini',protocol:'gemini',route:'official',baseUrl:'https://generativelanguage.googleapis.com/v1beta/models',model:'gemini-3.8-flash',key:'NATIVE-PRIVATE',stream:false,streaming:false});
+  App.activeCharacter.phone_ui={enabled:true,userName:'旅人',contacts:[{id:'a',name:'A'},{id:'b',name:'B'}],threads:[{id:'private-a',name:'A 私訊',participants:['a'],messages:[]},{id:'private-b',name:'B 私訊',participants:['b'],messages:[]}]};
+  App.renderChatShell(false);
+ });
+ await page.locator('#user-input').fill('正文還沒有送出，先留在這裡。');
+}
+async function enterNativePhone(page,name='A 私訊'){
+ await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+ await page.locator('[data-phone-action="app:kakao"]').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:name}).click();
+}
+const nativePhoneRegion=page=>page.getByRole('region',{name:'Phone 語音訊息'});
+const nativePhoneConsent=page=>nativePhoneRegion(page).getByLabel('我已確認模型支援音訊輸入，並同意將原始音訊與本輪故事上下文送至目前模型供應商及可能費用');
+async function prepareNativePhone(page){
+ await page.getByRole('button',{name:'語音訊息',exact:true}).click();
+ const region=nativePhoneRegion(page);
+ await region.getByLabel('選擇本機音檔').setInputFiles({name:'phone.wav',mimeType:'audio/wav',buffer:voiceWav()});
+ await region.getByText('原始音訊角色回覆（進階 BYOK）',{exact:true}).click();
+ await expect(region.getByRole('button',{name:'傳送原始音訊並取得角色回覆'})).toBeEnabled();
+ await region.getByLabel('語音附註（選填）').fill('給 A 的語音。');await nativePhoneConsent(page).check();
+}
+async function submitNativePhone(page){await nativePhoneRegion(page).getByRole('button',{name:'傳送原始音訊並取得角色回覆'}).click();}
+function nativePhoneReply(){return {candidates:[{finishReason:'STOP',content:{parts:[{text:'A 回覆了。[[YORUBAY_PHONE_V1]]'+JSON.stringify({threads:[{id:'private-a',messages:[{from:'them',senderId:'a',text:'語音收到了。'}]}]})+'[[/YORUBAY_PHONE_V1]]'}]}}]};}
+
+for(const [width,attachment] of [[320,'audio'],[1280,'image']])test(`Phone native audio preserves the parallel ${attachment} draft at ${width}px`,async({page})=>{
+ const requests=[];
+ await page.route('https://generativelanguage.googleapis.com/**',async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+  requests.push(route.request().postDataJSON());await route.fulfill({headers,json:nativePhoneReply()});
+ });
+ await nativePhoneFixture(page,width);
+ if(attachment==='audio'){
+  await page.evaluate(async data=>{const blob=new Blob([Uint8Array.from(atob(data),x=>x.charCodeAt(0))],{type:'audio/wav'});await BAOStoryNativeTurn.stage(blob,.1,()=>true,true);},voiceWav().toString('base64'));
+  expect(await page.evaluate(()=>BAOStoryNativeTurn.hasDraft())).toBe(true);
+ }else{
+  const png=await page.evaluate(()=>document.createElement('canvas').toDataURL('image/png').split(',')[1]);
+  await page.locator('#story-image-file').setInputFiles({name:'story.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  await expect(page.locator('#story-image-panel img')).toBeVisible();
+ }
+ const before=await page.evaluate(()=>({text:document.getElementById('user-input').value,image:document.querySelector('#story-image-panel img')?.src,audio:BAOStoryNativeTurn.hasDraft()}));
+ await enterNativePhone(page);await prepareNativePhone(page);
+ await page.evaluate(()=>App.phoneNativeTickets=false);await submitNativePhone(page);
+ await expect(nativePhoneRegion(page)).toContainText('重新整理');expect(requests).toHaveLength(0);
+ await page.evaluate(()=>App.phoneNativeTickets=true);await nativePhoneConsent(page).check();await submitNativePhone(page);
+ await expect(page.locator('.bp-voice-messages .yoru-story-voice-message')).toHaveCount(1);
+ await expect.poll(()=>page.evaluate(()=>Boolean(App.__requestPending))).toBe(false);
+ expect(await page.locator('.bp-voice-messages .yoru-story-voice-message').evaluate(node=>{const style=getComputedStyle(node);return {background:style.backgroundColor,color:style.color};})).toEqual({background:'rgb(81, 65, 100)',color:'rgb(245, 241, 250)'});
+ expect(requests).toHaveLength(1);
+ const parts=requests[0].contents.flatMap(c=>c.parts).filter(p=>p.inlineData);
+ expect(parts).toEqual([{inlineData:{mimeType:'audio/wav',data:voiceWav().toString('base64')}}]);
+ expect(await page.evaluate(()=>({text:document.getElementById('user-input').value,image:document.querySelector('#story-image-panel img')?.src,audio:BAOStoryNativeTurn.hasDraft()}))).toEqual(before);
+ await expect(page.getByRole('dialog',{name:'作品手機介面'})).not.toContainText('聊天室 ID');
+ expect(await page.evaluate(async()=>(await BAOStoryVoiceAssets.list(BAOStoryLibrary.refs())).length)).toBe(1);
+ if(attachment==='audio'){
+  await page.getByRole('button',{name:'關閉手機'}).click();
+  page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('button',{name:'送出音訊與文字'}).click();expect(requests).toHaveLength(1);
+  await expect(page.locator('#user-input')).toHaveValue(before.text);expect(await page.evaluate(()=>BAOStoryNativeTurn.hasDraft())).toBe(true);
+  page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'送出音訊與文字'}).click();
+  await expect.poll(()=>page.evaluate(()=>Boolean(App.__requestPending))).toBe(false);expect(requests).toHaveLength(2);
+  expect(await page.evaluate(()=>BAOStoryNativeTurn.hasDraft())).toBe(false);
+  expect(await page.evaluate(async()=>(await BAOStoryVoiceAssets.list(BAOStoryLibrary.refs())).map(x=>x.delivery.conversation).sort())).toEqual(['phone','story']);
+ }
+});
+
+for(const cancelled of [false,true])test(`Phone native audio ${cancelled?'cancel':'failure'} restores only its original preview for explicit retry`,async({page})=>{
+ let calls=0,release;const held=new Promise(resolve=>release=resolve);
+ await page.route('https://generativelanguage.googleapis.com/**',async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+  calls++;
+  if(calls===1){if(cancelled)await held;else return route.fulfill({status:400,headers,json:{error:{message:'synthetic audio failure'}}});}
+  try{await route.fulfill({headers,json:nativePhoneReply()});}catch(_){}
+ });
+ await nativePhoneFixture(page);await enterNativePhone(page);await prepareNativePhone(page);
+ await submitNativePhone(page);await expect.poll(()=>calls).toBe(1);
+ if(cancelled){await page.getByRole('button',{name:'關閉手機'}).click();await page.locator('[data-cancel-generation]').click();}
+ await expect.poll(()=>page.evaluate(()=>Boolean(App.__requestPending))).toBe(false);release();
+ await expect(page.locator('#user-input')).toHaveValue('正文還沒有送出，先留在這裡。');
+ expect(await page.evaluate(()=>Chat.messages.filter(m=>m.role==='user').length)).toBe(0);
+ if(!cancelled)await page.getByRole('button',{name:'關閉手機'}).click();
+ await enterNativePhone(page,'B 私訊');await page.getByRole('button',{name:'語音訊息',exact:true}).click();
+ await expect(nativePhoneRegion(page).getByLabel('語音附註（選填）')).toHaveValue('');expect(calls).toBe(1);
+ await page.getByRole('button',{name:'關閉手機'}).click();await enterNativePhone(page);
+ await page.getByRole('button',{name:'語音訊息',exact:true}).click();
+ const region=nativePhoneRegion(page);
+ await expect(region.getByLabel('語音附註（選填）')).toHaveValue('給 A 的語音。');
+ await expect(region.locator('[data-local-audio-status]')).toContainText('本機音檔已就緒');
+ await expect(nativePhoneConsent(page)).not.toBeChecked();expect(calls).toBe(1);
+ await nativePhoneConsent(page).check();await submitNativePhone(page);
+ await expect(page.locator('.bp-voice-messages .yoru-story-voice-message')).toHaveCount(1);expect(calls).toBe(2);
+ await expect(page.locator('#user-input')).toHaveValue('正文還沒有送出，先留在這裡。');
+ expect(await page.evaluate(async()=>(await BAOStoryVoiceAssets.list(BAOStoryLibrary.refs())).length)).toBe(1);
+});
+
 test('saved local audio belongs only to its chapter and never becomes a model message',async({page})=>{
  const wav=voiceWav();
  let external=0;
@@ -942,8 +1039,11 @@ test('Phone native audio sends to exact private/group recipients and discards un
    await expect(messages).toHaveCount(1);
    expect(requests).toHaveLength(before+1);
  }
+ await page.locator('#user-input').fill('我還沒有送出這段正文。');
  await enter('A 的私訊');await send();await closePhone();
+ await expect(page.locator('#user-input')).toHaveValue('我還沒有送出這段正文。');
  await enter('AB 群組');await expect(messages).toHaveCount(0);await send();await closePhone();
+ await expect(page.locator('#user-input')).toHaveValue('我還沒有送出這段正文。');
  await enter('AC 群組');await expect(messages).toHaveCount(0);await closePhone();
  const checks=await page.evaluate(async()=>{
    const rows=await BAOStoryVoiceAssets.list(BAOStoryLibrary.refs());

@@ -1,6 +1,7 @@
 const App = {
   storyTurnReceipts: true,
   phoneImageTickets: true,
+  phoneNativeTickets: true,
   characters: [], characterManifest: [], characterCache: new Map(), communityCatalogManifest: null, communityCatalogCursor: -1, communityCatalogLoaded: new Set(), activeCharacter: null, prompts: {}, modelRegistry: null, modelPresets: [], currentStep: 1, config: {},
   wrapSendMessage(id, wrapper){
     const key=String(id||"").trim();
@@ -213,7 +214,7 @@ const App = {
     catch (error) { window.BAOStoryImages?.sync?.(); window.BAOStoryImages?.status?.(error.message, true); return; }
     const text = originalText || (image ? '【玩家提供一張圖片】' : '');
     let nativeAudio;
-    try { nativeAudio = fromPhone ? null : window.BAOStoryNativeTurn?.prepare(nativeTicket, originalText, image); }
+    try { nativeAudio = fromPhone && !nativeTicket ? null : window.BAOStoryNativeTurn?.prepare(nativeTicket, originalText, image); }
     catch (error) { window.BAOStoryNativeTurn?.status(error.message); return; }
     if (!text) return;
     const owner = GameState.current, config = this.config, requestSignal = API.activeSignal;
