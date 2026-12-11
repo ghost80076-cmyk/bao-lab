@@ -80,14 +80,14 @@
     rows.delete(id);
   }
 
-  function playback(current, asset, isCurrent) {
+  function playback(current, asset, isCurrent, phone = false) {
     const node = element('details');
     node.className = 'yoru-story-voice-message';
     const player = element('audio');
     player.controls = true;
     player.preload = 'none';
     player.hidden = true;
-    const label = asset.delivery.sender === 'character' ? asset.delivery.actor.name + ' 的角色配音' : '玩家語音訊息';
+    const label = asset.delivery.sender === 'character' ? asset.delivery.actor.name + ' 的角色配音' : phone ? '你的語音' : '玩家語音訊息';
     player.setAttribute('aria-label', '播放' + label);
     const download = element('a', '下載語音');
     download.hidden = true;
@@ -159,7 +159,7 @@
     members: target.group ? [...target.members].sort() : [target.senderId]
   });
 
-  function mountPhone({form, thread, target, active: targetIsCurrent, recipientValid, draftClear, refreshPhone, closePhone, composerIcon}) {
+  function mountPhone({form, thread, target, messages, active: targetIsCurrent, recipientValid, draftClear, refreshPhone, closePhone, composerIcon,onHistoryChange,onUncertainHistory}) {
     const current = scope();
     if (!current.storyId || !current.chapterId || !current.characterId) return null;
     const audience = JSON.stringify(phoneScope(target));
@@ -179,33 +179,69 @@
     list.className = 'bp-voice-messages';
     thread.append(list);
     const records = new Map();
+    let planned=[];
     let ticket = 0;
     let closed = false;
     const active = () => !closed && same(current) && form.isConnected && targetIsCurrent();
+    function remove(id,record){record.release();record.container.remove();records.delete(id);}
+    function paintVisible(){
+      if(!active())return;
+      const anchors=new Map([...thread.querySelectorAll(':scope > [data-phone-message-index]')].map(node=>[Number(node.dataset.phoneMessageIndex),node]));
+      const present=new Set(),groups=new Map();
+      for(const {asset,position} of planned){
+        const anchor=position?.index!==undefined?anchors.get(position.index):null;
+        if(position?.index!==undefined&&!anchor)continue;
+        present.add(asset.id);
+        let record=records.get(asset.id);
+        if(!record){
+          record=playback(current,asset,active,true);
+          record.container=element('div');record.container.className='bp-voice-messages';record.container.append(record.node);
+          records.set(asset.id,record);
+        }
+        if(!anchor){delete record.container.dataset.phoneVoiceIndex;if(record.container.parentNode!==list)list.append(record.container);continue;}
+        record.container.dataset.phoneVoiceIndex=String(position.index);
+        const key=position.index+':'+position.before;
+        if(!groups.has(key))groups.set(key,{anchor,before:position.before,nodes:[]});
+        groups.get(key).nodes.push(record.container);
+      }
+      for(const [id,record] of records)if(!present.has(id))remove(id,record);
+      for(const {anchor,before,nodes} of groups.values()){
+        const index=anchor.dataset.phoneMessageIndex;
+        let reference=anchor,cursor=before?anchor.previousElementSibling:anchor.nextElementSibling;
+        while(cursor&&(cursor.dataset.phonePhotoIndex===index||cursor.dataset.phoneVoiceIndex===index)){
+          if(cursor.dataset.phonePhotoIndex===index)reference=cursor;
+          cursor=before?cursor.previousElementSibling:cursor.nextElementSibling;
+        }
+        for(const node of before?nodes.slice().reverse():nodes){
+          if(before){if(node.nextElementSibling!==reference)reference.before(node);}
+          else if(node.previousElementSibling!==reference)reference.after(node);
+          reference=node;
+        }
+      }
+      const empty=thread.querySelector(':scope > .bp-empty');if(empty)empty.hidden=planned.length>0;
+      onHistoryChange?.();
+    }
     async function paint() {
       const attempt = ++ticket;
       try {
         const assets = await Assets.list(current);
-        const present = new Set();
+        const history=Chat.messages.slice(),signature=JSON.stringify(history.map(Core.storyVoiceSource));
+        const next=[];
         for (const asset of [...assets].reverse()) {
           if (asset.delivery?.conversation !== 'phone' || JSON.stringify(asset.delivery.thread) !== audience ||
               !await Core.storyVoiceMatches(asset.delivery, current.characterId, Chat.messages)) continue;
           if (attempt !== ticket || !active()) return;
-          present.add(asset.id);
-          if (records.has(asset.id)) continue;
-          const record = playback(current, asset, active);
-          list.append(record.node);
-          records.set(asset.id, record);
+          const position=Core.phoneVoicePosition?.(asset.delivery,target,history,messages)||null;
+          next.push({asset,position});
         }
-        if (attempt !== ticket || !active()) return;
-        for (const [id, record] of records) {
-          if (present.has(id)) continue;
-          record.release();
-          record.node.remove();
-          records.delete(id);
-        }
-        const empty = thread.querySelector(':scope > .bp-empty');
-        if (empty) empty.hidden = present.size > 0;
+        if(attempt!==ticket||!active()||signature!==JSON.stringify(Chat.messages.map(Core.storyVoiceSource)))return;
+        const bottom=thread.scrollHeight-thread.clientHeight-thread.scrollTop<=24;
+        const bounds=thread.getBoundingClientRect(),anchor=[...thread.querySelectorAll(':scope > [data-phone-message-index]')].find(node=>node.getBoundingClientRect().bottom>bounds.top),top=anchor?.getBoundingClientRect().top;
+        planned=next;
+        if(planned.some(row=>!row.position))onUncertainHistory?.();
+        paintVisible();
+        if(bottom)thread.scrollTop=thread.scrollHeight;
+        else if(anchor&&Number.isFinite(top))thread.scrollTop+=anchor.getBoundingClientRect().top-top;
       } catch (_) {}
     }
     const release = () => { for (const {node} of records.values()) node.open = false; };
@@ -230,13 +266,13 @@
       closeInline = null;
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', release);
-      for (const record of records.values()) record.release();
+      for(const [id,record] of records)remove(id,record);
       records.clear();
       button.remove();
       inlineHost.remove();
       list.remove();
     }
-    return {current: active, refresh: paint, cleanup};
+    return {current: active, refresh: paint, refreshHistory:paintVisible, cleanup};
   }
 
   App.wrapShowView('story-voice-messages:lifecycle', (next, view, ...args) => {

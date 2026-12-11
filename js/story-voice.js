@@ -359,13 +359,13 @@
    const current=scope(),sourceInput=document.getElementById('user-input');
    if(!sourceInput)return;
    const synth=window.speechSynthesis,Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-   const modal=el(inline?'section':'dialog');modal.className=inline?'yoru-voice-dialog yoru-voice-inline':'yoru-voice-dialog';modal.setAttribute('aria-label',phone?'Phone 語音訊息':'角色語音與語音輸入');
+   const modal=el(inline?'section':'dialog');modal.className=inline?'yoru-voice-dialog yoru-voice-inline':'yoru-voice-dialog';modal.setAttribute('aria-label',phone?'語音訊息':'角色語音與語音輸入');
    if(inline)modal.setAttribute('role','region');
    else if(typeof modal.showModal!=='function')return;
    const focus=document.activeElement;
-   const title=el('h2',phone?'Phone 語音訊息':quick==='input'?'語音輸入':quick==='settings'?'角色語音設定':quick==='custom'?'自訂角色配音':'角色語音與語音輸入');
+   const title=el('h2',phone?'語音訊息':quick==='input'?'語音輸入':quick==='settings'?'角色語音設定':quick==='custom'?'自訂角色配音':'角色語音與語音輸入');
    const note=el('p',phone
-     ? '傳給 '+phone.target.name+(phone.target.group?'（'+phone.target.audience+'）':'')+'。可只保存本機語音，或選用支援的原生音訊模型讓角色回覆；只有後者會傳至模型。'
+     ? '傳給 '+phone.target.name+(phone.target.group?'（'+phone.target.audience+'）':'')+'。'
      : '選配工具。語音輸入只填入文字，不會送出；可開啟角色台詞自動配音。語音與故事原文互不改寫。');
    const status=el('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
    const setStatus=t=>{status.textContent=t;};
@@ -917,7 +917,7 @@
    output.append(ttsProvider.wrap,speaker.wrap,lang.wrap,voice.wrap,...sliders.map(s=>s.wrap),remember,pack,source.wrap,quotes.wrap,text.wrap,el('small','手動配音可選句、編輯或貼上翻譯。'),remote.wrap,ttsAdvanced,hostedPanel,audio,saveGenerated,speak,btn('停止播放',()=>{if(automatic?.custom)disableAutomatic();else stopSequence();cancelSpeech();setStatus('已停止播放。');}));
    syncTTS();
    load();refreshQuotes();synth?.addEventListener?.('voiceschanged',refreshVoices);
-   const localSection=el('details');localSection.append(el('summary','玩家錄音／音檔預覽（本機）'),el('p',phone?'錄音或選擇音檔，最多 60 秒、8 MiB。傳送本機語音只保存到此聊天室，不會讓模型收到或觸發回覆。需要角色理解時，請選用原始音訊角色回覆。':'錄音與語音轉文字分開。可明確保存至本章節音訊庫，未保存的音檔關閉工具即捨棄。可將預覽音檔加入本機故事對話。只留在此裝置，模型不會收到音訊，也不會觸發回覆。最多 60 秒、8 MiB。'));
+   const localSection=el('details');localSection.append(el('summary',phone?'錄音與音檔':'玩家錄音／音檔預覽（本機）'),el('p',phone?'錄音或選擇音檔，最多 60 秒、8 MiB。「儲存到對話」只留在此裝置，不會觸發回覆。要讓角色聽見，請展開「傳送語音給角色」。':'錄音與語音轉文字分開。可明確保存至本章節音訊庫，未保存的音檔關閉工具即捨棄。可將預覽音檔加入本機故事對話。只留在此裝置，模型不會收到音訊，也不會觸發回覆。最多 60 秒、8 MiB。'));
    const localFile=field('選擇本機音檔','input');localFile.input.type='file';localFile.input.accept='audio/wav,audio/x-wav,audio/mpeg,audio/mp4,audio/ogg,audio/webm,.wav,.mp3,.m4a,.ogg,.webm';
    const localAudio=el('audio');localAudio.controls=true;localAudio.preload='metadata';localAudio.hidden=true;localAudio.setAttribute('aria-label','本機音檔預覽');
    const localInfo=el('p');localInfo.setAttribute('aria-live','polite');
@@ -1087,7 +1087,7 @@
      }catch(e){if(localLive()&&epoch===localEpoch)localInfo.textContent=e.message||'保存失敗，音檔仍可下載。';}
      finally{localSaving=false;if(valid())syncLocal();}
    });
-   const localSend=btn(phone?'傳送本機語音':'加入故事語音訊息',async()=>{
+   const localSend=btn(phone?'儲存到對話':'加入故事語音訊息',async()=>{
      if(!localLive()||!localReady||localSaving||!localBlob)return;
      const epoch=localEpoch,blob=localBlob,duration=localDuration;localSaving=true;syncLocal();
      try{
@@ -1124,7 +1124,7 @@
    });
    const storyConsent=field('我已確認模型支援音訊輸入，並同意將原始音訊與本輪故事上下文送至目前模型供應商及可能費用','input');storyConsent.input.type='checkbox';
    const phoneCaption=field('語音附註（選填）','textarea');phoneCaption.input.maxLength=1600;phoneCaption.input.rows=2;
-   const stageStory=btn(phone?'傳送原始音訊並取得角色回覆':'準備故事原始音訊',async()=>{
+   const stageStory=btn(phone?'傳送並取得回覆':'準備故事原始音訊',async()=>{
      if(!storyConsent.input.checked||!localLive()||!localReady||localSaving||nativeJob||!routeStillCurrent()){nativeStatus.textContent='請確認音訊及故事傳送授權。';return;}
      const epoch=localEpoch;storyConsent.input.checked=false;localSaving=true;syncLocal();
      try{
@@ -1136,7 +1136,7 @@
          if(valid())close();
          const completed=await window.BAOStoryNativeTurn.send(authorization);
          phone.refreshPhone?.();
-         if(!completed)window.BAOFeedback?.notify?.('語音回覆未完成，音檔已留在原對話。再次開啟語音訊息並確認後才會重試；先前請求可能已計費。','error');
+         if(!completed)window.BAOFeedback?.notify?.('未收到回覆，音檔已保留。可重開語音訊息再試；先前請求仍可能計費。','error');
        }else{
          await window.BAOStoryNativeTurn.stage(localBlob,localDuration,live,true);
          if(valid())close();
@@ -1144,7 +1144,7 @@
      }catch(e){if(valid())nativeStatus.textContent=e.message||'無法準備本輪音訊。';}
      finally{localSaving=false;if(valid())syncLocal();}
    });
-   if(phone)nativeSection.replaceChildren(el('summary','原始音訊角色回覆（進階 BYOK）'),el('p',nativeRoute?'目前模型：'+nativeRoute.model+'。只會把音訊傳給 '+Core.nativeAudioLabel(nativeRoute)+'；模型將收到本輪故事上下文，可能增加費用。收件範圍固定為此聊天室及原成員。':'目前未使用符合條件的 Gemini、OpenAI 或 OpenRouter 自帶 API。仍可傳送本機語音。'),el('p','WAV、MP3；Gemini 另支援 OGG，最多 60 秒、8 MiB。正文草稿會保留。這個聊天室的待送文字與照片請先處理，再確認語音附註。'),phoneCaption.wrap,storyConsent.wrap,stageStory,nativeStatus);
+   if(phone)nativeSection.replaceChildren(el('summary','傳送語音給角色'),el('p',nativeRoute?'使用 '+nativeRoute.model+'，音訊與本輪故事內容會送至 '+Core.nativeAudioLabel(nativeRoute)+'，可能產生費用。角色回覆只留在此聊天室。':'目前模型連線不支援語音回覆。仍可將音檔儲存到對話。'),el('p','支援 WAV、MP3（Gemini 另支援 OGG）。正文草稿會保留；請先傳送或清除聊天室中的文字、照片。'),phoneCaption.wrap,storyConsent.wrap,stageStory,nativeStatus);
    else nativeSection.append(nativeConsent.wrap,nativeAnalyze,nativeCancel,nativeResult.wrap,
      el('p','也可附到故事本輪，而非獨立分析。先在故事輸入框寫明誰能聽見及本輪行動，再選擇音檔、確認模型支援與可能費用。準備後回到故事，按專用送出才會傳送。沿用既有故事上下文；本輪不使用顯式快取或自動重試。成功後才保存音訊。'),
      storyConsent.wrap,stageStory,nativeStatus);
@@ -1195,7 +1195,7 @@
      localSection.open=true;
      localSave.remove();
      collection.remove();
-     if(inline)localSection.querySelector('summary').after(hold,el('small','本機語音：不會傳給模型或觸發回覆。鍵盤可用開始／停止與手動傳送。'));
+     if(inline)localSection.querySelector('summary').after(hold,el('small','也可用下方按鈕開始、停止錄音。'));
      const pending=window.BAOStoryNativeTurn?.pendingPhone?.(phone.target);
      if(pending){phoneCaption.input.value=pending.caption;nativeSection.open=true;queueMicrotask(()=>{if(localLive())void previewLocal(pending.blob,localEpoch,pending.duration);});}
    }

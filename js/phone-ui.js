@@ -1021,9 +1021,9 @@
           let changed=false;
           const mounted=rows();
           const extra=new Map();
-          for(const photo of thread.querySelectorAll(':scope > [data-phone-photo-index]')){
-            const i=Number(photo.dataset.phonePhotoIndex);
-            extra.set(i,(extra.get(i)||0)+rowHeight(photo));
+          for(const media of thread.querySelectorAll(':scope > [data-phone-photo-index],:scope > [data-phone-voice-index]')){
+            const i=Number(media.dataset.phonePhotoIndex??media.dataset.phoneVoiceIndex);
+            extra.set(i,(extra.get(i)||0)+rowHeight(media));
           }
           for(const row of mounted){
             const i=Number(row.dataset.phoneMessageIndex);
@@ -1052,17 +1052,18 @@
             // them (or their focused controls) just because a photo intervenes.
             if(!row.isConnected)thread.insertBefore(row,before);
             before=row;
-            while(before.previousElementSibling?.dataset.phonePhotoIndex===String(i))before=before.previousElementSibling;
+            while(before.previousElementSibling&&(before.previousElementSibling.dataset.phonePhotoIndex===String(i)||before.previousElementSibling.dataset.phoneVoiceIndex===String(i)))before=before.previousElementSibling;
           }
           start=next;end=nextEnd;view.start=start;
           dmPhotos?.refreshHistory?.();
+          voicePanel?.refreshHistory?.();
           measure();spacers();
         }
         function restoreAnchor(anchor){
           const node=thread.querySelector('[data-phone-message-index="'+anchor.i+'"]');
           if(node){
             let first=node;
-            while(first.previousElementSibling?.dataset.phonePhotoIndex===String(anchor.i))first=first.previousElementSibling;
+            while(first.previousElementSibling&&(first.previousElementSibling.dataset.phonePhotoIndex===String(anchor.i)||first.previousElementSibling.dataset.phoneVoiceIndex===String(anchor.i)))first=first.previousElementSibling;
             const delta=first.getBoundingClientRect().top-thread.getBoundingClientRect().top+anchor.offset;
             if(Math.abs(delta)>1)thread.scrollTop+=delta;
           }
@@ -1095,8 +1096,8 @@
         }
         // Never detach a row while its interactive control is being used.
         // The complete accessible history is also available without scrolling.
-        const onFocus=e=>{if(e.target.closest?.('[data-phone-message-index],[data-phone-photo-index]'))expandHistory();};
-        const onPointer=e=>{if(e.target.closest?.('[data-phone-message-index] button,[data-phone-message-index] summary,[data-phone-message-index] a,[data-phone-photo-index] button,[data-phone-photo-index] a'))expandHistory();};
+        const onFocus=e=>{if(e.target.closest?.('[data-phone-message-index],[data-phone-photo-index],[data-phone-voice-index]'))expandHistory();};
+        const onPointer=e=>{if(e.target.closest?.('[data-phone-message-index] button,[data-phone-message-index] summary,[data-phone-message-index] a,[data-phone-photo-index] button,[data-phone-photo-index] a,[data-phone-voice-index]'))expandHistory();};
         if(virtual){
           view.heights=heights;
           thread.dataset.virtualHistory='1';
@@ -1123,6 +1124,7 @@
           insertRows(next,start,anchor);
           start=next;readingThread.start=start;
           dmPhotos?.refreshHistory?.();
+          voicePanel?.refreshHistory?.();
           if(start>0)updateEarlier();else{earlier.remove();thread.tabIndex=-1;thread.focus({preventScroll:true});}
           if(anchor&&Number.isFinite(top))thread.scrollTop+=anchor.getBoundingClientRect().top-top;
         };
@@ -1227,7 +1229,8 @@
                 }});
               header.insertBefore(call,more);
             }
-            voicePanel=window.BAOStoryVoiceMessages?.mountPhone({form,thread,target,active,recipientValid,draftClear,composerIcon:storyHomeIcon('mic'),
+            voicePanel=window.BAOStoryVoiceMessages?.mountPhone({form,thread,target,messages:phoneRows,active,recipientValid,draftClear,composerIcon:storyHomeIcon('mic'),
+              onHistoryChange:()=>view.layout?.(),onUncertainHistory:()=>expandHistory(),
               refreshPhone:()=>{if(active()){config=phoneSource();render();}},closePhone:()=>{if(active())close();}});
 
           }

@@ -378,5 +378,64 @@
    return message?.id===delivery.after.id&&(!fromCharacter||message.role==='assistant')&&
      await storyVoiceRevision(message)===delivery.after.revision;
  }
- return Object.freeze({LANGUAGES,MAX_TEXT,profile,PACK_LIMIT,exportPack,importPack,profileKey,voicesFor,selectVoice,candidates,directDialogue,script,mergeDraft,finalTranscript,sttConfig,transcribe,STT_MAX_BYTES,ttsConfig,synthesize,TTS_MAX_BYTES,REFERENCE_MAX_BYTES,REFERENCE_MAX_SECONDS,REFERENCE_MODELS,referenceTTSConfig,referenceAudio,synthesizeReference,AUTO_TTS_LIMITS,autoTTSLimits,autoTTSBudget,savedSTT,savedTTS,localAudioDraft,nativeAudioRoute,nativeAudioLabel,nativeAudioFormats,nativeAudioPart,nativeChatPart,nativeChatOptions,understandAudio,storyVoiceDelivery,storyVoiceSource,storyVoiceRevision,storyVoiceMatches,AUDIO_DRAFT_MAX_BYTES,AUDIO_DRAFT_MAX_SECONDS});
+ // Render-local positions only. Delivery identity/revision is checked by the
+ // attachment owner; ambiguous visible replies never acquire a guessed index.
+ function phoneVoicePosition(delivery,target,history,messages){
+   if(delivery?.conversation!=='phone'||!target||!Array.isArray(history)||!Array.isArray(messages))return null;
+   const members=(target.group?[...target.members]:[target.senderId]).sort();
+   if(delivery.thread?.id!==target.threadId||JSON.stringify(delivery.thread.members)!==JSON.stringify(members))return null;
+   const index=delivery.after?.index,source=history[index];
+   if(source?.id!==delivery.after.id)return null;
+   const patchRows=message=>{
+     if(message?.role!=='assistant')return [];
+     const selected=message.variants?.[message.activeVariant||0],patch=selected?selected.phonePatch:message.phonePatch;
+     const thread=target.threadId?patch?.threads?.find(row=>row.id===target.threadId):null;
+     if(target.group&&thread?.participants&&JSON.stringify([...thread.participants].sort())!==JSON.stringify(members))return [];
+     return (target.threadId?thread?.messages:patch?.chat)||[];
+   };
+   // Patches append in history order. Match their surviving suffix against the
+   // rendered conversation so repeated replies still retain distinct positions.
+   // Cropped/edited older history falls back only to an unambiguous match.
+   const key=row=>JSON.stringify([row.from,row.text,row.time||'',target.group?row.senderId||'':'']);
+   const timeline=history.flatMap(patchRows);
+   const positions=new Map();
+   for(let i=timeline.length-1,j=messages.length-1;i>=0&&j>=0;i--,j--){
+     if(key(timeline[i])!==key(messages[j]))break;
+     positions.set(timeline[i],j);
+   }
+   const locate=(reply,before)=>{
+     if(!reply)return null;
+     if(positions.has(reply))return {index:positions.get(reply),before};
+     const candidates=[];
+     for(let i=0;i<messages.length;i++){
+       const row=messages[i];
+       if(row.from===reply.from&&row.text===reply.text&&(!target.group||row.senderId===reply.senderId)&&
+          (!reply.time||row.time===reply.time))candidates.push(i);
+     }
+     return candidates.length===1?{index:candidates[0],before}:null;
+   };
+   const replies=message=>patchRows(message).filter(row=>row.from!=='me'&&typeof row.text==='string'&&row.text.trim()&&
+     (!target.group||members.includes(row.senderId)));
+   if(source.role==='user'){
+     if(typeof target.prefix!=='string'||!String(source.content||'').startsWith(target.prefix))return null;
+     const own=patchRows(history[index+1]).find(row=>row.from==='me');
+     if(own)return locate(own,false);
+     return locate(replies(history[index+1])[0],true);
+   }
+   if(source.role!=='assistant')return null;
+   const preceding=replies(source);
+   if(preceding.length)return locate(preceding.at(-1),false);
+   for(let i=index+1;i<history.length;i++){
+     const next=history[i];
+     if(next.role==='user'&&typeof target.prefix==='string'&&String(next.content||'').startsWith(target.prefix)){
+       const caption=next.content.slice(target.prefix.length);
+       const position=locate({from:'me',text:caption},true);
+       if(position)return position;
+     }
+     const following=replies(next);
+     if(following.length)return locate(following[0],true);
+   }
+   return {end:true};
+ }
+ return Object.freeze({LANGUAGES,MAX_TEXT,profile,PACK_LIMIT,exportPack,importPack,profileKey,voicesFor,selectVoice,candidates,directDialogue,script,mergeDraft,finalTranscript,sttConfig,transcribe,STT_MAX_BYTES,ttsConfig,synthesize,TTS_MAX_BYTES,REFERENCE_MAX_BYTES,REFERENCE_MAX_SECONDS,REFERENCE_MODELS,referenceTTSConfig,referenceAudio,synthesizeReference,AUTO_TTS_LIMITS,autoTTSLimits,autoTTSBudget,savedSTT,savedTTS,localAudioDraft,nativeAudioRoute,nativeAudioLabel,nativeAudioFormats,nativeAudioPart,nativeChatPart,nativeChatOptions,understandAudio,storyVoiceDelivery,storyVoiceSource,storyVoiceRevision,storyVoiceMatches,phoneVoicePosition,AUDIO_DRAFT_MAX_BYTES,AUDIO_DRAFT_MAX_SECONDS});
 });

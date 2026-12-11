@@ -1,5 +1,24 @@
 const assert=require('node:assert/strict');
 const C=require('../js/story-voice-core.js');
+{
+ const target={threadId:'ab',group:true,members:['a','b'],prefix:'【AB】'};
+ const own={from:'me',text:'語音',time:'10:00'},reply={from:'them',senderId:'a',text:'收到',time:'10:00'};
+ const patch=()=>({threads:[{id:'ab',messages:[{...own},{...reply}]}]});
+ const history=[{id:'u1',role:'user',content:'【AB】語音'},{id:'a1',role:'assistant',phonePatch:patch()},
+   {id:'u2',role:'user',content:'【AB】語音'},{id:'a2',role:'assistant',phonePatch:patch()}];
+ const messages=[own,reply,{...own},{...reply}];
+ const delivery=i=>({conversation:'phone',thread:{id:'ab',members:['a','b']},after:{index:i,id:history[i].id}});
+ assert.deepEqual(C.phoneVoicePosition(delivery(0),target,history,messages),{index:0,before:false});
+ assert.deepEqual(C.phoneVoicePosition(delivery(2),target,history,messages),{index:2,before:false});
+ assert.deepEqual(C.phoneVoicePosition(delivery(1),target,history,messages),{index:1,before:false});
+ assert.equal(C.phoneVoicePosition({...delivery(0),thread:{id:'ab',members:['a','c']}},target,history,messages),null);
+ assert.equal(C.phoneVoicePosition({...delivery(0),after:{index:0,id:'replaced'}},target,history,messages),null);
+ assert.deepEqual(C.phoneVoicePosition(delivery(2),target,history,messages.slice(-2)),{index:0,before:false});
+ assert.equal(C.phoneVoicePosition(delivery(0),target,history,[own,reply,own,reply,{from:'them',text:'unmapped'}]),null);
+ const selected={...history[1],variants:[{phonePatch:patch()},{phonePatch:{threads:[{id:'ab',messages:[{from:'them',senderId:'b',text:'別的回覆'}]}]}}],activeVariant:1};
+ assert.deepEqual(C.phoneVoicePosition(delivery(1),target,[history[0],selected],selected.variants[1].phonePatch.threads[0].messages),{index:0,before:false});
+ console.log('Phone audio positions: repeated replies, selected variants, cropped history and recipient boundaries passed.');
+}
 assert.deepEqual(C.profile({language:'ja-JP',rate:99,pitch:0,volume:0,key:'secret'}),{language:'ja-JP',voiceURI:'',rate:1.5,pitch:.5,volume:0});
 assert.notEqual(C.profileKey('work','a'),C.profileKey('work','b'));
 const voices=[{voiceURI:'zh',lang:'zh-TW',localService:true},{voiceURI:'ja-remote',lang:'ja-JP',localService:false},{voiceURI:'ja',lang:'ja-JP',localService:true},{voiceURI:'ko',lang:'ko-KR',localService:true}];

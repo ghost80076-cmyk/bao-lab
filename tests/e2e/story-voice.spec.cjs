@@ -474,18 +474,77 @@ async function enterNativePhone(page,name='A 私訊'){
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
  await page.locator('[data-phone-action="app:kakao"]').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:name}).click();
 }
-const nativePhoneRegion=page=>page.getByRole('region',{name:'Phone 語音訊息'});
+const nativePhoneRegion=page=>page.getByRole('region',{name:'語音訊息'});
 const nativePhoneConsent=page=>nativePhoneRegion(page).getByLabel('我已確認模型支援音訊輸入，並同意將原始音訊與本輪故事上下文送至目前模型供應商及可能費用');
 async function prepareNativePhone(page){
  await page.getByRole('button',{name:'語音訊息',exact:true}).click();
  const region=nativePhoneRegion(page);
  await region.getByLabel('選擇本機音檔').setInputFiles({name:'phone.wav',mimeType:'audio/wav',buffer:voiceWav()});
- await region.getByText('原始音訊角色回覆（進階 BYOK）',{exact:true}).click();
- await expect(region.getByRole('button',{name:'傳送原始音訊並取得角色回覆'})).toBeEnabled();
+ await region.getByText('傳送語音給角色',{exact:true}).click();
+ await expect(region.getByRole('button',{name:'傳送並取得回覆'})).toBeEnabled();
  await region.getByLabel('語音附註（選填）').fill('給 A 的語音。');await nativePhoneConsent(page).check();
 }
-async function submitNativePhone(page){await nativePhoneRegion(page).getByRole('button',{name:'傳送原始音訊並取得角色回覆'}).click();}
+async function submitNativePhone(page){await nativePhoneRegion(page).getByRole('button',{name:'傳送並取得回覆'}).click();}
 function nativePhoneReply(){return {candidates:[{finishReason:'STOP',content:{parts:[{text:'A 回覆了。[[YORUBAY_PHONE_V1]]'+JSON.stringify({threads:[{id:'private-a',messages:[{from:'them',senderId:'a',text:'語音收到了。'}]}]})+'[[/YORUBAY_PHONE_V1]]'}]}}]};}
+
+for(const width of [320,1280])test(`Phone repeated native audio stays chronological after restore at ${width}px`,async({page})=>{
+ const requests=[];
+ await page.route('https://generativelanguage.googleapis.com/**',async route=>{
+   requests.push(route.request().postDataJSON());await route.fulfill({json:nativePhoneReply()});
+ });
+ await nativePhoneFixture(page,width);await enterNativePhone(page);
+ const thread=page.locator('.bp-thread');
+ const order=()=>thread.evaluate(n=>[...n.children].flatMap(row=>row.matches('[data-phone-message-index]')?[row.classList.contains('bp-mine')?'me':'reply']:row.matches('[data-phone-voice-index]')?['audio']:[]));
+ for(let i=1;i<=2;i++){
+   await prepareNativePhone(page);await submitNativePhone(page);
+   await expect(thread.locator('.yoru-story-voice-message')).toHaveCount(i);
+   await expect.poll(order).toEqual(Array.from({length:i},()=>['audio','reply']).flat());
+ }
+ await page.getByRole('button',{name:'關閉手機'}).click();
+ await expect(page.locator('#user-input')).toHaveValue('正文還沒有送出，先留在這裡。');
+ await page.evaluate(async()=>{
+   await BAOStorageWriteGuard.whenIdle();
+   const refs=BAOStoryLibrary.refs(),saved=await BAOStoryLibrary.reconstruct(refs.storyId,refs.chapterId);
+   if(!saved)throw Error('Missing saved story');
+   Storage.restoreStory(saved);App.renderChatShell(false);App.showView('chat');
+ });
+ await enterNativePhone(page);await expect.poll(order).toEqual(['audio','reply','audio','reply']);
+ await thread.locator('.yoru-story-voice-message summary').first().focus();await page.keyboard.press('Enter');
+ await expect(thread.locator('.yoru-story-voice-message audio').first()).toBeVisible();
+ await expect(thread.getByRole('link',{name:'下載語音'}).first()).toHaveAttribute('href',/^blob:/);
+ expect(requests).toHaveLength(2);
+});
+
+test('Phone saved audio follows its reply through virtual scrolling and retains active playback',async({page})=>{
+ await setup(page,390);
+ await page.evaluate(async bytes=>{
+   const messages=Array.from({length:150},(_,i)=>({from:'them',text:'訊息 '+i+' '+('故事 '.repeat(i%8+1))}));
+   App.activeCharacter.phone_ui=BAOPhoneUICore.normalize({enabled:true,userName:'旅人',contactName:'A',apps:['kakao'],chat:messages});
+   Chat.messages.push({id:'audio-anchor',role:'assistant',content:'A 傳來訊息。',phonePatch:{chat:[messages[0]]}});
+   const delivery={id:crypto.randomUUID(),conversation:'phone',sender:'player',recipient:App.activeCharacter.id,thread:{id:'',members:['A']},after:{id:'audio-anchor',index:Chat.messages.length-1,revision:await BAOStoryVoiceCore.storyVoiceRevision(Chat.messages.at(-1))}};
+   await BAOStoryVoiceAssets.save(BAOStoryLibrary.refs(),new Blob([new Uint8Array(bytes)],{type:'audio/wav'}),.1,()=>true,delivery);
+   App.renderChatShell(false);
+ },Array.from(voiceWav()));
+ await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();
+ await page.locator('[data-phone-action="app:kakao"]').click();await page.locator('.bp-friend').last().click();
+ const thread=page.locator('.bp-thread'),audio=thread.locator('.yoru-story-voice-message');
+ await expect(thread).toHaveAttribute('data-virtual-history','1');await expect(audio).toHaveCount(0);
+ await page.locator('.bp-composer textarea').fill('保留聊天室草稿');
+ await thread.evaluate(n=>n.scrollTop=0);await expect(audio).toHaveCount(1);
+ expect(await audio.evaluate(n=>n.parentElement.previousElementSibling.dataset.phoneMessageIndex)).toBe('0');
+ await thread.evaluate(n=>n.scrollTop=n.scrollHeight);await expect(audio).toHaveCount(0);
+ await thread.evaluate(n=>n.scrollTop=0);await expect(audio).toHaveCount(1);
+ await audio.locator('summary').focus();await page.keyboard.press('Enter');
+ await expect(thread).not.toHaveAttribute('data-virtual-history','1');
+ await expect(thread.locator('[data-phone-message-index]')).toHaveCount(150);
+ await expect(audio.locator('audio')).toBeVisible();
+ const url=await audio.locator('audio').getAttribute('src');
+ await thread.evaluate(n=>n.scrollTop=n.scrollHeight);
+ await expect(audio.locator('audio')).toHaveAttribute('src',url);
+ await expect(page.locator('.bp-composer textarea')).toHaveValue('保留聊天室草稿');
+ await page.getByRole('button',{name:'關閉手機'}).click();
+ expect(await page.evaluate(()=>[...document.querySelectorAll('.bp-voice-messages audio')].some(n=>n.hasAttribute('src')))).toBe(false);
+});
 
 for(const [width,attachment] of [[320,'audio'],[1280,'image']])test(`Phone native audio preserves the parallel ${attachment} draft at ${width}px`,async({page})=>{
  const requests=[];
@@ -762,7 +821,7 @@ test('Phone hold recording releases exactly one local voice message and slide ca
  const before=await page.evaluate(()=>JSON.stringify(Chat.messages));
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:'A 的私訊'}).click();
  await page.getByRole('button',{name:'語音訊息',exact:true}).click();
- const panel=page.getByRole('region',{name:'Phone 語音訊息'}),hold=panel.getByRole('button',{name:'按住錄音 · 放開保存本機語音'});
+ const panel=page.getByRole('region',{name:'語音訊息'}),hold=panel.getByRole('button',{name:'按住錄音 · 放開保存本機語音'});
  const messages=page.locator('.bp-voice-messages .yoru-story-voice-message');
  async function press(){
    await hold.scrollIntoViewIfNeeded();
@@ -798,7 +857,7 @@ test('inline Phone voice closes on navigation and releases a late microphone per
  });
  const before=await page.evaluate(()=>JSON.stringify(Chat.messages));
  await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:'A 的私訊'}).click();
- const toggle=page.getByRole('button',{name:'語音訊息',exact:true}),panel=page.getByRole('region',{name:'Phone 語音訊息'});
+ const toggle=page.getByRole('button',{name:'語音訊息',exact:true}),panel=page.getByRole('region',{name:'語音訊息'});
  await toggle.click();await expect(panel).toBeVisible();
  expect(await page.evaluate(()=>window.__phoneMicRequests)).toBe(0);
  await expect(page.getByLabel('手機訊息')).toBeVisible();
@@ -844,12 +903,12 @@ test('Phone voice messages stay in the addressed private or group conversation',
  }
  async function send(recipient){
    await page.getByRole('button',{name:'語音訊息',exact:true}).click();
-   const dialog=page.getByRole('region',{name:'Phone 語音訊息'});
+   const dialog=page.getByRole('region',{name:'語音訊息'});
    await expect(dialog).toContainText(recipient);
-   await expect(page.getByRole('dialog',{name:'Phone 語音訊息'})).toHaveCount(0);
+   await expect(page.getByRole('dialog',{name:'語音訊息'})).toHaveCount(0);
    await expect(page.getByRole('button',{name:'語音訊息',exact:true})).toHaveAttribute('aria-expanded','true');
    await dialog.getByLabel('選擇本機音檔').setInputFiles({name:'sample.wav',mimeType:'audio/wav',buffer:voiceWav()});
-   await dialog.getByRole('button',{name:'傳送本機語音'}).click();
+   await dialog.getByRole('button',{name:'儲存到對話'}).click();
    await expect(dialog).toHaveCount(0);
    await expect(page.getByRole('button',{name:'語音訊息',exact:true})).toHaveAttribute('aria-expanded','false');
    await expect(messages).toHaveCount(1);
@@ -1027,16 +1086,21 @@ test('Phone native audio sends to exact private/group recipients and discards un
  const closePhone=()=>page.getByRole('button',{name:'關閉手機'}).click();
  async function send(){
    await page.getByRole('button',{name:'語音訊息',exact:true}).click();
-   const d=page.getByRole('region',{name:'Phone 語音訊息'});
+   const d=page.getByRole('region',{name:'語音訊息'});
    await d.getByLabel('選擇本機音檔').setInputFiles({name:'sample.wav',mimeType:'audio/wav',buffer:voiceWav()});
-   await d.getByText('原始音訊角色回覆（進階 BYOK）',{exact:true}).click();
-   const button=d.getByRole('button',{name:'傳送原始音訊並取得角色回覆'});
+   await d.getByText('傳送語音給角色',{exact:true}).click();
+   const button=d.getByRole('button',{name:'傳送並取得回覆'});
    await expect(button).toBeEnabled();
    const before=requests.length;await button.click();expect(requests).toHaveLength(before);
    await d.getByLabel('我已確認模型支援音訊輸入，並同意將原始音訊與本輪故事上下文送至目前模型供應商及可能費用').check();
    await button.click();await expect(d).toHaveCount(0);
    await expect.poll(()=>page.evaluate(()=>Boolean(App.__requestPending))).toBe(false);
    await expect(messages).toHaveCount(1);
+   expect(await page.locator('.bp-thread').evaluate(thread=>{
+     const voice=thread.querySelector('.yoru-story-voice-message');
+     const reply=[...thread.querySelectorAll('[data-phone-message-index]')].find(row=>row.textContent.includes('收到語音'));
+     return !!(voice&&reply&&(voice.compareDocumentPosition(reply)&Node.DOCUMENT_POSITION_FOLLOWING));
+   })).toBe(true);
    expect(requests).toHaveLength(before+1);
  }
  await page.locator('#user-input').fill('我還沒有送出這段正文。');
