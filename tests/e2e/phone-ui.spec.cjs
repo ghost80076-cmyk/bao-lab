@@ -84,7 +84,7 @@ test('home shows a safe unread preview and app badge without consuming the notic
   const home=page.locator('.bp-home-content');
   expect(await page.evaluate(()=>GameState.current.phoneUI?.notifications.filter(n=>!n.read).length)).toBe(1);
   const preview=home.locator('.bp-home-preview');
-  await expect(preview).toHaveText('收到新的手機訊息');
+  await expect(preview).toHaveText('지연傳來一則文字訊息');
   await expect(home).not.toContainText('SYNTHETIC_PRIVATE_MESSAGE_01');
   await expect(home.locator('.bp-icon-kakao .bp-notification-badge')).toHaveText('1');
   expect(await page.evaluate(()=>GameState.current.phoneUI.notifications.filter(n=>!n.read).length)).toBe(1);
@@ -893,6 +893,67 @@ async function continuityStory(page){
     App.renderChatShell(false);App.showView('chat');
   });
 }
+for(const width of [320,390,1280])test(`Phone reply links to the original prose and resumes the exact conversation at ${width}`,async({page})=>{
+  await page.setViewportSize({width,height:844});await continuityStory(page);
+  await page.evaluate(()=>{
+    App.activeCharacter.phone_ui.contacts[0].name='周敘白';
+    App.activeCharacter.phone_ui.threads[0].name='周敘白';
+    App.config.narrative={playerPortrayal:'strict',customInstructions:['不得替玩家描寫心理、反應、細微動作或行動意圖。']};
+    API.send=async(config,messages)=>{
+      window.__requests.push(messages);
+      return {text:'周敘白放下手中的書，錄下一則語音。'+BAOPhoneStoryCore.OPEN+JSON.stringify({threads:[{id:'private-lin',messages:[{from:'them',kind:'voice',text:'我還在書房。'}]}]})+BAOPhoneStoryCore.CLOSE,usage:{}};
+    };
+  });
+  await page.locator('#user-input').fill('未送出的正文草稿');await continuityChat(page);
+  await page.getByRole('textbox',{name:'手機訊息'}).fill('你現在在哪裡？');
+  await page.getByRole('button',{name:'傳送訊息',exact:true}).click();
+  await expect(page.locator('.bp-thread')).toContainText('語音訊息');
+  await expect(page.getByRole('button',{name:'閱讀新正文',exact:true})).toBeVisible();
+  const request=await page.evaluate(()=>window.__requests[0]);
+  const assembled=request.map(m=>m.content).join('\n');
+  expect(assembled).toContain('【玩家角色演繹授權｜玩家主控】');
+  expect(assembled).toContain('自訂指令可縮小授權');
+  expect(assembled).toContain('不得替玩家描寫心理、反應、細微動作或行動意圖。');
+  await page.locator('.bp-home-handle').click();
+  await expect(page.locator('.bp-home-preview')).toHaveText('周敘白傳來一則語音訊息');
+  await page.locator('.bp-home-preview').click();
+  await page.getByRole('textbox',{name:'手機訊息'}).fill('下一句還沒送出');
+  await page.locator('.bp-thread').evaluate(n=>n.scrollTop=0);
+  const top=await page.locator('.bp-thread').evaluate(n=>n.scrollTop);
+  await page.getByRole('button',{name:'閱讀新正文',exact:true}).click();
+  await expect(page.locator('.bao-phone-overlay')).toHaveCount(0);
+  await expect(page.locator('#chat-stream .message.assistant').last()).toBeFocused();
+  await expect(page.locator('#chat-stream')).toContainText('周敘白放下手中的書');
+  await expect(page.locator('#chat-stream')).not.toContainText('YORUBAY_PHONE');
+  await expect(page.locator('#user-input')).toHaveValue('未送出的正文草稿');
+  await page.getByRole('button',{name:/返回周敘白的聊天室/}).click();
+  await expect(page.locator('.bp-app-header strong')).toHaveText('周敘白');
+  await expect(page.getByRole('textbox',{name:'手機訊息'})).toHaveValue('下一句還沒送出');
+  expect(Math.abs(await page.locator('.bp-thread').evaluate(n=>n.scrollTop)-top)).toBeLessThanOrEqual(2);
+  await expect(page.locator('.bp-close')).toHaveAttribute('aria-label','關閉手機');
+  expect(await page.evaluate(()=>({requests:window.__requests.length,unread:BAOPhoneStoryCore.notifications(GameState.current.phoneUI).filter(n=>!n.read).length}))).toEqual({requests:1,unread:0});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('prose-only progress is visible and a resume never consumes unseen messages or stale recipients',async({page})=>{
+  await continuityStory(page);await continuityChat(page);
+  await page.locator('.bp-thread').evaluate(n=>n.scrollTop=0);
+  await page.getByRole('textbox',{name:'手機訊息'}).fill('保留草稿');
+  await page.evaluate(()=>{Chat.add('user','測試純正文');Chat.add('assistant','他抬頭看向窗外，沒有傳來訊息。');});
+  await expect(page.getByRole('button',{name:'閱讀新正文',exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>BAOPhoneStoryCore.notifications(GameState.current.phoneUI).length)).toBe(0);
+  await page.getByRole('button',{name:'閱讀新正文',exact:true}).click();
+  await page.evaluate(()=>{Chat.add('user','測試來訊');Chat.add('assistant','手機亮起。'+BAOPhoneStoryCore.OPEN+JSON.stringify({threads:[{id:'private-lin',messages:[{from:'them',senderId:'lin',text:'尚未讀到的新訊息'}]}]})+BAOPhoneStoryCore.CLOSE);});
+  await page.locator('#bao-phone-launch').click();
+  await expect(page.getByRole('textbox',{name:'手機訊息'})).toHaveValue('保留草稿');
+  expect(await page.locator('.bp-thread').evaluate(n=>n.scrollTop)).toBeLessThan(2);
+  expect(await page.evaluate(()=>BAOPhoneStoryCore.notifications(GameState.current.phoneUI).filter(n=>!n.read).length)).toBe(1);
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>{App.activeCharacter.phone_ui.threads[0].participants=['other'];});
+  await page.locator('#bao-phone-launch').click();
+  await expect(page.locator('.bp-lock-clock')).toBeVisible();
+  expect(await page.evaluate(()=>window.__requests.length)).toBe(0);
+});
 async function continuityChat(page){
   await page.locator('#bao-phone-launch').click();
   await page.locator('.bp-home-handle').click();

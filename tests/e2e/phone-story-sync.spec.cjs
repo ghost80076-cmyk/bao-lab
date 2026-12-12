@@ -113,7 +113,7 @@ test('next story prompt receives bounded phone context only after the player rea
   expect(before.interactions).toBeNull();
 
   await page.locator('#bao-phone-launch').click();
-  await page.locator('.bp-notification').filter({hasText:'聊天室有新訊息'}).click();
+  await page.locator('.bp-notification').filter({hasText:'傳來一則文字訊息'}).click();
   await expect(page.locator('.bp-thread')).toContainText('我五分鐘後到。');
   await page.locator('.bp-home-handle').click();
   await page.locator('[data-phone-action="notifications"]').click();
@@ -151,7 +151,7 @@ test('new phone activity jumps to the exact thread or note and preserves read st
   await page.locator('#bao-phone-launch').click();
   await expect(page.locator('.bp-notification')).toHaveCount(2);
   await page.screenshot({path:'test-results/phone-activity-lock.png',animations:'disabled'});
-  await page.locator('.bp-notification').filter({hasText:'聊天室有新訊息'}).click();
+  await page.locator('.bp-notification').filter({hasText:'傳來一則文字訊息'}).click();
   await expect(page.locator('.bp-thread')).toContainText('今晚八點見');
   await expect(page.locator('.bp-app-header strong')).toHaveText('朋友群');
   await page.locator('.bp-home-handle').click();
@@ -1683,7 +1683,13 @@ test('independent phone activities coexist during an ordinary story turn',async(
   await expect(page.locator('#bao-phone-stage')).toHaveCount(0);
   await expect(page.locator('#bao-phone-launch')).toHaveAttribute('data-unread','4');
   await page.locator('#user-input').fill('尚未送出的晚餐行動');
-  const open=()=>page.locator('#bao-phone-launch').click();
+  const open=async()=>{
+    await page.locator('#bao-phone-launch').click();
+    if(await page.locator('.bp-thread').isVisible()){
+      await page.locator('.bp-home-handle').click();
+      await page.locator('[data-phone-action="notifications"]').click();
+    }
+  };
   const close=()=>page.locator('[data-phone-action="close"]').first().click();
   await open();
   await expect(page.locator('.bp-notification')).toHaveCount(4);
@@ -1695,7 +1701,7 @@ test('independent phone activities coexist during an ordinary story turn',async(
   await expect(page.locator('#user-input')).toHaveValue('尚未送出的晚餐行動');
   await open();
   await expect(page.locator('.bp-notification')).toHaveCount(3);
-  await page.locator('.bp-notification').filter({hasText:'聊天室有新訊息'}).click();
+  await page.locator('.bp-notification').filter({hasText:'傳來一則文字訊息'}).click();
   await expect(page.locator('.bp-thread')).toContainText('明天再聊。');
   expect(await pending()).toEqual(['friend-request:mixed-friend','incoming:mixed-call']);
   await close();

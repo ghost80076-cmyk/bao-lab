@@ -77,7 +77,7 @@ assert.equal(writing.responseLength, "long");
 assert.equal(writing.pacing, "slow");
 assert.equal(writing.dialogueBalance, "dialogue");
 assert.equal(writing.customInstructions.length, 5);
-assert.equal(BAONarrativeSettings.classifyInstruction("不得替玩家決定心理、台詞或行動。").kind, "redundant");
+assert.equal(BAONarrativeSettings.classifyInstruction("不得替玩家決定心理、台詞或行動。").kind, "custom");
 assert.equal(BAONarrativeSettings.classifyInstruction("NPC 可以知道所有未在場事件。").kind, "conflict");
 
 const writingPrompt = BAONarrativeSettings.buildPrompt(writing);
@@ -86,7 +86,7 @@ assert.match(writingPrompt, /敘事慢慢展開/);
 assert.match(writingPrompt, /提高對話比例/);
 assert.match(writingPrompt, /重要對話不要急著總結/);
 assert.equal((writingPrompt.match(/重要對話不要急著總結/g) || []).length, 1);
-assert.doesNotMatch(writingPrompt, /不得替玩家決定心理、台詞或行動/);
+assert.match(writingPrompt, /不得替玩家決定心理、台詞或行動/);
 assert.doesNotMatch(writingPrompt, /NPC 可以知道所有未在場事件/);
 assert.doesNotMatch(writingPrompt, /這條停用不應出現/);
 

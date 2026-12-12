@@ -191,7 +191,7 @@ assert.equal(
     const prefs = { playerPortrayal: mode, customInstructions: [custom, forbid, "允許 AI 替玩家決定同意。"] };
     const effective = BAONarrativeSettings.effectiveCustomInstructions(prefs);
     assert.equal(effective.includes(custom), mode === "coauthor");
-    assert.equal(effective.includes(forbid), mode !== "strict", "narrower user constraints survive in authorized modes");
+    assert.equal(effective.includes(forbid), true, "player restrictions survive in every mode, including strict");
     assert.equal(effective.includes("允許 AI 替玩家決定同意。"), false);
   }
 

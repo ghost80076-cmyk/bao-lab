@@ -326,7 +326,7 @@ for(const width of [320,1280])test(`phone photo keeps an identical story attachm
  expect(await page.evaluate(()=>BAOStoryImages.prepare().data)).toBe(original);
  expect(requests.filter(r=>r.messages?.some(m=>Array.isArray(m.content)&&m.content.some(p=>p.type==='image_url')))).toHaveLength(1);
  expect(await page.evaluate(()=>Chat.messages.filter(m=>m.storyImage).length)).toBe(1);
- await page.getByRole('button',{name:'關閉手機'}).click();
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
  await expect(page.locator('#story-image-panel img')).toBeVisible();
  await expect(page.locator('#chat-stream')).not.toContainText('聊天室 ID：');
 });
@@ -351,7 +351,7 @@ test('cancelled phone photo restores only its phone preview for an explicit retr
  await page.getByRole('textbox',{name:'手機訊息'}).fill('給 A 的晚餐照');
  await page.getByRole('button',{name:'傳送訊息',exact:true}).click();await expect.poll(()=>calls).toBe(1);
  await page.getByRole('button',{name:'傳送訊息',exact:true}).click();expect(calls).toBe(1);
- await page.getByRole('button',{name:'關閉手機'}).click();await page.locator('[data-cancel-generation]').click();
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();await page.locator('[data-cancel-generation]').click();
  await expect.poll(()=>page.evaluate(()=>App.__requestPending)).toBe(false);unblock();
  await expect(page.locator('#user-input')).toHaveValue('正文仍然在這裡。');
  await expect(page.locator('#story-image-panel')).toBeHidden();
@@ -401,7 +401,7 @@ test('phone photo retry cannot silently change private recipient, public scope o
  await page.locator('.bp-home-handle').click();await page.locator('[data-phone-action="app:x"]').click();
  await page.getByRole('button',{name:'發文',exact:true}).click();
  await expect(page.getByAltText('待公開發布的 X 照片')).toBeHidden();expect(calls).toBe(1);
- await page.getByRole('button',{name:'關閉手機'}).click();await enterChat();
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();await enterChat();
  await expect(page.getByAltText('待傳送私訊照片')).toBeVisible();
  await page.evaluate(()=>{App.activeCharacter.phone_ui.contactName='B';});
  await send();await expect(page.locator('.bp-dm-photo-controls')).toContainText('原收件範圍已改變');

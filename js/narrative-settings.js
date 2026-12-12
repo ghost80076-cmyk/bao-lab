@@ -154,10 +154,9 @@
       return { kind: "conflict", message: "這條超出目前的玩家角色演繹授權；可在上方選擇「小說共創」。" };
     }
 
-    if ((prefs.playerPortrayal || "strict") === "strict" && (/(禁止|不得|不要|嚴禁).{0,18}(AI|模型)?.{0,10}(替|代替|補寫)?.{0,8}玩家.{0,18}(心理|想法|心聲|台詞|行動|決定|選擇|同意)/i.test(text)
-      || /玩家.{0,10}(心理|想法|心聲).{0,10}(留白|不描寫|不得描寫)/i.test(text))) {
-      return { kind: "redundant", message: "夜灣已預設保護玩家控制權；這條會自動去重，不再重複送出。" };
-    }
+    // A player restriction can be narrower than strict (which still permits
+    // minor actions). Pattern matching cannot prove the whole rule redundant.
+    // Preserve it verbatim; exact duplicate rules are removed below.
     if (/(NPC|角色).{0,14}(禁止|不得|不能|不要|嚴禁).{0,16}(上帝視角|全知|讀取未在場|未在場.{0,6}(資訊|事件|心聲))/i.test(text)
       || /(禁止|不得|不要|嚴禁).{0,12}(NPC|角色).{0,12}(上帝視角|全知)/i.test(text)) {
       return { kind: "redundant", message: "夜灣已有角色資訊隔離；這條會自動去重，不再重複送出。" };
