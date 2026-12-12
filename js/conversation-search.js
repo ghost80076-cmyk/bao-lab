@@ -9,14 +9,27 @@
   let storyIndex = null;
   let scopeLoading = false;
 
+  let stylesReady;
   const ensureStyles = () => {
-    if (document.querySelector('link[href^="css/conversation-search.css"]')) return;
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = 'css/conversation-search.css?v=4';
-    document.head.append(link);
+    if (stylesReady) return stylesReady;
+    const current = document.querySelector('link[href^="css/conversation-search.css"]');
+    if (current?.sheet) return Promise.resolve();
+    const link = current || document.createElement('link');
+    stylesReady = new Promise((resolve, reject) => {
+      link.addEventListener('load', resolve, { once: true });
+      link.addEventListener('error', reject, { once: true });
+      if (!current) {
+        link.rel = 'stylesheet';
+        link.href = 'css/conversation-search.css?v=5';
+        document.head.append(link);
+      }
+    }).catch(error => {
+      link.remove();
+      stylesReady = undefined;
+      throw error;
+    });
+    return stylesReady;
   };
-
   const roleLabel = role => role === 'user' ? '玩家' : 'AI';
   const dateLabel = value => {
     const date = new Date(value || '');
@@ -99,15 +112,11 @@
     const list = dialog.querySelector('[data-search-results]');
     list.replaceChildren();
     if (scopeLoading) {
-      status.textContent = '正在整理這本故事的章節…';
+      status.textContent = '正在讀取章節…';
       return;
     }
     if (!query.trim() && activeChange() === 'all') {
-      status.textContent = '輸入人物、地點、台詞或事件關鍵字。';
-      const empty = document.createElement('p');
-      empty.className = 'conversation-search-empty';
-      empty.textContent = '搜尋目前這一本故事的完整對話，不會把內容傳送出去。';
-      list.append(empty);
+      status.textContent = '只在這個瀏覽器搜尋。';
       return;
     }
     const refs = window.BAOStoryLibrary?.refs?.() || {};
@@ -131,11 +140,11 @@
     });
     status.textContent = found.total
       ? `找到 ${found.total} 則${found.truncated ? '，先顯示前 100 則' : ''}`
-      : '沒有找到符合內容';
+      : '沒有找到相關對話';
     if (!found.results.length) {
       const empty = document.createElement('p');
       empty.className = 'conversation-search-empty';
-      empty.textContent = '換一個關鍵字，或調整角色、日期與章節範圍再找找看。';
+      empty.textContent = '試試其他關鍵字或調整篩選。';
       list.append(empty);
       return;
     }
@@ -205,7 +214,7 @@
     dialog.innerHTML = `
       <section class="conversation-search-panel">
         <header>
-          <div><span class="eyebrow">CURRENT STORY</span><h2 id="conversation-search-title">搜尋這個對話</h2></div>
+          <h2 id="conversation-search-title">搜尋這個對話</h2>
           <button type="button" class="conversation-search-close" data-search-close aria-label="關閉搜尋">×</button>
         </header>
         <label class="conversation-search-field"><span>關鍵字</span><input type="search" data-search-input autocomplete="off" placeholder="例如：港口、雨夜、那封信"></label>
@@ -253,11 +262,15 @@
     return dialog;
   };
 
-  async function open() {
-    ensureStyles();
+  async function open({ opener = document.activeElement, canOpen = () => true } = {}) {
+    await ensureStyles();
+    if (!canOpen()) return;
     const panel = ensureDialog();
-    returnFocus = document.activeElement;
-    if (!panel.open) panel.showModal();
+    if (!panel.open) {
+      returnFocus = opener;
+      panel.showModal();
+      window.BAOBackNavigation?.track(panel, close);
+    }
     storyIndex = null;
     void loadStoryIndex();
     requestAnimationFrame(() => panel.querySelector('[data-search-input]')?.focus());
@@ -268,28 +281,5 @@
     if (dialog?.open) dialog.close();
   }
 
-  const mountButton = () => {
-    const header = document.querySelector('#chat-view .chat-topline');
-    if (!header || document.getElementById('bao-conversation-search-open')) return;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.id = 'bao-conversation-search-open';
-    button.className = 'secondary';
-    button.textContent = '⌕ 搜尋對話';
-    button.title = '搜尋目前故事的完整對話';
-    button.addEventListener('click', open);
-    const statusButton = document.getElementById('bao-reading-status-toggle');
-    header.insertBefore(button, statusButton || null);
-  };
-
-  const originalRender = App.renderChatShell.bind(App);
-  App.renderChatShell = function(...args) {
-    const result = originalRender(...args);
-    mountButton();
-    return result;
-  };
-
-  ensureStyles();
-  mountButton();
   window.BAOConversationSearch = Object.freeze({ open, close, render, jumpTo });
 })();

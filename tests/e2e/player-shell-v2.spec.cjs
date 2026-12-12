@@ -100,7 +100,7 @@ test.describe('Player 2.0 shell', () => {
     await expect(page.locator('#explore-search-input')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('#bao-explore-discovery')).toHaveCount(0);
     await page.waitForTimeout(120);
-    await expect(page.locator('#explore-view .bao-gallery-more > summary')).toHaveAttribute('data-bao-player-styled', 'yes');
+    await expect(page.locator('#explore-view .bao-gallery-more > summary')).toHaveText('本機角色與匯入');
     await expect(page.locator('#explore-view .bao-gallery-more')).toBeVisible();
     await expect(page.locator('#explore-view .bao-gallery-more')).not.toHaveAttribute('open', '');
 

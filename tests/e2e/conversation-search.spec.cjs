@@ -1,8 +1,12 @@
 const { test, expect } = require('@playwright/test');
 
 test('searches the current local story and jumps to the selected message', async ({ page }) => {
+  const downloads = [];
+  page.on('request', request => {
+    if (request.url().includes('/conversation-search')) downloads.push(request.url());
+  });
   await page.goto('./');
-  await page.waitForFunction(() => Boolean(window.BAOConversationSearch && App.characters?.length));
+  await page.waitForFunction(() => Boolean(window.BAORequestLedger && App.characters?.length));
   await page.evaluate(() => {
     App.activeCharacter = { ...App.characters[0], greeting: '歡迎回到夜灣。' };
     App.config = {
@@ -23,8 +27,9 @@ test('searches the current local story and jumps to the selected message', async
     App.showView('chat');
   });
 
-  await expect(page.getByRole('button', { name: '⌕ 搜尋對話' })).toBeVisible();
-  await page.getByRole('button', { name: '⌕ 搜尋對話' }).click();
+  await expect(page.getByRole('button', { name: '搜尋對話', exact: true })).toBeVisible();
+  expect(downloads).toEqual([]);
+  await page.getByRole('button', { name: '搜尋對話', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '搜尋這個對話' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('searchbox').fill('港口');
@@ -44,7 +49,7 @@ test('searches the current local story and jumps to the selected message', async
 
 test('searches every chapter and safely switches to an older result', async ({ page }) => {
   await page.goto('./');
-  await page.waitForFunction(() => Boolean(window.BAOConversationSearch && window.BAOStoryLibrary && App.characters?.length));
+  await page.waitForFunction(() => Boolean(window.BAORequestLedger && window.BAOStoryLibrary && App.characters?.length));
   const refs = await page.evaluate(async () => {
     App.activeCharacter = { ...App.characters[0], greeting: '故事開場。' };
     App.config = {
@@ -82,7 +87,7 @@ test('searches every chapter and safely switches to an older result', async ({ p
     return { first, second };
   });
 
-  await page.getByRole('button', { name: '⌕ 搜尋對話' }).click();
+  await page.getByRole('button', { name: '搜尋對話', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '搜尋這個對話' });
   await expect(dialog).toBeVisible();
   const chapterSelect = dialog.getByLabel('章節');
@@ -108,4 +113,26 @@ test('searches every chapter and safely switches to an older result', async ({ p
   await expect(page.locator('#chat-stream')).toContainText('舊鐘');
   expect(await page.evaluate(() => App.config.api.key)).toBe('');
   expect(refs.second.chapterId).not.toBe(refs.first.chapterId);
+});
+
+test('leaving a story while search starts keeps the next screen in place', async ({ page }) => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/js/conversation-search.js*', async route => {
+    await gate;
+    await route.continue();
+  });
+  try {
+    await page.goto('./');
+    await page.evaluate(() => App.showView('chat'));
+    const request = page.waitForRequest('**/js/conversation-search.js*');
+    await page.getByRole('button', { name: '搜尋對話', exact: true }).click();
+    await request;
+    await page.evaluate(() => App.showView('home'));
+  } finally {
+    release();
+  }
+  await page.waitForFunction(() => window.BAOConversationSearch);
+  await expect(page.locator('#home-view')).toHaveClass(/active/);
+  await expect(page.getByRole('dialog', { name: '搜尋這個對話' })).toHaveCount(0);
 });

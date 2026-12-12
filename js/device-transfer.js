@@ -97,7 +97,7 @@
     const picker = document.createElement("input");
     picker.type = "file"; picker.hidden = true; picker.accept = ".json,.bao.json,application/json";
     const status = document.createElement("span"); status.className = "note"; status.style.width = "100%";
-    status.textContent = "搬家包包含本機角色、圖片、人物庫、故事與偏好設定；不包含連線金鑰（API Key）。";
+    status.textContent = "搬家包包含角色、圖片、人物庫、故事和偏好，不含連線金鑰。";
     exportButton.addEventListener("click", async () => {
       exportButton.disabled = true;
       try {

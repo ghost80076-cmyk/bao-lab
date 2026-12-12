@@ -21,7 +21,7 @@ test("story library redirects a misplaced character card to the character import
     }))
   });
 
-  await expect.poll(() => prompt).toContain("這份檔案看起來是角色卡");
+  await expect.poll(() => prompt).toContain("選擇「匯入作品」");
   await expect(page.locator("#explore-view")).toHaveClass(/active/);
   await expect(page.locator("#explore-view details.bao-gallery-more")).toHaveJSProperty("open", true);
   await expect(page.locator("#import-character-button")).toBeFocused();

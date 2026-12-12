@@ -327,6 +327,17 @@
       style.textContent = `.provider-diagnostics-box{margin-top:14px}.provider-diagnostics-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.provider-quick-actions{padding:4px 0 8px}.provider-quick-actions .primary{min-width:150px}.provider-diagnostics-advanced{margin-top:10px;border-top:1px solid var(--line,var(--border,#333));padding-top:10px}.provider-diagnostics-advanced>summary{cursor:pointer;color:var(--muted,#aaa);font-size:13px}.provider-diagnostics-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.provider-diagnostics-meta span,.provider-diagnostics-meta b{font-size:12px;padding:4px 8px;border:1px solid var(--line,#333);border-radius:999px}.provider-diagnostics-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}.provider-diagnostics-grid>div{display:flex;flex-direction:column;gap:5px;padding:12px;border:1px solid var(--line,#333);border-radius:12px;min-width:0}.provider-diagnostics-grid span{font-size:12px;overflow-wrap:anywhere}.provider-diagnostics-hint{margin-top:10px}@media(max-width:720px){.provider-diagnostics-grid{grid-template-columns:1fr}.provider-quick-actions .primary{width:100%}}`;
       document.head.appendChild(style);
     }
+    const loadRelayDiagnostics = async () => {
+      const diagnostics = await window.BAOEnsureAuthorDiagnostics?.();
+      diagnostics?.mountRelay();
+    };
+    const openAdvanced = event => {
+      if (event.currentTarget.open) void loadRelayDiagnostics();
+    };
+    const advancedSettings = document.getElementById("api-advanced-settings");
+    advancedSettings?.addEventListener("toggle", openAdvanced);
+    box.querySelector(".provider-diagnostics-advanced")?.addEventListener("toggle", openAdvanced);
+    if (advancedSettings?.open) void loadRelayDiagnostics();
     box.querySelector("[data-run-provider-quick]")?.addEventListener("click", runQuick);
     box.querySelector("[data-run-provider-diagnostics]")?.addEventListener("click", run);
     box.querySelector("[data-clear-provider-key]")?.addEventListener("click", clearKey);

@@ -14,6 +14,7 @@ test('author can inspect JSON with field paths and safe errors on the real site'
   await page.locator('#home-view [data-view="explore"]').click();
   const picker = page.locator('input[type="file"][data-character-audit-file="true"]');
   await expect(picker).toHaveCount(1);
+  expect(await page.evaluate(() => Boolean(window.BAOAuthorDiagnostics))).toBe(false);
   const missing = structuredClone(minimal);
   missing.content.system_prompt = '';
   await picker.setInputFiles({ name: 'bad-card.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(missing)) });
@@ -35,7 +36,7 @@ test('author can inspect JSON with field paths and safe errors on the real site'
 
 test('relay browser probe uses a fixed fake key, never the user key', async ({ page }) => {
   await page.goto('./');
-  await page.waitForFunction(() => Boolean(window.BAOAuthorDiagnostics && window.BAOProviderDiagnostics && App.characters?.length));
+  await page.waitForFunction(() => Boolean(window.BAOProviderDiagnostics && App.characters?.length));
   await page.evaluate(async () => {
     await App.openCharacter(App.characters[0].id);
     App.openBuilder();

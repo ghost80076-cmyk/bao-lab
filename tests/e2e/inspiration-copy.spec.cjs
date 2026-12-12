@@ -5,11 +5,12 @@ for (const width of [390, 1440]) {
   test(`inspiration copy survives a replaced busy toolbar at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     await page.goto('./');
-    await page.waitForFunction(() => window.BAOInspirationCopy && window.BAOStoryReader && document.getElementById('chat-stream'));
+    await page.waitForFunction(() => window.BAOStoryReader);
+    await page.evaluate(() => App.showView('chat'));
+    await page.waitForFunction(() => window.BAOInspirationCopy);
     await page.evaluate(() => {
       // Reproduce generateInspirations: the old busy toolbar was detached by
       // decorateStream, leaving its .message with pointer-events:none.
-      App.showView('chat');
       const stream = document.getElementById('chat-stream');
       const message = document.createElement('div');
       message.className = 'message assistant story-busy';

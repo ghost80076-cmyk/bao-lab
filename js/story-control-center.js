@@ -107,7 +107,7 @@
     instructions() { window.BAONarrativeSettings?.openInstructions?.(); },
     quick() { window.BAOStoryQuickCommands?.open?.(); },
     history() { window.BAOStoryHistory?.open?.(); },
-    search() { window.BAOConversationSearch?.open?.(); },
+    search() { void window.BAOOpenConversationSearch?.(); },
   };
 
   const card = (id, eyebrow, data, hint) => `

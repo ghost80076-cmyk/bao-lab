@@ -125,7 +125,7 @@
     const errors = report.issues.filter(item => item.severity === 'error');
     const notices = report.issues.filter(item => item.severity !== 'error');
     const rows = items => items.length ? `<ul style="padding-left:20px">${items.map(item => `<li style="margin:10px 0"><code style="overflow-wrap:anywhere">${esc(item.path)}</code><br><b>${esc(item.problem)}</b><br><span>${esc(item.fix)}</span></li>`).join('')}</ul>` : '<p class="note">無。</p>';
-    return `<div class="eyebrow">YORUBAY CHARACTER STRUCTURE</div><h2 style="margin:4px 0">${esc(name)}</h2><p><b>${report.importable ? '✓ 結構可匯入' : '✕ 尚不可匯入'}</b> · ${errors.length} 項必修 · ${notices.length} 項提醒</p><p class="note">這只檢查 JSON 結構，不會呼叫 AI，也無法保證角色扮演品質。${report.score === null ? '' : `原有覆蓋度參考：${report.score}/100；不代表模型演出分數。`}</p><h3>必須修正</h3>${rows(errors)}<h3>可選改善</h3>${rows(notices)}<p class="note">模板：<a href="data/characters/character-basic-template.json" download="bao-character-basic-template.json">基礎角色</a> · <a href="data/characters/character-template.json" download="bao-character-advanced-template.json">進階世界</a></p>`;
+    return `<h2 style="margin:4px 0">${esc(name)}</h2><p><b>${report.importable ? '✓ 結構可匯入' : '✕ 尚不可匯入'}</b> · ${errors.length} 項必修 · ${notices.length} 項提醒</p><p class="note">這只檢查 JSON 結構，不會呼叫 AI，也無法保證角色扮演品質。${report.score === null ? '' : `原有覆蓋度參考：${report.score}/100；不代表模型演出分數。`}</p><h3>必須修正</h3>${rows(errors)}<h3>可選改善</h3>${rows(notices)}<p class="note">模板：<a href="data/characters/character-basic-template.json" download="bao-character-basic-template.json">基礎角色</a> · <a href="data/characters/character-template.json" download="bao-character-advanced-template.json">進階世界</a></p>`;
   }
   function show(report, name) {
     document.getElementById('bao-character-audit-modal')?.remove();
@@ -138,32 +138,26 @@
     wrap.addEventListener('click', event => { if (event.target === wrap) close(); });
     document.body.appendChild(wrap);
   }
-  function mountAudit() {
-    const button = document.querySelector('[data-character-audit]');
-    const tools = button?.closest('.character-tools');
-    const input = tools?.querySelector('input[type="file"]:not(#import-character-file)');
-    if (!button || !input || input.dataset.guidanceReady === '1') return false;
-    button.textContent = '檢查角色卡結構';
-    input.dataset.guidanceReady = '1';
-    input.dataset.characterAuditFile = 'true';
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      try {
-        const header = typeof file.slice === 'function'
-          ? await file.slice(0, Math.min(Number(file.size || 0), 8192)).text()
-          : '';
-        if (/"schema"\s*:\s*"bao-lab-story-bundle"/.test(header)) {
-          show(inspect({ schema: 'bao-lab-story-bundle' }), file.name);
-          return;
-        }
-        if (file.size > MAX_SIZE) throw new Error('角色卡檔案超過 1 MB；請先縮小角色卡。若這是完整故事備份，請到「我的故事」使用「匯入完整故事」。');
-        show(inspect(parse(await file.text())), file.name);
-      } catch (error) {
-        show({ importable: false, score: null, issues: [{ severity: 'error', path: '$', problem: error.message || '無法讀取 JSON。', fix: '確認檔案是 UTF-8 編碼的夜灣 JSON。' }] }, file.name);
-      } finally { input.value = ''; }
-    };
-    return true;
+  async function showFile(file, isCurrent = () => true) {
+    try {
+      const header = typeof file.slice === 'function'
+        ? await file.slice(0, Math.min(Number(file.size || 0), 8192)).text()
+        : '';
+      if (/"schema"\s*:\s*"bao-lab-story-bundle"/.test(header)) {
+        if (isCurrent()) show(inspect({ schema: 'bao-lab-story-bundle' }), file.name);
+        return;
+      }
+      if (file.size > MAX_SIZE) throw new Error('角色卡檔案超過 1 MB。完整故事備份可以從「我的故事」匯入。');
+      const report = inspect(parse(await file.text()));
+      if (isCurrent()) show(report, file.name);
+    } catch (error) {
+      if (!isCurrent()) return;
+      show({
+        importable: false,
+        score: null,
+        issues: [{ severity: 'error', path: '$', problem: error.message || '無法讀取角色卡。', fix: '請選擇夜灣的 JSON 角色卡。' }]
+      }, file.name);
+    }
   }
   function validEndpoint(value) {
     try {
@@ -195,7 +189,7 @@
     const section = document.createElement('section');
     section.className = 'note bao-relay-probe';
     section.style.marginTop = '12px';
-    section.innerHTML = '<h4>第三方中轉：瀏覽器連通檢查</h4><p>請先在 Custom Provider 填入中轉商提供的完整 HTTPS Chat Completions 端點（不是註冊頁或只有網域的網址）。按下檢查才會送出一筆使用固定假 Key 的請求；不會讀取或傳送你輸入的真實 API Key，服務商仍可能記錄請求。成功也不代表模型驗收通過。</p><button type="button" class="secondary" data-relay-probe>不使用真實 Key 檢查端點</button> <span data-relay-probe-status aria-live="polite">尚未檢查</span><p>要驗證實際模型與 SSE，仍須使用上方「完整驗收目前 API」。請不要把第三方中轉的 Key 貼在聊天裡。</p>';
+    section.innerHTML = '<h4>檢查自訂連線</h4><p>請填入服務商提供的完整 HTTPS 連線網址。按下檢查後會送出一次使用測試金鑰的請求，服務商可能會留下紀錄。</p><button type="button" class="secondary" data-relay-probe>檢查網址</button> <span data-relay-probe-status aria-live="polite">尚未檢查</span><p>要確認模型能否回覆，請使用「完整連線測試」。</p>';
     parent.appendChild(section);
     const button = section.querySelector('[data-relay-probe]');
     const status = section.querySelector('[data-relay-probe-status]');
@@ -209,9 +203,5 @@
     });
     return true;
   }
-  if (typeof document !== 'undefined' && typeof setInterval === 'function') {
-    let attempts = 0;
-    const timer = setInterval(() => { mountAudit(); mountRelay(); if (++attempts >= 60) clearInterval(timer); }, 150);
-  }
-  window.BAOAuthorDiagnostics = { inspect, parse, reportHTML, probeRelay, validEndpoint, mountAudit, mountRelay };
+  window.BAOAuthorDiagnostics = { inspect, parse, reportHTML, probeRelay, validEndpoint, showFile, mountRelay };
 })();

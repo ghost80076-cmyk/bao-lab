@@ -26,7 +26,7 @@
     if (document.querySelector('link[href^="css/player-shell-v2.css"]')) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/player-shell-v2.css?v=16";
+    link.href = "css/player-shell-v2.css?v=18";
     document.head.appendChild(link);
   };
 
@@ -409,28 +409,6 @@
     ].forEach(selector => nav.querySelector(selector)?.setAttribute("hidden", ""));
   };
 
-  const compactLocalTools = () => {
-    const tools = document.querySelector("#explore-view .character-tools");
-    if (!tools) return;
-    // BAOGalleryFocus already owns the disclosure and preserves the existing
-    // import/template handlers. Reuse that surface instead of nesting another drawer.
-    const stale = document.getElementById("bao-local-tools");
-    if (stale && stale.contains(tools)) {
-      stale.parentNode?.insertBefore(tools, stale);
-      stale.remove();
-    }
-    window.BAOGalleryFocus?.sync?.();
-    const more = tools.querySelector(":scope > details.bao-gallery-more");
-    if (!more) return;
-    if (more.dataset.playerLabel !== "local-tools") more.dataset.playerLabel = "local-tools";
-    const summary = more.querySelector(":scope > summary");
-    if (summary && summary.dataset.baoPlayerStyled !== "yes") {
-      summary.dataset.baoPlayerStyled = "yes";
-      summary.innerHTML = '本機角色與匯入 <span>進階</span>';
-      summary.setAttribute("aria-label", "展開本機角色匯入與管理工具");
-    }
-  };
-
   const applyExploreSearch = () => {
     const list = $("character-list");
     const input = $("bao-work-search");
@@ -530,11 +508,6 @@
       list.dataset.baoPlayerObserved = "yes";
       new MutationObserver(() => decorateExploreCards()).observe(list, { childList: true, subtree: false });
     }
-    if (!explore.dataset.baoPlayerObserved) {
-      explore.dataset.baoPlayerObserved = "yes";
-      new MutationObserver(() => compactLocalTools()).observe(explore, { childList: true, subtree: true });
-    }
-    compactLocalTools();
     decorateExploreCards();
   };
 
@@ -746,7 +719,6 @@
     syncNavigation();
     setTimeout(() => {
       installExploreDiscovery();
-      compactLocalTools();
       decorateExploreCards();
     }, 360);
     window.addEventListener("storage", event => {

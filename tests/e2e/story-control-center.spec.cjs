@@ -5,7 +5,6 @@ test('opens the current story control center and routes to existing story tools'
   await page.waitForFunction(() => Boolean(
     window.BAOStoryControlCenter &&
     window.BAOStoryExtensionsCenter &&
-    window.BAOConversationSearch &&
     window.BAOWorldModules &&
     window.BAOPlayerTextReplace &&
     window.BAORegex &&

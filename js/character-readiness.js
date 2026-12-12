@@ -250,41 +250,5 @@
     document.body.appendChild(wrap);
   }
 
-  function injectAuditTool() {
-    const tools = document.querySelector(".character-tools");
-    if (!tools || tools.querySelector("[data-character-audit]")) return false;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "secondary";
-    button.dataset.characterAudit = "true";
-    button.textContent = "檢查角色完整度";
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "application/json,.json";
-    input.hidden = true;
-    button.onclick = () => input.click();
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      try {
-        const raw = JSON.parse(await file.text());
-        showReport(audit(raw), file.name);
-      } catch (error) {
-        alert(error.message || "無法檢查這份角色檔案。");
-      } finally {
-        input.value = "";
-      }
-    };
-    tools.insertBefore(button, tools.firstChild);
-    tools.appendChild(input);
-    return true;
-  }
-
-  let attempts = 0;
-  const timer = setInterval(() => {
-    attempts += 1;
-    if (injectAuditTool() || attempts > 30) clearInterval(timer);
-  }, 120);
-
   window.BAOCharacterReadiness = { audit, showReport, reportHTML, rulesHTML };
 })();
