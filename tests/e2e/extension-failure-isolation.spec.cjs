@@ -25,6 +25,11 @@ for (const width of [390, 1280]) {
         route.fulfill({ status: 404, contentType: 'text/javascript', body: '/* injected not found */' }));
       await page.goto('/');
       await ready(page);
+      if (group === 'conversation-search' || group === 'inspiration-copy') {
+        await page.evaluate(() => App.showView('chat'));
+        if (group === 'conversation-search') await page.evaluate(() => window.BAOOpenConversationSearch());
+        await expect.poll(() => page.evaluate(name => BAOExtensionLoadHealth.snapshot().optional[name], group)).toBe('unavailable');
+      }
       const observed = await page.evaluate(name => ({
         health: window.BAOExtensionLoadHealth.snapshot(),
         reader: Boolean(window.BAOStoryReader),
@@ -67,8 +72,9 @@ test('successful load does not display a world failure warning', async ({ page }
   await ready(page);
   const health = await page.evaluate(() => window.BAOExtensionLoadHealth.snapshot());
   expect(health.world).toBe('ready');
-  for (const key of ['google-drive', 'conversation-search', 'inspiration-copy']) {
-    expect(health.optional[key], key).toBe('ready');
+  expect(health.optional['google-drive']).toBe('ready');
+  for (const key of ['conversation-search', 'inspiration-copy']) {
+    expect(health.optional[key], key).toBeUndefined();
   }
   await page.evaluate(() => App.showView('chat'));
   const unexpectedWarning = await page.evaluate(() =>

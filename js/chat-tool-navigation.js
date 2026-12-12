@@ -511,8 +511,8 @@
       quick.append(button);
     };
     quickAction('舞臺：人物與世界', () => window.BAOStorySurface?.openStatus?.());
-    if (window.BAOConversationSearch?.open) {
-      quickAction('搜尋對話', () => window.BAOConversationSearch.open());
+    if (window.BAOOpenConversationSearch) {
+      quickAction('搜尋對話', () => window.BAOOpenConversationSearch());
     }
     body.append(quick);
     dialog.append(body);

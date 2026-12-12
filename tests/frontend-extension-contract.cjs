@@ -14,12 +14,12 @@ assert(memoryWorkbenchSource.includes('data-summary-mode-notice'));
 assert(siteUI.includes('js/world-state-cost.js?v=14'));
 assert(siteUI.includes('js/provider-policy-guard.js?v=1'), 'policy circuit must load before hosted transport');
 assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=14'));
-assert(index.includes('src="js/site-ui.js?v=283"'), 'story lifecycle loader must use refreshed site UI');
+assert(index.includes('src="js/site-ui.js?v=284"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/narrative-settings.js?v=22'), 'long instruction restrictions must use the refreshed classifier');
 assert(siteUI.includes('js/google-drive-sync.js?v=7'), 'Drive reconnect identity guard must use refreshed sync script');
-assert(siteUI.includes('js/chat-tool-navigation.js?v=25'), 'tool search must use refreshed navigation');
+assert(siteUI.includes('js/chat-tool-navigation.js?v=26'), 'tool search must use refreshed navigation');
 assert(siteUI.includes('js/mobile-reading-layout.js?v=33'), 'mobile tools must use refreshed shortcuts');
-assert(siteUI.includes('js/story-control-center.js?v=17'), 'story overview must use refreshed common controls');
+assert(siteUI.includes('js/story-control-center.js?v=18'), 'story overview must use refreshed common controls');
 assert(siteUI.includes('"js/story-branches.js?v=8"'), 'reader positioning must use the refreshed branch script');
 assert(index.includes('src="js/app.js?v=27"'));
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-memory"'), 'chapter workbench must not block story sends');
@@ -66,7 +66,7 @@ increasing(index, [
   'src="js/character.js?v=11"',
   'src="js/app.js',
   // Install the base prompt before chat-markup can asynchronously wrap it.
-  'src="js/character-ui.js?v=9"',
+  'src="js/character-ui.js?v=10"',
   'src="js/chat-markup.js?v=11"',
   'src="js/story-maintenance-lock.js?v=2"',
   'src="js/site-ui.js'
@@ -106,7 +106,7 @@ increasing(siteUI, [
   'loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"])',
   '"js/reader-context.js?v=7"',
   '"js/bao-visual-ui.js?v=23"',
-  '"js/player-shell-v2.js?v=41"'
+  '"js/player-shell-v2.js?v=42"'
 ], "stage capability extension");
 
 // Builder progressive disclosure must be active before readiness decorates the same surface.

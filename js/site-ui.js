@@ -87,6 +87,27 @@ const loadBAOOptionalGroup = (name, sources) =>
       console.warn(`YoruBay optional ${name} is unavailable:`, err);
     });
 
+// A tool starts with its first route or user action. Concurrent users share
+// one pending load and a failed download can be tried again.
+const onDemandBAOGroup = (name, sources) => {
+  let pending;
+  return () => {
+    if (!pending) pending = loadBAOOptionalGroup(name, sources).then(() => {
+      const ready = baoExtensionHealth.optional[name] === "ready";
+      if (!ready) pending = undefined;
+      return ready;
+    });
+    return pending;
+  };
+};
+const ensureConversationSearch = onDemandBAOGroup("conversation-search", [
+  "js/conversation-search-core.js?v=4", "js/conversation-search.js?v=5"
+]);
+const ensureInspirationCopy = onDemandBAOGroup("inspiration-copy", ["js/inspiration-copy.js?v=2"]);
+const ensureAuthorDiagnostics = onDemandBAOGroup("author-diagnostics", ["js/author-diagnostics.js?v=1"]);
+const ensureBasicCardCheck = onDemandBAOGroup("basic-card-check", ["js/character-readiness.js?v=1"]);
+window.BAOEnsureAuthorDiagnostics = async () => await ensureAuthorDiagnostics() ? window.BAOAuthorDiagnostics : null;
+
 const warnWorldUnavailable = () => window.BAOFeedback?.notify?.(
   "人物和世界暫時無法更新。請重新整理再繼續。",
   "error"
@@ -186,6 +207,7 @@ window.addEventListener("DOMContentLoaded", () => {
     App.wrapShowView("site-ui:story-extension-readiness", (next, view, ...args) => {
       if (!document.getElementById(`${view}-view`)?.classList.contains("active")) viewRevision++;
       const result = next(view, ...args);
+      if (view === "builder" || view === "chat") void ensureInspirationCopy();
       if (view === "chat" && baoExtensionHealth.story !== "ready") warnStoryUnavailable();
       return result;
     });
@@ -204,6 +226,56 @@ window.addEventListener("DOMContentLoaded", () => {
       throw error;
     });
   }
+  window.BAOOpenConversationSearch = async (opener = document.activeElement) => {
+    const view = document.getElementById("chat-view");
+    if (!view?.classList.contains("active")) return;
+    const revision = viewRevision;
+    const owner = window.GameState?.current;
+    const canOpen = () => revision === viewRevision && view.classList.contains("active") && window.GameState?.current === owner;
+    if (opener?.hasAttribute("aria-busy")) return;
+    opener?.setAttribute("aria-busy", "true");
+    try {
+      if (await ensureConversationSearch() && window.BAOConversationSearch) {
+        if (canOpen()) await window.BAOConversationSearch.open({ opener, canOpen });
+      } else if (canOpen()) notifyPlayer("搜尋暫時打不開，請再試一次。", "error");
+    } catch (_) {
+      if (canOpen()) notifyPlayer("搜尋暫時打不開，請再試一次。", "error");
+    } finally {
+      opener?.removeAttribute("aria-busy");
+    }
+  };
+  document.getElementById("bao-conversation-search-open")?.addEventListener("click", event => {
+    void window.BAOOpenConversationSearch(event.currentTarget);
+  });
+
+  const auditPicker = document.getElementById("character-audit-file");
+  document.querySelector("[data-character-audit]")?.addEventListener("click", () => auditPicker?.click());
+  let auditSelection = 0;
+  auditPicker?.addEventListener("change", async () => {
+    const file = auditPicker.files?.[0];
+    if (!file) return;
+    const selection = ++auditSelection;
+    const revision = viewRevision;
+    const isCurrent = () => selection === auditSelection && revision === viewRevision;
+    try {
+      const [diagnostics, rulesReady] = await Promise.all([window.BAOEnsureAuthorDiagnostics(), ensureBasicCardCheck()]);
+      if (!isCurrent()) return;
+      if (diagnostics) {
+        await diagnostics.showFile(file, isCurrent);
+      } else if (rulesReady && window.BAOCharacterReadiness) {
+        const card = JSON.parse(await file.text());
+        if (isCurrent()) {
+          const tool = window.BAOCharacterReadiness;
+          tool.showReport(tool.audit(card), file.name);
+        }
+      } else if (isCurrent()) notifyPlayer("暫時無法檢查角色卡，請再試一次。", "error");
+    } catch (_) {
+      if (isCurrent()) notifyPlayer("無法讀取這份角色卡。請確認檔案格式。", "error");
+    } finally {
+      if (selection === auditSelection) auditPicker.value = "";
+    }
+  });
+
   // Experience 3.0 is a presentation layer; load early for the landing page
   // without coupling it to the story/Provider initialization chain.
   loadBAOSequence([
@@ -247,13 +319,13 @@ window.addEventListener("DOMContentLoaded", () => {
     "js/provider-browser-compat.js?v=1",
     "js/model-routing.js?v=13",
     () => providerPolicyReady,
-    "js/provider-diagnostics.js",
+    "js/provider-diagnostics.js?v=1",
     "js/credits-pilot.js?v=14"
   ])
     .catch(err => console.warn("BAO/LAB cost, provider compatibility, model routing or Hosted credits controls failed to load:", err));
   const storyToolsReady = loadBAOSequence([
     "js/storage-write-guard.js?v=5",
-    "js/chat-shell-fix.js?v=4",
+    "js/chat-shell-fix.js?v=5",
     "js/player-settings.js?v=19",
     "js/player-text-replace-mod.js?v=3",
     "js/narrative-settings.js?v=22",
@@ -286,14 +358,12 @@ window.addEventListener("DOMContentLoaded", () => {
       "js/worldbook-library-core.js?v=8",
       "js/worldbook-library.js?v=17",
       "js/story-reader.js?v=18",
-      () => loadBAOOptionalGroup("conversation-search", ["js/conversation-search-core.js?v=4", "js/conversation-search.js?v=4"]),
-      () => loadBAOOptionalGroup("inspiration-copy", ["js/inspiration-copy.js?v=2"]),
       "js/story-revision-state.js?v=14",
       "js/story-history.js?v=2",
       "js/story-branches.js?v=8",
       "js/streaming-ui.js?v=10",
       "js/request-lifecycle.js?v=11",
-      "js/chat-tool-navigation.js?v=25",
+      "js/chat-tool-navigation.js?v=26",
       "js/chat-experience-repairs.js?v=6",
       () => loadBAOOptionalGroup("story-quick-commands", ["js/story-quick-commands-core.js?v=4", "js/story-quick-commands.js?v=11"]),
       () => loadBAOOptionalGroup("mobile-reading-layout", ["js/mobile-reading-layout.js?v=33"]),
@@ -321,7 +391,7 @@ window.addEventListener("DOMContentLoaded", () => {
       "js/story-discussion-core.js?v=1",
       "js/story-discussion.js?v=3",
       "js/story-control-center-core.js?v=2",
-      "js/story-control-center.js?v=17",
+      "js/story-control-center.js?v=18",
       "js/request-ledger.js?v=3",
       () => providerPolicyReady
     ]))
@@ -331,11 +401,9 @@ window.addEventListener("DOMContentLoaded", () => {
     "js/work-package-core.js?v=2",
     "js/character-library.js?v=7",
     "js/private-character-sync-core.js?v=1",
-    "js/character-readiness.js",
     "js/character-import-upgrade.js?v=3",
     "js/work-package.js?v=2",
-    "js/device-transfer.js?v=2",
-    "js/author-diagnostics.js"
+    "js/device-transfer.js?v=2"
   ])
     .catch(err => console.warn("BAO/LAB character library, import, device transfer or author diagnostics failed to load:", err));
   // Stage capability and Reader Context are prerequisites of Player Shell.
@@ -346,7 +414,7 @@ window.addEventListener("DOMContentLoaded", () => {
     () => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]),
     "js/reader-context.js?v=7",
     "js/bao-visual-ui.js?v=23",
-    "js/player-shell-v2.js?v=41",
+    "js/player-shell-v2.js?v=42",
     "js/player-builder-v2.js?v=13"
   ]);
   playerPresentationReady

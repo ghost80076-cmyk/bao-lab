@@ -167,6 +167,8 @@ for (const width of [390, 1280]) {
     });
     try {
       await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('script[src^="js/inspiration-copy.js"]')).toHaveCount(0);
+      await page.evaluate(() => App.showView('chat'));
       await page.waitForFunction(() => !!document.querySelector('script[src^="js/inspiration-copy.js"]') &&
         window.BAOExtensionLoadHealth?.snapshot().optional['inspiration-copy'] === undefined,
       null, { timeout: 35000 });

@@ -9,14 +9,27 @@
   let storyIndex = null;
   let scopeLoading = false;
 
+  let stylesReady;
   const ensureStyles = () => {
-    if (document.querySelector('link[href^="css/conversation-search.css"]')) return;
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = 'css/conversation-search.css?v=4';
-    document.head.append(link);
+    if (stylesReady) return stylesReady;
+    const current = document.querySelector('link[href^="css/conversation-search.css"]');
+    if (current?.sheet) return Promise.resolve();
+    const link = current || document.createElement('link');
+    stylesReady = new Promise((resolve, reject) => {
+      link.addEventListener('load', resolve, { once: true });
+      link.addEventListener('error', reject, { once: true });
+      if (!current) {
+        link.rel = 'stylesheet';
+        link.href = 'css/conversation-search.css?v=5';
+        document.head.append(link);
+      }
+    }).catch(error => {
+      link.remove();
+      stylesReady = undefined;
+      throw error;
+    });
+    return stylesReady;
   };
-
   const roleLabel = role => role === 'user' ? '玩家' : 'AI';
   const dateLabel = value => {
     const date = new Date(value || '');
@@ -253,11 +266,15 @@
     return dialog;
   };
 
-  async function open() {
-    ensureStyles();
+  async function open({ opener = document.activeElement, canOpen = () => true } = {}) {
+    await ensureStyles();
+    if (!canOpen()) return;
     const panel = ensureDialog();
-    returnFocus = document.activeElement;
-    if (!panel.open) panel.showModal();
+    if (!panel.open) {
+      returnFocus = opener;
+      panel.showModal();
+      window.BAOBackNavigation?.track(panel, close);
+    }
     storyIndex = null;
     void loadStoryIndex();
     requestAnimationFrame(() => panel.querySelector('[data-search-input]')?.focus());
@@ -268,28 +285,5 @@
     if (dialog?.open) dialog.close();
   }
 
-  const mountButton = () => {
-    const header = document.querySelector('#chat-view .chat-topline');
-    if (!header || document.getElementById('bao-conversation-search-open')) return;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.id = 'bao-conversation-search-open';
-    button.className = 'secondary';
-    button.textContent = '⌕ 搜尋對話';
-    button.title = '搜尋目前故事的完整對話';
-    button.addEventListener('click', open);
-    const statusButton = document.getElementById('bao-reading-status-toggle');
-    header.insertBefore(button, statusButton || null);
-  };
-
-  const originalRender = App.renderChatShell.bind(App);
-  App.renderChatShell = function(...args) {
-    const result = originalRender(...args);
-    mountButton();
-    return result;
-  };
-
-  ensureStyles();
-  mountButton();
   window.BAOConversationSearch = Object.freeze({ open, close, render, jumpTo });
 })();
