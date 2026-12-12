@@ -24,7 +24,7 @@ for (const width of [390, 1440]) {
     // retaining muted violet for the secondary atmosphere and dark tools.
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim())).toBe('#d6aa73');
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--secondary').trim())).toBe('#efc77f');
-    expect((await readBackground(page.locator('.brand-actions .brand-first-run'))).color).toBe('rgba(52, 38, 31, 0.58)');
+    expect((await readBackground(page.locator('.brand-start-help'))).color).toBe('rgba(0, 0, 0, 0)');
     expect((await readBackground(page.locator('#bao-home-portrait'))).color).toBe('rgba(0, 0, 0, 0)');
 
     // A character's category must not turn the 'start story' button pink or red.

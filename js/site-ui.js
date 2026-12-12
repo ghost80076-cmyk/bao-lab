@@ -290,7 +290,7 @@ window.addEventListener("DOMContentLoaded", () => {
   // Stage capability and Reader Context are prerequisites of Player Shell.
   // Keep that contract, but do not block player/setup UI on optional guide or mascot.
   const playerPresentationReady = loadBAOScript("js/bao-character.js?v=1")
-    .then(() => loadBAOScript("js/brand-ui.js?v=12"))
+    .then(() => loadBAOScript("js/brand-ui.js?v=13"))
     .then(() => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]))
     .then(() => loadBAOScript("js/reader-context.js?v=7"))
     .then(() => loadBAOScript("js/bao-visual-ui.js?v=23"))

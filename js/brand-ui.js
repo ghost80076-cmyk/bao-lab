@@ -31,7 +31,7 @@
   };
 
   const ensureStyles = () => {
-    ["css/brand-home.css", "css/brand-community.css", "css/first-run-desktop.css", "css/bao-cinematic-home.css?v=6"].forEach(href => {
+    ["css/brand-home.css", "css/brand-community.css", "css/first-run-desktop.css", "css/bao-cinematic-home.css?v=7"].forEach(href => {
       // The HTML preload can use a cache-busting version; never append an
       // older copy of the same stylesheet after first paint.
       if (document.querySelector(`link[rel="stylesheet"][href^="${href.split("?")[0]}"]`)) return;
@@ -56,6 +56,16 @@
 
     document.getElementById("home-all-works")?.addEventListener("click", () => App.showView("explore"));
     document.getElementById("home-start-story")?.addEventListener("click", () => App.showView("explore"));
+    const featuredLink = document.getElementById("home-feature-stage");
+    featuredLink?.addEventListener("click", event => {
+      const id = featuredLink.dataset.homeCharacter;
+      const character = App.characters?.find(card => card.id === id);
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+          event.shiftKey || event.altKey || character?.source !== "built-in" ||
+          window.BAOContentPreferences?.canExpose?.(character) === false) return;
+      event.preventDefault();
+      App.openCharacter(id);
+    });
     document.getElementById("home-resume-story")?.addEventListener("click", () => App.resumeSavedStory?.());
     document.getElementById("home-my-stories")?.addEventListener("click", () => {
       if (window.BAOStoryTools?.openLibrary) window.BAOStoryTools.openLibrary();
@@ -130,22 +140,8 @@
     const nightly = nightlyCharacters(characters);
     const count = document.getElementById("home-character-count");
     if (count) count.textContent = String(characters.length);
-    const featured = nightly[0];
-    const image = document.getElementById("home-feature-image");
-    if (image) { image.src = featured.avatar; image.alt = featured.name; }
-    document.getElementById("home-feature-name").textContent = featured.name;
-    document.getElementById("home-feature-title").textContent = featured.title || featured.description || "開始這段故事";
-    const stage = document.getElementById("home-feature-stage");
-    if (stage) {
-      stage.setAttribute("aria-label", `今晚推薦：${featured.name}`);
-      stage.dataset.homeCharacter = String(featured.id || "");
-      stage.onclick = () => App.openCharacter(featured.id);
-    }
-    const libraryCover = document.getElementById("home-library-cover");
-    if (libraryCover) libraryCover.src = featured.avatar;
-    const libraryStory = document.getElementById("home-library-story");
-    if (libraryStory) libraryStory.textContent = featured.name;
-    const moreStories = nightly.filter(character => character !== featured).slice(0, 4);
+    const featuredId = document.getElementById("home-feature-stage")?.dataset.homeCharacter;
+    const moreStories = nightly.filter(character => character.id !== featuredId).slice(0, 4);
     preview.innerHTML = moreStories.map(character => `
       <button class="home-character-card" type="button" data-home-character="${App.escapeAttr(character.id)}">
         <img src="${App.escapeAttr(character.avatar)}" alt="${App.escapeAttr(character.name)}" loading="lazy">
