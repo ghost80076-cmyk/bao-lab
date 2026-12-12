@@ -394,8 +394,8 @@ test.describe('YoruOS service directory', () => {
       await expect(dialog).toBeVisible();
       await expect(dialog.locator('dl>div')).toHaveCount(6);
       await expect(dialog.locator('input,textarea')).toHaveCount(0);
-      await expect(dialog.locator('a[href="api-guide.html"]')).toBeVisible();
-      await expect(dialog.locator('a[href="lm-studio-guide.html"]')).toBeVisible();
+      await expect(dialog.locator('a[href="api-guide"]')).toBeVisible();
+      await expect(dialog.locator('a[href="lm-studio-guide"]')).toBeVisible();
       await expect(dialog.locator('[data-bao-services-close]')).toBeFocused();
       const bounds = await dialog.boundingBox();
       expect(bounds.x).toBeGreaterThanOrEqual(0);
