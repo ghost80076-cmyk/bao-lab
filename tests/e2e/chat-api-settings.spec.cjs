@@ -58,10 +58,10 @@ test("resume reads first and opens editable API settings on send, preserves stor
   await expect(dialog.locator("#bao-chat-api-intro")).toBeHidden();
   const mobileLayout = await dialog.evaluate(node => ({
     footerColumns: getComputedStyle(node.querySelector("footer")).gridTemplateColumns.trim().split(/\s+/).length,
-    backdropAlign: getComputedStyle(node.parentElement).alignItems,
+    docked: Math.abs(node.getBoundingClientRect().bottom - node.parentElement.getBoundingClientRect().bottom) <= 1,
     bottomRadius: getComputedStyle(node).borderBottomLeftRadius
   }));
-  expect(mobileLayout).toEqual({ footerColumns: 2, backdropAlign: "flex-end", bottomRadius: "0px" });
+  expect(mobileLayout).toEqual({ footerColumns: 2, docked: true, bottomRadius: "0px" });
   await help.click();
   await expect(dialog.locator("#bao-chat-api-intro")).toBeVisible();
   await help.click();

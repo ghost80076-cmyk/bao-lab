@@ -3,6 +3,7 @@ const { test, expect } = require('@playwright/test');
 test('mobile complete-history memory rescue remains a preview until explicit apply', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./');
+  await page.evaluate(() => window.BAOEnsureMemoryEditors());
   await page.waitForFunction(() => window.BAOFullStoryMemoryRebuild && window.BAOMemoryWorkbench &&
     window.BAOFullMemoryRebuildCore && window.Storage?.status?.().ready && App.characters?.length);
   await page.evaluate(() => {
@@ -62,6 +63,7 @@ test('mobile complete-history memory rescue remains a preview until explicit app
 test('independent rescue continuation retains original story and reuses verified summary', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./');
+  await page.evaluate(() => window.BAOEnsureMemoryEditors());
   await page.waitForFunction(() => window.BAOFullStoryMemoryRebuild && window.BAOMemoryWorkbench &&
     window.BAOStoryLibrary && window.Storage?.status?.().ready && App.characters?.length);
   await page.evaluate(async () => {
@@ -111,6 +113,8 @@ test('independent rescue continuation retains original story and reuses verified
   }
   await expect(area.locator('[data-full-continue]')).toBeEnabled();
   await area.locator('[data-full-continue]').click();
+  // beginStory allocates an ID before persistence, verification and restore.
+  await expect(area).toHaveCount(0);
   await expect.poll(async () => page.evaluate(() => BAOStoryLibrary.refs().storyId))
     .not.toBe(await page.evaluate(() => window.__rescueSourceRefs.storyId));
   const checked=await page.evaluate(async () => {

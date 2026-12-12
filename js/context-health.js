@@ -37,9 +37,9 @@
     try { worldDefs = window.BAOWorldModules?.definitions?.(App.activeCharacter) || []; } catch (_) {}
 
     // The presence of a status UI schema does not mean the tracker actually
-    // ran. Use the same eligibility decision as the world state engine.
+    // ran. The engine initializes legacy defaults, so inspect a copy only.
     const statusTracked = typeof WorldStateEngine !== "undefined" && typeof WorldStateEngine.enabled === "function"
-      ? WorldStateEngine.enabled(config)
+      ? WorldStateEngine.enabled({ ...config })
       : config.narrativeMode === "world" || config.stateTracking === true
         || (typeof config.stateTracking !== "boolean" && config.displayMode === "ui");
 

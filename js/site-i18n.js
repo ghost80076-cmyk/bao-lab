@@ -525,30 +525,14 @@
     for (const root of document.querySelectorAll(ROOTS)) translateTree(root);
   };
   const titleForLocale = () => t("介面語言");
+  const boundSelectors = new WeakSet();
   const mount = () => {
-    if (document.querySelector("[data-yorubay-locale-switch]")) return;
-    const target = document.querySelector(".topbar, .author-topbar-actions, .yb-top, body > header");
-    if (!target) return;
-    const wrapper = document.createElement("label");
-    wrapper.className = "yorubay-locale-switch";
-    wrapper.setAttribute("data-yorubay-locale-switch", "");
-    const label = document.createElement("span");
-    label.textContent = titleForLocale();
-    label.className = "yorubay-locale-label";
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", titleForLocale());
-    select.setAttribute("data-ui-locale-select", "");
-    for (const [value, name] of [["zh-Hant", "繁體中文"], ["zh-Hans", "简体中文"], ["en", "English"]]) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = name;
-      select.appendChild(option);
+    for (const select of document.querySelectorAll("[data-ui-locale-select]")) {
+      if (boundSelectors.has(select)) continue;
+      boundSelectors.add(select);
+      select.value = locale;
+      select.addEventListener("change", () => setLocale(select.value));
     }
-    select.value = locale;
-    select.addEventListener("change", () => setLocale(select.value));
-    wrapper.appendChild(label);
-    wrapper.appendChild(select);
-    target.appendChild(wrapper);
   };
   const refreshSwitcher = () => {
     for (const select of document.querySelectorAll("[data-ui-locale-select]")) {
@@ -576,9 +560,11 @@
   };
   const start = () => {
     mount();
-    apply();
+    // The shell and newly rendered controls already use the default language.
+    if (locale !== DEFAULT) apply();
     if (typeof MutationObserver !== "undefined") {
       const observer = new MutationObserver(mutations => {
+        if (locale === DEFAULT) return;
         for (const mutation of mutations) {
           if (mutation.type !== "childList") continue;
           // Child-only listening avoids mutation loops and stays cheap during streaming.
@@ -593,7 +579,6 @@
             for (const inner of node.querySelectorAll?.(ROOTS) || []) translateTree(inner);
           }
         }
-        if (!document.querySelector("[data-yorubay-locale-switch]")) mount();
       });
       observer.observe(document.body, { childList: true, subtree: true });
     }

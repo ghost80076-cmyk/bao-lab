@@ -9,13 +9,6 @@
   let returnFocus = null;
   let retryTask = null;
   const backgroundInert = new Map();
-  const ensureStyles = () => {
-    if (document.querySelector('link[href^="css/memory-workbench.css"]')) return;
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = "css/memory-workbench.css?v=10";
-    document.head.appendChild(link);
-  };
   const read = () => {
     // Every active story has its own manual notes. Missing notes in a legacy story are
     // populated by Storage.applyPreferences when that story is restored.
@@ -235,6 +228,23 @@
       window.BAOMemoryWorkbench.refresh(root, "context");
     });
     root.querySelector("[data-retry-auto-memory]")?.addEventListener("click", () => retryAutoMemory());
+    // A quick resume can open this desk before its optional editors arrive.
+    // Hydrate only missing sections. Never replace notes the player is editing.
+    const editors = ["BAOSummaryKnowledgeUI", "BAOMemoryAI", "BAOFullStoryMemoryRebuild", "BAOChapterMemoryWorkbench"];
+    const missing = editors.filter(key => !window[key]);
+    if (missing.length && window.BAOEnsureMemoryEditors) {
+      const pane = box.firstElementChild;
+      box.setAttribute("aria-busy", "true");
+      window.BAOEnsureMemoryEditors().then(ready => {
+        if (!root.isConnected || box.firstElementChild !== pane) return;
+        box.removeAttribute("aria-busy");
+        if (renderOwner !== window.GameState?.current || renderConfig !== App.config) return;
+        for (const key of missing) window[key]?.mount?.(root, slots);
+        if (window.BAOChapterMemoryWorkbench) root.querySelector('[data-tab="chapters"]')?.removeAttribute("hidden");
+        window.BAOMemoryWorkbenchSimple?.simplify(root);
+        if (!ready) notifyPlayer("部分記憶工具暫時打不開，請重新開啟再試。", "error");
+      });
+    }
     window.BAOSummaryKnowledgeUI?.mount?.(root);
     window.BAOMemoryAI?.mount?.(root,slots);
     window.BAOFullStoryMemoryRebuild?.mount?.(root);
@@ -242,7 +252,7 @@
     window.BAOChapterMemoryWorkbench?.mount?.(root);
   };
   const open = () => {
-    close(false); ensureStyles();
+    close(false);
     returnFocus = document.activeElement;
     const wrap=document.createElement("div"); wrap.className="memory-desk-backdrop";
     wrap.innerHTML=`<section class="memory-desk"><header class="memory-desk-head"><div class="memory-desk-kicker">MEMORY DESK · YORUBAY</div><h2>記憶工作台</h2><p>把「近期脈絡」「長期筆記」「AI 整理」「正式劇情資料庫（Canon）」拆開管理。</p></div><button type="button" class="memory-desk-close">關閉</button></header><div class="memory-desk-stats"><div class="memory-desk-stat"><span>對話輪數</span><b data-stat="rounds">—</b></div><div class="memory-desk-stat"><span>自動記憶</span><b data-stat="auto">—</b></div><div class="memory-desk-stat"><span>摘要已覆蓋</span><b data-stat="covered">—</b></div><div class="memory-desk-stat"><span>待整理</span><b data-stat="pending">—</b></div><div class="memory-desk-stat"><span>固定筆記</span><b data-stat="notes">—</b></div><div class="memory-desk-stat"><span>整理模型</span><b data-stat="api">—</b></div></div><div class="memory-desk-main"><nav class="memory-desk-nav"><button class="memory-desk-tab active" data-tab="context"><b>記憶總覽</b><span>狀態、摘要與近期預覽</span></button><button class="memory-desk-tab" data-tab="notes"><b>長期筆記</b><span>管理本故事固定記憶</span></button><button class="memory-desk-tab" data-tab="refine"><b>AI 整理</b><span>指定模型整理</span></button><button class="memory-desk-tab" data-tab="chapters"><b>章節回憶</b><span>手動核對與保存長篇章節</span></button><button class="memory-desk-tab" data-tab="canon"><b>正式劇情資料庫（Canon）</b><span>重建與校驗劇情</span></button></nav><div class="memory-desk-content"></div></div></section>`;
@@ -276,5 +286,5 @@
   const bindButton=()=>{const btn=document.querySelector('#bao-player-settings [data-bao-open="memory"]');if(!btn)return;btn.textContent="🧠 記憶工作台";btn.onclick=open;};
   const originalRender=App.renderChatShell.bind(App);App.renderChatShell=function(fresh=false){originalRender(fresh);setTimeout(bindButton,0);};
   window.BAOMemoryWorkbench={open,retryAutoMemory,readSlots:read,writeSlots:write,promptSlots,refresh:(root,tab)=>render(root,tab)};
-  ensureStyles(); setTimeout(bindButton,180);
+  setTimeout(bindButton,180);
 })();

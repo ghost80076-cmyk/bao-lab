@@ -3,6 +3,7 @@ const { test, expect } = require('@playwright/test');
 async function prepare(page,width) {
   await page.setViewportSize({width,height:844});
   await page.goto('/');
+  await page.evaluate(() => window.BAOEnsureMemoryEditors());
   await page.waitForFunction(()=>window.BAOExtensionLoadHealth?.snapshot().story==='ready' &&
     window.BAOChapterMemoryWorkbench && window.BAOChapterMemoryWorkflow &&
     window.BAOStorageWriteGuard && Storage.status().ready && App.characters?.length);
