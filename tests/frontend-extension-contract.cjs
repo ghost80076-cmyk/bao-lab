@@ -18,7 +18,7 @@ assert(index.includes('src="js/site-ui.js?v=286"'), 'story lifecycle loader must
 assert(siteUI.includes('js/narrative-settings.js?v=22'), 'long instruction restrictions must use the refreshed classifier');
 assert(siteUI.includes('js/google-drive-sync.js?v=7'), 'Drive reconnect identity guard must use refreshed sync script');
 assert(siteUI.includes('js/chat-tool-navigation.js?v=26'), 'tool search must use refreshed navigation');
-assert(siteUI.includes('js/mobile-reading-layout.js?v=33'), 'mobile tools must use refreshed shortcuts');
+assert(siteUI.includes('js/mobile-reading-layout.js?v=34'), 'mobile tools must use refreshed shortcuts');
 assert(siteUI.includes('js/story-control-center.js?v=18'), 'story overview must use refreshed common controls');
 assert(siteUI.includes('"js/story-branches.js?v=9"'), 'reader positioning must use the refreshed branch script');
 assert(index.includes('src="js/app.js?v=27"'));
@@ -105,7 +105,7 @@ increasing(siteUI, [
 increasing(siteUI, [
   'loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"])',
   '"js/reader-context.js?v=7"',
-  '"js/bao-visual-ui.js?v=23"',
+  '"js/bao-visual-ui.js?v=24"',
   '"js/player-shell-v2.js?v=43"'
 ], "stage capability extension");
 

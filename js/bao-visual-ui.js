@@ -65,12 +65,6 @@
       bookshelf.src = 'js/bookshelf-enhance.js?v=2';
       document.head.appendChild(bookshelf);
     }
-    if (!document.querySelector('script[data-bao-scene-image]')) {
-      const scenes = document.createElement('script');
-      scenes.dataset.baoSceneImage = '1';
-      scenes.src = 'js/story-image-prompts.js?v=7';
-      document.head.appendChild(scenes);
-    }
     if (!document.querySelector('script[data-bao-gallery-focus]')) {
       const gallery = document.createElement('script');
       gallery.dataset.baoGalleryFocus = '1';

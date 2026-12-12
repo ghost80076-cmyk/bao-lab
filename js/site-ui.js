@@ -407,7 +407,7 @@ window.addEventListener("DOMContentLoaded", () => {
       "js/chat-tool-navigation.js?v=26",
       "js/chat-experience-repairs.js?v=6",
       () => loadBAOOptionalGroup("story-quick-commands", ["js/story-quick-commands-core.js?v=4", "js/story-quick-commands.js?v=11"]),
-      () => loadBAOOptionalGroup("mobile-reading-layout", ["js/mobile-reading-layout.js?v=33"]),
+      () => loadBAOOptionalGroup("mobile-reading-layout", ["js/mobile-reading-layout.js?v=34"]),
       "js/story-actor-pack-core.js?v=3",
       "js/story-actors-general-pack.js?v=1",
       "js/three-realms-story-actor-pack.js?v=1",
@@ -454,7 +454,7 @@ window.addEventListener("DOMContentLoaded", () => {
     "js/brand-ui.js?v=15",
     () => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]),
     "js/reader-context.js?v=7",
-    "js/bao-visual-ui.js?v=23",
+    "js/bao-visual-ui.js?v=24",
     "js/player-shell-v2.js?v=43",
     "js/player-builder-v2.js?v=13"
   ]);
