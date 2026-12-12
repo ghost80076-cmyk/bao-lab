@@ -167,17 +167,6 @@
   padding:4px 7px;border-radius:999px;background:rgba(241,232,218,.04);border:1px solid rgba(241,232,218,.075);
   color:#b9b3b8;font-size:10px;font-weight:700;letter-spacing:.02em;
 }
-#explore-view .bao-local-tools{
-  margin:0 0 22px;border:1px solid rgba(241,232,218,.065);border-radius:14px;background:rgba(18,17,20,.46);
-}
-#explore-view .bao-local-tools>summary{
-  display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;color:#aaa6b2;font-size:12px;cursor:pointer;
-}
-#explore-view .bao-local-tools>summary span{
-  padding:3px 7px;border-radius:999px;background:rgba(241,232,218,.045);color:#aaa5aa;font-size:9px;letter-spacing:.08em;
-}
-#explore-view .bao-local-tools>p{margin:0;padding:0 15px 10px;color:#7f8089;font-size:11px}
-#explore-view .bao-local-tools .character-tools{margin:0;padding:0 15px 15px}
 
 @media(max-width:820px){
   #explore-view .section-head{margin-bottom:8px}
@@ -211,7 +200,7 @@
 }
 
 
-/* Reuse the existing gallery disclosure; Player 2.0 only changes its language and hierarchy. */
+/* Local creation tools in the fixed discovery shell. */
 #explore-view .character-tools>.bao-gallery-more[data-player-label="local-tools"]{
   flex:1 1 100%;margin:2px 0 0;border:1px solid rgba(190,174,221,.09);border-radius:14px;
   background:rgba(15,17,24,.45);
@@ -220,8 +209,12 @@
   display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;
   color:#aaa6b2;font-size:12px;cursor:pointer;
 }
-#explore-view .character-tools>.bao-gallery-more[data-player-label="local-tools"]>summary span{
-  padding:3px 7px;border-radius:999px;background:rgba(241,232,218,.045);color:#aaa5aa;font-size:9px;letter-spacing:.08em;
+#explore-view .character-tools>.bao-gallery-more[data-player-label="local-tools"]>summary::after{
+  content:"";width:7px;height:7px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+  transform:rotate(45deg);
+}
+#explore-view .character-tools>.bao-gallery-more[data-player-label="local-tools"][open]>summary::after{
+  transform:rotate(225deg);
 }
 
 /* Player 2.0 reading hierarchy: story first; chrome, state and tools stay visually separate. */

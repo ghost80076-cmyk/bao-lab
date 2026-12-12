@@ -109,9 +109,9 @@
     body.querySelector('[data-search]').oninput=render;render();
   }
   async function download(id){const result=await engine.exportWorkPackage(id),url=URL.createObjectURL(new Blob([result.bytes],{type:'application/zip'})),a=document.createElement('a');a.href=url;a.download=id+'.yorubay.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  const importPicker = document.getElementById('import-character-file');
+  if (importPicker) importPicker.accept = 'application/json,.json,image/png,.png,application/zip,.zip';
   function enhance(){
-    const input=document.getElementById('import-character-file');if(input)input.accept='application/json,.json,image/png,.png,application/zip,.zip';
-    const button=document.getElementById('import-character-button');if(button&&button.textContent!=='匯入作品（JSON／PNG／ZIP）')button.textContent='匯入作品（JSON／PNG／ZIP）';
     document.querySelectorAll('.local-character-row').forEach(row=>{const remove=row.querySelector('[data-remove-character]');if(!remove||row.querySelector('[data-work-export]'))return;const b=document.createElement('button');b.className='text-button';b.textContent='匯出作品包';b.dataset.workExport=remove.dataset.removeCharacter;row.insertBefore(b,remove);});
     const aside=document.querySelector('#chat-view aside'),count=App.activeCharacter?.asset_manifest?.assets?.length||0;
     let galleryButton=aside?.querySelector('[data-work-gallery]');

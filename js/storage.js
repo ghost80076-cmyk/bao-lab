@@ -154,7 +154,7 @@ const Storage = {
       const kind = this.importedPayloadKind(save);
       const error = new Error(
         kind === "character"
-          ? "這份檔案看起來是角色卡，不是完整故事備份。請到「作品 → 本機角色與匯入（進階）→ 匯入角色卡（JSON／PNG）」上傳。"
+          ? "這是角色卡。請到「作品 → 本機角色與匯入」選擇「匯入作品」。"
           : kind === "creator-report"
             ? "這是 YoruBay Creator 的遷移分析報告，還不是可匯入檔案。請先讓 Creator 完成「產生夜灣角色卡 JSON」與檔案準備，再到角色卡匯入入口上傳。"
             : "這不是有效的夜灣故事存檔。完整故事備份請在這裡匯入；角色卡請到「作品 → 本機角色與匯入」。",

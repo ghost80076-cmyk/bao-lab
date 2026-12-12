@@ -112,15 +112,11 @@
     const list = dialog.querySelector('[data-search-results]');
     list.replaceChildren();
     if (scopeLoading) {
-      status.textContent = '正在整理這本故事的章節…';
+      status.textContent = '正在讀取章節…';
       return;
     }
     if (!query.trim() && activeChange() === 'all') {
-      status.textContent = '輸入人物、地點、台詞或事件關鍵字。';
-      const empty = document.createElement('p');
-      empty.className = 'conversation-search-empty';
-      empty.textContent = '搜尋目前這一本故事的完整對話，不會把內容傳送出去。';
-      list.append(empty);
+      status.textContent = '只在這個瀏覽器搜尋。';
       return;
     }
     const refs = window.BAOStoryLibrary?.refs?.() || {};
@@ -144,11 +140,11 @@
     });
     status.textContent = found.total
       ? `找到 ${found.total} 則${found.truncated ? '，先顯示前 100 則' : ''}`
-      : '沒有找到符合內容';
+      : '沒有找到相關對話';
     if (!found.results.length) {
       const empty = document.createElement('p');
       empty.className = 'conversation-search-empty';
-      empty.textContent = '換一個關鍵字，或調整角色、日期與章節範圍再找找看。';
+      empty.textContent = '試試其他關鍵字或調整篩選。';
       list.append(empty);
       return;
     }
@@ -218,7 +214,7 @@
     dialog.innerHTML = `
       <section class="conversation-search-panel">
         <header>
-          <div><span class="eyebrow">CURRENT STORY</span><h2 id="conversation-search-title">搜尋這個對話</h2></div>
+          <h2 id="conversation-search-title">搜尋這個對話</h2>
           <button type="button" class="conversation-search-close" data-search-close aria-label="關閉搜尋">×</button>
         </header>
         <label class="conversation-search-field"><span>關鍵字</span><input type="search" data-search-input autocomplete="off" placeholder="例如：港口、雨夜、那封信"></label>

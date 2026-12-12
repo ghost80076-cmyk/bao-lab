@@ -101,7 +101,7 @@ const onDemandBAOGroup = (name, sources) => {
   };
 };
 const ensureConversationSearch = onDemandBAOGroup("conversation-search", [
-  "js/conversation-search-core.js?v=4", "js/conversation-search.js?v=5"
+  "js/conversation-search-core.js?v=4", "js/conversation-search.js?v=6"
 ]);
 const ensureInspirationCopy = onDemandBAOGroup("inspiration-copy", ["js/inspiration-copy.js?v=2"]);
 const ensureAuthorDiagnostics = onDemandBAOGroup("author-diagnostics", ["js/author-diagnostics.js?v=1"]);
@@ -401,9 +401,9 @@ window.addEventListener("DOMContentLoaded", () => {
     "js/work-package-core.js?v=2",
     "js/character-library.js?v=7",
     "js/private-character-sync-core.js?v=1",
-    "js/character-import-upgrade.js?v=3",
-    "js/work-package.js?v=2",
-    "js/device-transfer.js?v=2"
+    "js/character-import-upgrade.js?v=4",
+    "js/work-package.js?v=3",
+    "js/device-transfer.js?v=3"
   ])
     .catch(err => console.warn("BAO/LAB character library, import, device transfer or author diagnostics failed to load:", err));
   // Stage capability and Reader Context are prerequisites of Player Shell.
@@ -414,7 +414,7 @@ window.addEventListener("DOMContentLoaded", () => {
     () => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]),
     "js/reader-context.js?v=7",
     "js/bao-visual-ui.js?v=23",
-    "js/player-shell-v2.js?v=42",
+    "js/player-shell-v2.js?v=43",
     "js/player-builder-v2.js?v=13"
   ]);
   playerPresentationReady

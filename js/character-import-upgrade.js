@@ -249,12 +249,5 @@
   async function importFile(file) { const draft=await prepareFile(file); return saveCharacter(draft.character,draft.cover,draft.packageOptions); }
   async function requestImport(file) { const draft=await prepareFile(file); return draft.packageOptions?window.BAOWorkPackage.preview(draft,saveCharacter):draft.converted?preview(draft):saveCharacter(draft.character,draft.cover); }
   engine.importFile=importFile; engine.requestImport=requestImport;
-  function enhanceTools() {
-    const tools=document.querySelector(".character-tools"); if(!tools||tools.dataset.importUpgrade==="1")return false;
-    const advanced=tools.querySelector('a[href="data/characters/character-template.json"]');if(!advanced)return false;advanced.textContent="下載進階世界模板";
-    const basic=document.createElement("a");basic.className="secondary";basic.href="data/characters/character-basic-template.json";basic.download="bao-character-basic-template.json";basic.textContent="下載基礎角色模板";advanced.before(basic);
-    const note=document.createElement("p");note.className="note";note.style.width="100%";note.textContent="可匯入夜灣 JSON（相容舊 BAO/LAB JSON），以及 SillyTavern V2 JSON／原始 PNG 角色卡；PNG 圖片會作為本機角色封面，酒館卡會先顯示轉換預覽。所有資料只保存在這台瀏覽器。";tools.append(note);tools.dataset.importUpgrade="1";return true;
-  }
-  if(typeof document!=="undefined"){let attempts=0;const timer=setInterval(()=>{if(enhanceTools()||++attempts>=60)clearInterval(timer);},100);}
   window.BAOCharacterImport={inspect,parseFile,prepareFile,convertSillyTavern,importFile,requestImport,pngPayload,pngCover,decodePayload};
 })();
