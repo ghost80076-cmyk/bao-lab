@@ -281,9 +281,9 @@ test('home stays light until the player selects a story; editor loads are shared
   expect(urls.filter(path=>path==='/js/credits-pilot.js')).toHaveLength(1);
   expect(urls.filter(path=>path==='/css/explore-zones.css')).toHaveLength(1);
   expect(urls.filter(path=>path==='/js/story-image-prompts.js')).toHaveLength(1);
-  if (await page.evaluate(() => Boolean(document.head.moveBefore))) {
-    expect(urls.filter(path=>path==='/css/mobile-reading-layout.css')).toHaveLength(1);
-  }
+  // Keep the same reading link and its final cascade position. Re-insertion
+  // may revalidate on a no-cache connection, but must not add a second sheet.
+  await expect(page.locator('link[href^="css/mobile-reading-layout.css"]')).toHaveCount(1);
   await page.evaluate(() => App.openCharacter('host-club-simulator'));
   await expect(page.locator('#detail-view.active')).toBeVisible();
   await page.evaluate(() => Promise.all([BAOEnsureMemoryEditors(), BAOEnsureWorldEditor()]));

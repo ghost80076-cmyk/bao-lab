@@ -627,11 +627,6 @@
     style.rel = 'stylesheet';
     style.href = 'css/mobile-reading-layout.css?v=30';
   }
-  if (document.head.lastElementChild !== style) {
-    // Re-inserting a connected link can discard its CSSStyleSheet and fetch
-    // it again. Preserve it when the browser supports atomic moves.
-    if (style.parentNode === document.head && document.head.moveBefore) document.head.moveBefore(style, null);
-    else document.head.append(style);
-  }
+  if (document.head.lastElementChild !== style) document.head.append(style);
   sync();
 })();

@@ -407,7 +407,7 @@ window.addEventListener("DOMContentLoaded", () => {
       "js/chat-tool-navigation.js?v=26",
       "js/chat-experience-repairs.js?v=6",
       () => loadBAOOptionalGroup("story-quick-commands", ["js/story-quick-commands-core.js?v=4", "js/story-quick-commands.js?v=11"]),
-      () => loadBAOOptionalGroup("mobile-reading-layout", ["js/mobile-reading-layout.js?v=34"]),
+      () => loadBAOOptionalGroup("mobile-reading-layout", ["js/mobile-reading-layout.js?v=33"]),
       "js/story-actor-pack-core.js?v=3",
       "js/story-actors-general-pack.js?v=1",
       "js/three-realms-story-actor-pack.js?v=1",
