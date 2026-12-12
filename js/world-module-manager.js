@@ -202,6 +202,7 @@
       renderPresets();
       renderOrder();
       renderCustom();
+      window.BAOModPacks?.enhance?.(wrap);
     };
 
     const returnTo = navigationOptions.returnTo || window.BAOChatToolNavigation?.claimParent?.();
@@ -256,5 +257,6 @@
   };
 
   ensureStyles();
+  if (document.querySelector("#chat-view.active")) injectButton();
   window.BAOWorldModuleManager = { open };
 })();

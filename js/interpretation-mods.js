@@ -7,13 +7,6 @@
   const OBSERVER_ID = "class-monitor";
   let pendingAdvisor = null;
 
-  const ensureStyles = () => {
-    if (document.querySelector('link[href^="css/interpretation-mods.css"]')) return;
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = "css/interpretation-mods.css?v=1";
-    document.head.appendChild(link);
-  };
 
   const esc = value => App.escapeHTML(String(value ?? ""));
   const catalog = () => core.sanitizeCatalog(window.BAOInterpretationOfficialPack?.mods || []);
@@ -172,7 +165,6 @@
       notify("先進入一個故事，再設定雙向解讀。", "error");
       return;
     }
-    ensureStyles();
     close();
     const state = ensureState();
     const active = new Set(state.enabled);
@@ -383,7 +375,6 @@
     });
   }
 
-  ensureStyles();
 
   window.BAOInterpretationMods = Object.freeze({
     open,

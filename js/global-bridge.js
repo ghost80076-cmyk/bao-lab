@@ -56,14 +56,6 @@
   }
 })();
 
-// Credits pilot is an optional addition; failure to load must not affect BYOK.
-if (typeof document !== 'undefined' && document.head && !document.querySelector('script[src="js/credits-pilot.js?v=14"]')) {
-  const creditsScript = document.createElement('script');
-  creditsScript.src = 'js/credits-pilot.js?v=14';
-  creditsScript.onerror = () => console.warn('BAO/LAB invited credits pilot failed to load; personal API keys remain available.');
-  document.head.appendChild(creditsScript);
-}
-
 // Load recovery separately: the character library loads asynchronously from site-ui.js.
 if (typeof document !== 'undefined' && document.head && !document.querySelector('script[src="js/character-library-repair.js"]')) {
   const repairScript = document.createElement('script');

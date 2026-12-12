@@ -207,6 +207,7 @@ window.addEventListener("DOMContentLoaded", () => {
     App.wrapShowView("site-ui:story-extension-readiness", (next, view, ...args) => {
       if (!document.getElementById(`${view}-view`)?.classList.contains("active")) viewRevision++;
       const result = next(view, ...args);
+      if (view === "detail" || view === "builder" || view === "chat") prepareStoryEditors();
       if (view === "builder" || view === "chat") void ensureInspirationCopy();
       if (view === "chat" && baoExtensionHealth.story !== "ready") warnStoryUnavailable();
       return result;
@@ -276,15 +277,9 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Experience 3.0 is a presentation layer; load early for the landing page
-  // without coupling it to the story/Provider initialization chain.
+  const restoreScript = "js/chat-api-settings.js?v=12";
   loadBAOSequence([
-    "js/experience-preferences-core.js?v=2",
-    "js/experience-preferences.js?v=5"
-  ])
-    .catch(err => console.warn("YoruBay experience preferences unavailable:", err));
-  loadBAOSequence([
-    "js/chat-api-settings.js?v=12",
+    restoreScript,
     "js/model-discovery.js?v=4"
   ])
     .catch(err => console.warn("BAO/LAB chat API settings or model discovery failed to load:", err));
@@ -293,8 +288,9 @@ window.addEventListener("DOMContentLoaded", () => {
     "js/autonomous-world-display.js"
   ])
     .catch(err => console.warn("BAO/LAB autonomous world workbench or display failed to load:", err));
+  const bridgeScript = "js/global-bridge.js?v=14";
   const worldModulesReady = loadBAOSequence([
-    "js/global-bridge.js?v=13",
+    bridgeScript,
     "js/world-state.js?v=7",
     "js/character-status.js?v=5",
     "js/three-realms-cultivation-core.js?v=1",
@@ -305,8 +301,7 @@ window.addEventListener("DOMContentLoaded", () => {
     "js/world-state-cost.js?v=14",
     "js/same-model-state-merge.js?v=14",
     "js/world-module-ui.js?v=11",
-    "js/world-module-manager.js?v=14",
-    "js/world-relevance.js?v=6",
+    "js/world-relevance.js?v=7",
     "js/character-status-templates.js?v=1",
     "js/character-status-ui.js?v=14",
     () => loadBAOOptionalGroup("worldDirector", ["js/world-director-core.js?v=1", "js/world-director.js?v=1"]),
@@ -329,18 +324,64 @@ window.addEventListener("DOMContentLoaded", () => {
     "js/player-settings.js?v=19",
     "js/player-text-replace-mod.js?v=3",
     "js/narrative-settings.js?v=22",
-    "js/memory-workbench-core.js?v=20",
-    "js/summary-knowledge-ui.js?v=1",
-    () => loadBAOOptionalGroup("full-story-memory-rebuild", ["js/full-story-memory-rebuild-core.js?v=2", "js/full-story-memory-rebuild.js?v=6"]),
-    "js/memory-workbench-ai.js?v=7",
+    "js/memory-workbench-core.js?v=21",
     "js/canon-workbench.js?v=9",
-    () => loadBAOOptionalGroup("chapter-memory", [
-    "js/chapter-memory-core.js?v=1", "js/chapter-memory-workflow.js?v=2",
-      "js/chapter-memory-workbench.js?v=2"
-    ]),
+    () => loadBAOOptionalGroup("chapter-core", ["js/chapter-memory-core.js?v=1"]),
     "js/memory-workbench-simplify.js?v=9",
     "js/story-tools.js?v=24"
   ]);
+  // Move the original nodes in place once, keeping the authored cascade order.
+  const workStyles = new Map(Array.from(document.querySelectorAll("template[data-work-styles]"),
+    node => [node.dataset.workStyles, node]));
+  const prepareWorkStyles = id => {
+    const template = workStyles.get(id);
+    if (!template) return;
+    template.replaceWith(template.content);
+    workStyles.delete(id);
+  };
+  App.wrapOpenCharacter("site-ui:work-styles", (next, id, ...args) => {
+    prepareWorkStyles(id);
+    return next(id, ...args);
+  });
+  App.wrapRenderChatShell("site-ui:resume-styles", (next, ...args) => {
+    prepareWorkStyles(App.activeCharacter?.id);
+    return next(...args);
+  });
+  const prepareEditorStyles = () => {
+    const template = document.getElementById("story-editor-styles");
+    if (template) template.replaceWith(template.content);
+  };
+  // Editor UI does not participate in recall, tracking or first-send hooks.
+  // Keep the work independent so a missing chapter editor cannot disable notes.
+  const memoryNotes = onDemandBAOGroup("memory-notes", ["js/memory-workbench-ai.js?v=7"]);
+  const summaryKnowledge = onDemandBAOGroup("summary-knowledge", ["js/summary-knowledge-ui.js?v=1"]);
+  const rebuild = onDemandBAOGroup("full-story-memory-rebuild", [
+    "js/full-story-memory-rebuild-core.js?v=2", "js/full-story-memory-rebuild.js?v=6"
+  ]);
+  const chapters = onDemandBAOGroup("chapter-memory", [
+    "js/chapter-memory-workflow.js?v=2", "js/chapter-memory-workbench.js?v=2"
+  ]);
+  window.BAOEnsureMemoryEditors = () => {
+    prepareEditorStyles();
+    return storyToolsReady.then(
+      () => Promise.all([memoryNotes(), summaryKnowledge(), rebuild(), chapters()]).then(results => results.every(Boolean)),
+      () => false
+    );
+  };
+  const worldEditor = onDemandBAOGroup("world-editor", ["js/world-module-manager.js?v=15"]);
+  const worldPacks = onDemandBAOGroup("world-packs", ["js/world-mod-packs.js?v=2"]);
+  window.BAOEnsureWorldEditor = async () => {
+    await worldModulesReady;
+    if (!window.BAOWorldModules) return false;
+    const [ready] = await Promise.all([worldEditor(), worldPacks()]);
+    return ready;
+  };
+  const prepareStoryEditors = () => {
+    prepareWorkStyles(App.activeCharacter?.id);
+    void window.BAOEnsureMemoryEditors();
+    void window.BAOEnsureWorldEditor();
+  };
+  if (document.querySelector("#detail-view.active, #builder-view.active, #chat-view.active")) prepareStoryEditors();
   storyToolsReady
     .then(() => loadBAOSequence([
       () => window.BAOEnsureStoryLibrary(),
@@ -360,7 +401,7 @@ window.addEventListener("DOMContentLoaded", () => {
       "js/story-reader.js?v=18",
       "js/story-revision-state.js?v=14",
       "js/story-history.js?v=2",
-      "js/story-branches.js?v=8",
+      "js/story-branches.js?v=9",
       "js/streaming-ui.js?v=10",
       "js/request-lifecycle.js?v=11",
       "js/chat-tool-navigation.js?v=26",
@@ -373,19 +414,19 @@ window.addEventListener("DOMContentLoaded", () => {
       "js/story-persona-manager.js?v=22",
       () => loadBAOOptionalGroup("avatar-chat", ["js/avatar-chat.js?v=4"]),
       "js/context-efficiency-core.js?v=2",
-      () => loadBAOOptionalGroup("context-diagnostics", ["js/context-inspector.js?v=9", "js/context-health-core.js?v=4", "js/context-health.js?v=13"]),
+      () => loadBAOOptionalGroup("context-diagnostics", ["js/context-inspector.js?v=9", "js/context-health-core.js?v=4", "js/context-health.js?v=14"]),
       "js/commentary-mods-core.js?v=2",
       "js/commentary-mods-general-pack.js?v=1",
-      "js/commentary-mods.js?v=6",
+      "js/commentary-mods.js?v=7",
       "js/interpretation-mods-core.js?v=1",
       "js/interpretation-mods-official-pack.js?v=1",
-      "js/interpretation-mods.js?v=5",
+      "js/interpretation-mods.js?v=6",
       "js/actor-mode-core.js?v=1",
       "js/actor-mode.js?v=2",
       "js/story-extensions-core.js?v=5",
       "js/story-extension-pack-core.js?v=2",
       "js/story-extension-pack.js",
-      "js/story-extensions-center.js?v=9",
+      "js/story-extensions-center.js?v=10",
       "js/settings-effects-core.js?v=1",
       "js/settings-effects.js?v=5",
       "js/story-discussion-core.js?v=1",
@@ -410,7 +451,7 @@ window.addEventListener("DOMContentLoaded", () => {
   // Keep that contract, but do not block player/setup UI on optional guide or mascot.
   const playerPresentationReady = loadBAOSequence([
     "js/bao-character.js?v=1",
-    "js/brand-ui.js?v=14",
+    "js/brand-ui.js?v=15",
     () => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]),
     "js/reader-context.js?v=7",
     "js/bao-visual-ui.js?v=23",
@@ -444,22 +485,36 @@ window.addEventListener("DOMContentLoaded", () => {
       libraryEntry.removeAttribute("aria-busy");
     }
   });
-  setTimeout(async () => {
-    await Storage.ready();
+  Storage.ready().then(() => {
     const refresh = () => {
       const has = Storage.hasStory();
       document.getElementById("continue-story")?.classList.toggle("hidden", !has);
       document.getElementById("home-continue")?.classList.toggle("hidden", !has);
     };
 
-    const resumeSave = save => {
-      if (window.BAOChatAPISettings?.restore) return window.BAOChatAPISettings.restore(save);
-      alert("API 設定功能尚未載入。請重新整理頁面後再讀取存檔。");
-      return false;
+    let resumeRevision = 0;
+    const resumeSave = async (button, readSave) => {
+      if (button.hasAttribute("aria-busy")) return;
+      const revision = viewRevision;
+      const selection = ++resumeRevision;
+      const current = () => selection === resumeRevision && revision === viewRevision && button.isConnected;
+      button.setAttribute("aria-busy", "true");
+      try {
+        // Join the in-flight download. A first visit may reach the save before
+        // the connection UI is installed. Leaving the view cancels this intent.
+        await Promise.all([loadBAOScript(bridgeScript), loadBAOScript(restoreScript)]);
+        if (!current()) return;
+        window.BAOChatAPISettings.restore(readSave());
+      } catch (_) {
+        if (current()) notifyPlayer("暫時打不開故事，請再試一次。", "error");
+      } finally {
+        button.removeAttribute("aria-busy");
+      }
     };
-
-    document.getElementById("continue-story")?.addEventListener("click", () => resumeSave(Storage.loadStory()));
-    document.getElementById("home-continue")?.addEventListener("click", () => resumeSave(Storage.loadStory()));
+    for (const id of ["continue-story", "home-continue", "home-resume-story"]) {
+      const button = document.getElementById(id);
+      button?.addEventListener("click", () => resumeSave(button, () => Storage.loadStory()));
+    }
 
     const confirmSlot = async (slot, successText) => {
       if (!slot) { notifyPlayer("目前沒有可儲存的故事。", "error"); return; }
@@ -495,7 +550,7 @@ window.addEventListener("DOMContentLoaded", () => {
         if (saved && !slots.some(slot => slot.id === id)) slots.push(saved);
       }
       box.innerHTML = slots.length ? slots.map(s => `<div class="note" style="margin-top:8px"><b>${App.escapeHTML(s.label || "未命名存檔")}</b><br>${App.escapeHTML(s.characterName || s.characterId)} · ${new Date(s.savedAt).toLocaleString("zh-TW")}<br><button class="text-button" data-load-slot="${s.id}" ${pendingDeletes.has(s.id) ? 'disabled' : ''}>讀取</button> <button class="text-button" data-export-slot="${s.id}">匯出</button> <button class="text-button" data-delete-slot="${s.id}" ${pendingDeletes.has(s.id) ? 'disabled' : ''}>${pendingDeletes.has(s.id) ? "刪除待完成" : "刪除"}</button></div>`).join("") : '<div class="note" style="margin-top:8px">目前沒有手動存檔。</div>';
-      box.querySelectorAll("[data-load-slot]").forEach(b => b.onclick = () => resumeSave(Storage.getSlot(b.dataset.loadSlot)));
+      box.querySelectorAll("[data-load-slot]").forEach(b => b.onclick = () => resumeSave(b, () => Storage.getSlot(b.dataset.loadSlot)));
       box.querySelectorAll("[data-export-slot]").forEach(b => b.onclick = () => Storage.exportSave(slots.find(slot => slot.id === b.dataset.exportSlot)));
       box.querySelectorAll("[data-delete-slot]").forEach(b => b.onclick = async () => {
         if (box.getAttribute("aria-busy") === "true") return;
@@ -568,5 +623,5 @@ window.addEventListener("DOMContentLoaded", () => {
 
     refresh();
     window.BAORefreshSaveUI = refresh;
-  }, 180);
+  });
 });

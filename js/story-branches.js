@@ -14,13 +14,6 @@
   let creating = false;
   let stopReaderPositioning = () => {};
 
-  const ensureStyles = () => {
-    if (document.querySelector('link[href^="css/story-branches.css"]')) return;
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = "css/story-branches.css?v=2";
-    document.head.appendChild(link);
-  };
 
   const close = () => document.querySelector(".story-branches-backdrop")?.remove();
   const waitForRevisionState = async () => {
@@ -335,7 +328,6 @@
   };
 
   const open = async () => {
-    ensureStyles();
     close();
     const refs = Library.refs();
     if (!refs.storyId) return alert("目前沒有可管理的故事。");
@@ -432,7 +424,6 @@
     } finally { decorating = false; }
   };
 
-  ensureStyles();
   const observer = new MutationObserver(() => queueMicrotask(decorate));
   observer.observe(document.body, { childList: true, subtree: true });
   setTimeout(decorate, 0);

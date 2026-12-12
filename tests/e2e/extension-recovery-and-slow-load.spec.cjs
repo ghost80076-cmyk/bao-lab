@@ -264,3 +264,75 @@ test('bookshelf module fetch error offers a real retry without clearing IndexedD
   await expect(page.locator('.story-tools-main')).toContainText('書架現在還是空的');
   expect(loads).toBe(3);
 });
+
+test('home stays light until the player selects a story; editor loads are shared', async ({page}) => {
+  const urls = [];
+  page.on('request', r => urls.push(new URL(r.url()).pathname));
+  await page.goto('/');
+  await ready(page);
+  const editors = ['/js/world-module-manager.js', '/js/world-mod-packs.js', '/js/memory-workbench-ai.js',
+    '/js/summary-knowledge-ui.js', '/js/chapter-memory-workbench.js', '/js/full-story-memory-rebuild.js',
+    '/css/memory-workbench.css', '/css/story-branches.css'];
+  await expect(page.locator('#character-list [data-character-id]')).toHaveCount(0);
+  await expect(page.locator('.topbar [data-ui-locale-select]')).toHaveCount(1);
+  await page.locator('#home-view [data-view="explore"]').first().click();
+  await expect(page.locator('#character-list [data-character-id]').first()).toBeVisible();
+  for (const path of editors) expect(urls).not.toContain(path);
+  expect(urls.filter(path=>path==='/js/credits-pilot.js')).toHaveLength(1);
+  expect(urls.filter(path=>path==='/css/explore-zones.css')).toHaveLength(1);
+  await page.evaluate(() => App.openCharacter('host-club-simulator'));
+  await expect(page.locator('#detail-view.active')).toBeVisible();
+  await page.evaluate(() => Promise.all([BAOEnsureMemoryEditors(), BAOEnsureWorldEditor()]));
+  for (const path of [...editors, '/css/host-club-simulator.css'])
+    expect(urls.filter(url => url === path), path).toHaveLength(1);
+  expect(urls).not.toContain('/css/k-idol-survival-simulator.css');
+});
+
+for (const [dependency, leave] of [['chat-api-settings', false], ['global-bridge', false], ['chat-api-settings', true]]) {
+  test('early resume waits for ' + dependency + ' and respects navigation, leave=' + leave, async ({page}) => {
+    const posts = observePosts(page);
+    await page.goto('/');
+    await ready(page);
+    await seedOfflineStory(page);
+    await page.evaluate(async () => { await App.saveStory(false); await Storage.flush(); });
+    let release;
+    const hold = new Promise(resolve => { release = resolve; });
+    await page.route('**/js/' + dependency + '.js*', async route => { await hold; await route.continue(); });
+    const dialogs = [];
+    page.on('dialog', async d => { dialogs.push(d.message()); await d.dismiss(); });
+    await page.reload({waitUntil:'domcontentloaded'});
+    const button = page.locator('#home-continue');
+    try {
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await expect(button).toHaveAttribute('aria-busy', 'true');
+      await page.keyboard.press('Enter');
+      if (leave) await page.locator('#home-view [data-view="explore"]').first().click();
+    } finally { release(); }
+    await expect(button).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator(leave ? '#explore-view' : '#chat-view')).toHaveClass(/active/);
+    if (!leave) await expect(page.locator('#chat-stream')).toContainText('RECOVERY_ASSISTANT_TURN');
+    expect(dialogs).toEqual([]);
+    expect(posts).toEqual([]);
+  });
+}
+
+test('late memory tools preserve a draft and focus in the open desk', async ({page}) => {
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  await page.route('**/js/chapter-memory-workbench.js*', async route => { await hold; await route.continue(); });
+  await page.goto('/');
+  await ready(page);
+  await seedOfflineStory(page);
+  await page.evaluate(() => BAOMemoryWorkbench.open());
+  const desk = page.locator('.memory-desk');
+  const field = desk.locator('[data-slot-text]').first();
+  try {
+    await desk.locator('[data-tab="notes"]').click();
+    await field.fill('保留這段約定');
+    await expect(desk.locator('.memory-desk-content')).toHaveAttribute('aria-busy', 'true');
+  } finally { release(); }
+  await expect(desk.locator('[data-tab="chapters"]')).toBeVisible();
+  await expect(field).toHaveValue('保留這段約定');
+  await expect(field).toBeFocused();
+});

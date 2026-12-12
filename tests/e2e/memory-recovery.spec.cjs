@@ -220,6 +220,7 @@ for (const width of [390, 1280]) {
     expect(await page.evaluate(()=>({draft:GameState.current.memoryRefineDraft||'',batches:Storage.loadStory().state.memoryRefineJob.completed})))
       .toEqual({draft:'',batches:1});
     await page.reload();
+    await page.evaluate(() => window.BAOEnsureMemoryEditors());
     await page.waitForFunction(async()=>{await Storage.ready();return Boolean(window.BAOMemoryAI&&window.BAOMemoryWorkbenchSimple&&Storage.loadStory());});
     await page.evaluate(()=>{
       if(!Storage.restoreStory(Storage.loadStory()))throw new Error('restore failed');

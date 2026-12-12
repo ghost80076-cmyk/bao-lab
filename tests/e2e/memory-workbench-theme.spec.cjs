@@ -22,9 +22,6 @@ for (const width of [390, 1280]) {
       window.YoruExperience && window.BAOMemoryWorkbenchSimple &&
       window.BAOMemoryWorkbench && App.characters?.length && window.GameState
     ));
-    await page.waitForFunction(() => [...document.styleSheets].some(
-      sheet => sheet.href?.includes('memory-workbench.css')
-    ));
     await page.evaluate(() => {
       App.activeCharacter = { ...App.characters[0], greeting:'燈還亮著。' };
       App.config = {
@@ -42,6 +39,9 @@ for (const width of [390, 1280]) {
       App.renderChatShell(false);
       App.showView('chat');
     });
+    await page.waitForFunction(() => [...document.styleSheets].some(
+      sheet => sheet.href?.includes('memory-workbench.css')
+    ));
     await defaultsReady(page);
     const before = await page.evaluate(() => JSON.stringify(GameState.current));
     for (const theme of ['mist','dawn','dusk','sunset']) {

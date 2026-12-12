@@ -14,15 +14,15 @@ assert(memoryWorkbenchSource.includes('data-summary-mode-notice'));
 assert(siteUI.includes('js/world-state-cost.js?v=14'));
 assert(siteUI.includes('js/provider-policy-guard.js?v=1'), 'policy circuit must load before hosted transport');
 assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=14'));
-assert(index.includes('src="js/site-ui.js?v=285"'), 'story lifecycle loader must use refreshed site UI');
+assert(index.includes('src="js/site-ui.js?v=286"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/narrative-settings.js?v=22'), 'long instruction restrictions must use the refreshed classifier');
 assert(siteUI.includes('js/google-drive-sync.js?v=7'), 'Drive reconnect identity guard must use refreshed sync script');
 assert(siteUI.includes('js/chat-tool-navigation.js?v=26'), 'tool search must use refreshed navigation');
 assert(siteUI.includes('js/mobile-reading-layout.js?v=33'), 'mobile tools must use refreshed shortcuts');
 assert(siteUI.includes('js/story-control-center.js?v=18'), 'story overview must use refreshed common controls');
-assert(siteUI.includes('"js/story-branches.js?v=8"'), 'reader positioning must use the refreshed branch script');
+assert(siteUI.includes('"js/story-branches.js?v=9"'), 'reader positioning must use the refreshed branch script');
 assert(index.includes('src="js/app.js?v=27"'));
-assert(siteUI.includes('loadBAOOptionalGroup("chapter-memory"'), 'chapter workbench must not block story sends');
+assert(siteUI.includes('onDemandBAOGroup("chapter-memory"'), 'chapter workbench must not block story sends');
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-recall"'), 'optional recall must not block story sends');
 assert(siteUI.indexOf('js/episodic-memory.js?v=6') < siteUI.indexOf('js/chapter-memory-recall.js?v=1'), 'chapter recall must follow knowledge resolver');
 assert(siteUI.indexOf('js/chapter-memory-core.js?v=1') < siteUI.indexOf('js/memory-workbench-simplify.js?v=9'), 'chapter dependency must load before simplified workbench');
@@ -66,7 +66,7 @@ increasing(index, [
   'src="js/character.js?v=11"',
   'src="js/app.js',
   // Install the base prompt before chat-markup can asynchronously wrap it.
-  'src="js/character-ui.js?v=10"',
+  'src="js/character-ui.js?v=11"',
   'src="js/chat-markup.js?v=11"',
   'src="js/story-maintenance-lock.js?v=2"',
   'src="js/site-ui.js'
@@ -74,7 +74,7 @@ increasing(index, [
 
 // World-state chain: the bridge must install its guards before world modules.
 increasing(siteUI, [
-  '"js/global-bridge.js?v=13"',
+  '"js/global-bridge.js?v=14"',
   '"js/world-state.js?v=7"',
   '"js/character-status.js?v=5"',
   '"js/three-realms-cultivation-core.js?v=1"',
