@@ -22,6 +22,39 @@ const loadBAOScript = src => {
   return promise;
 };
 
+// Preload only the next few downloads. Each script still executes after its
+// predecessors, so a failed required script cannot install later wrappers.
+const loadBAOSequence = async sources => {
+  const preloads = new Map();
+  const preload = src => {
+    if (typeof src !== "string" || preloads.has(src) || baoScriptLoads.has(src)) return;
+    const link = document.createElement("link");
+    link.rel = "preload";
+    link.as = "script";
+    link.href = src;
+    link.fetchPriority = "low";
+    preloads.set(src, link);
+    document.head.appendChild(link);
+  };
+  try {
+    for (let index = 0; index < sources.length; index++) {
+      sources.slice(index + 1, index + 4).forEach(preload);
+      const source = sources[index];
+      if (typeof source === "string") await loadBAOScript(source);
+      else await source();
+      preloads.get(source)?.remove();
+      preloads.delete(source);
+    }
+  } finally {
+    preloads.forEach(link => link.remove());
+  }
+};
+
+window.BAOEnsureGuide = () => loadBAOScript("js/bao-guide.js?v=4").then(() => {
+  if (!window.BAOGuide) throw new Error("The player guide did not initialize");
+  return window.BAOGuide;
+});
+
 const STORY_LIBRARY_SRC = "js/story-library.js?v=16";
 // The policy guard must be active even when the optional cost UI chain fails.
 const providerPolicyReady = loadBAOScript("js/provider-policy-guard.js?v=1");
@@ -47,7 +80,7 @@ window.BAOExtensionLoadHealth = Object.freeze({
   })
 });
 const loadBAOOptionalGroup = (name, sources) =>
-  sources.reduce((chain, src) => chain.then(() => loadBAOScript(src)), Promise.resolve())
+  loadBAOSequence(sources)
     .then(() => { baoExtensionHealth.optional[name] = "ready"; })
     .catch(err => {
       baoExtensionHealth.optional[name] = "unavailable";
@@ -55,7 +88,7 @@ const loadBAOOptionalGroup = (name, sources) =>
     });
 
 const warnWorldUnavailable = () => window.BAOFeedback?.notify?.(
-  "世界狀態模組載入不完整，人物與世界狀態可能無法更新。請重新整理頁面後再繼續故事。",
+  "人物和世界暫時無法更新。請重新整理再繼續。",
   "error"
 );
 const reportWorldFailure = err => {
@@ -76,8 +109,8 @@ const warnStoryUnavailable = () => {
   const loading = baoExtensionHealth.story === "loading";
   return notifyPlayer(
     loading
-      ? "故事核心功能仍在載入。為避免部分設定、記憶或角色規則漏套用，暫時不送出；載入完成後再試一次。"
-      : "故事核心模組載入不完整。為避免設定、記憶或角色規則漏套用，本次已停止送出；請重新整理頁面。",
+      ? "故事還在準備。等一下再送一次。"
+      : "這次沒有送出。請重新整理再試。",
     "error"
   );
 };
@@ -138,6 +171,7 @@ const requestPlayerText = ({ title = "輸入名稱", label = "名稱", value = "
 window.BAOFeedback = Object.freeze({ notify: notifyPlayer, requestText: requestPlayerText });
 
 window.addEventListener("DOMContentLoaded", () => {
+  let viewRevision = 0;
   // Fail closed while prompt/memory/story Hook installation is incomplete.
   // The wrapper stays installed but becomes transparent once the chain is ready.
   if (typeof App !== "undefined" && typeof App.wrapSendMessage === "function") {
@@ -150,6 +184,7 @@ window.addEventListener("DOMContentLoaded", () => {
   // Entering a story while hooks are loading or failed always surfaces the state.
   if (typeof App !== "undefined" && typeof App.wrapShowView === "function") {
     App.wrapShowView("site-ui:story-extension-readiness", (next, view, ...args) => {
+      if (!document.getElementById(`${view}-view`)?.classList.contains("active")) viewRevision++;
       const result = next(view, ...args);
       if (view === "chat" && baoExtensionHealth.story !== "ready") warnStoryUnavailable();
       return result;
@@ -163,147 +198,184 @@ window.addEventListener("DOMContentLoaded", () => {
         return next(config, messages, ...rest);
       }
       const error = new Error(baoExtensionHealth.story === "loading"
-        ? "故事核心功能仍在載入，暫時不送出模型請求。"
-        : "故事核心模組載入不完整，已停止模型請求；請重新整理頁面。");
+        ? "故事還在準備。等一下再送一次。"
+        : "這次沒有送出。請重新整理再試。");
       error.code = "BAO_STORY_EXTENSIONS_NOT_READY";
       throw error;
     });
   }
   // Experience 3.0 is a presentation layer; load early for the landing page
   // without coupling it to the story/Provider initialization chain.
-  loadBAOScript("js/experience-preferences-core.js?v=2")
-    .then(() => loadBAOScript("js/experience-preferences.js?v=5"))
+  loadBAOSequence([
+    "js/experience-preferences-core.js?v=2",
+    "js/experience-preferences.js?v=5"
+  ])
     .catch(err => console.warn("YoruBay experience preferences unavailable:", err));
-  loadBAOScript("js/chat-api-settings.js?v=12")
-    .then(() => loadBAOScript("js/model-discovery.js?v=4"))
+  loadBAOSequence([
+    "js/chat-api-settings.js?v=12",
+    "js/model-discovery.js?v=4"
+  ])
     .catch(err => console.warn("BAO/LAB chat API settings or model discovery failed to load:", err));
-  loadBAOScript("js/autonomous-world-workbench.js?v=1")
-    .then(() => loadBAOScript("js/autonomous-world-display.js"))
+  loadBAOSequence([
+    "js/autonomous-world-workbench.js?v=1",
+    "js/autonomous-world-display.js"
+  ])
     .catch(err => console.warn("BAO/LAB autonomous world workbench or display failed to load:", err));
-  const worldModulesReady = loadBAOScript("js/global-bridge.js?v=13")
-    .then(() => loadBAOScript("js/world-state.js?v=7"))
-    .then(() => loadBAOScript("js/character-status.js?v=5"))
-    .then(() => loadBAOScript("js/three-realms-cultivation-core.js?v=1"))
-    .then(() => loadBAOScript("js/three-realms-event-profiles.js?v=6"))
-    .then(() => loadBAOScript("js/three-realms-events-core.js?v=6"))
-    .then(() => loadBAOScript("js/world-modules.js?v=12"))
-    .then(() => loadBAOScript("js/world-clock.js?v=1"))
-    .then(() => loadBAOScript("js/world-state-cost.js?v=14"))
-    .then(() => loadBAOScript("js/same-model-state-merge.js?v=14"))
-    .then(() => loadBAOScript("js/world-module-ui.js?v=11"))
-    .then(() => loadBAOScript("js/world-module-manager.js?v=14"))
-    .then(() => loadBAOScript("js/world-relevance.js?v=6"))
-    .then(() => loadBAOScript("js/character-status-templates.js?v=1"))
-    .then(() => loadBAOScript("js/character-status-ui.js?v=14"))
-    .then(() => loadBAOOptionalGroup("worldDirector", ["js/world-director-core.js?v=1", "js/world-director.js?v=1"]))
-    .then(() => loadBAOScript("js/world-state-hook.js?v=8"))
+  const worldModulesReady = loadBAOSequence([
+    "js/global-bridge.js?v=13",
+    "js/world-state.js?v=7",
+    "js/character-status.js?v=5",
+    "js/three-realms-cultivation-core.js?v=1",
+    "js/three-realms-event-profiles.js?v=6",
+    "js/three-realms-events-core.js?v=6",
+    "js/world-modules.js?v=12",
+    "js/world-clock.js?v=1",
+    "js/world-state-cost.js?v=14",
+    "js/same-model-state-merge.js?v=14",
+    "js/world-module-ui.js?v=11",
+    "js/world-module-manager.js?v=14",
+    "js/world-relevance.js?v=6",
+    "js/character-status-templates.js?v=1",
+    "js/character-status-ui.js?v=14",
+    () => loadBAOOptionalGroup("worldDirector", ["js/world-director-core.js?v=1", "js/world-director.js?v=1"]),
+    "js/world-state-hook.js?v=8"
+  ])
     .then(() => { baoExtensionHealth.world = "ready"; })
     .catch(reportWorldFailure);
-  loadBAOScript("js/cost-control.js?v=7")
-    .then(() => loadBAOScript("js/provider-browser-compat.js?v=1"))
-    .then(() => loadBAOScript("js/model-routing.js?v=13"))
-    .then(() => providerPolicyReady)
-    .then(() => loadBAOScript("js/provider-diagnostics.js"))
-    .then(() => loadBAOScript("js/credits-pilot.js?v=14"))
+  loadBAOSequence([
+    "js/cost-control.js?v=7",
+    "js/provider-browser-compat.js?v=1",
+    "js/model-routing.js?v=13",
+    () => providerPolicyReady,
+    "js/provider-diagnostics.js",
+    "js/credits-pilot.js?v=14"
+  ])
     .catch(err => console.warn("BAO/LAB cost, provider compatibility, model routing or Hosted credits controls failed to load:", err));
-  loadBAOScript("js/storage-write-guard.js?v=5")
-    .then(() => loadBAOScript("js/chat-shell-fix.js?v=4"))
-    .then(() => loadBAOScript("js/player-settings.js?v=19"))
-    .then(() => loadBAOScript("js/player-text-replace-mod.js?v=3"))
-    .then(() => loadBAOScript("js/narrative-settings.js?v=22"))
-    .then(() => loadBAOScript("js/memory-workbench-core.js?v=20"))
-    .then(() => loadBAOScript("js/summary-knowledge-ui.js?v=1"))
-    .then(() => loadBAOOptionalGroup("full-story-memory-rebuild", ["js/full-story-memory-rebuild-core.js?v=2", "js/full-story-memory-rebuild.js?v=6"]))
-    .then(() => loadBAOScript("js/memory-workbench-ai.js?v=7"))
-    .then(() => loadBAOScript("js/canon-workbench.js?v=9"))
-    .then(() => loadBAOOptionalGroup("chapter-memory", [
-      "js/chapter-memory-core.js?v=1", "js/chapter-memory-workflow.js?v=2",
+  const storyToolsReady = loadBAOSequence([
+    "js/storage-write-guard.js?v=5",
+    "js/chat-shell-fix.js?v=4",
+    "js/player-settings.js?v=19",
+    "js/player-text-replace-mod.js?v=3",
+    "js/narrative-settings.js?v=22",
+    "js/memory-workbench-core.js?v=20",
+    "js/summary-knowledge-ui.js?v=1",
+    () => loadBAOOptionalGroup("full-story-memory-rebuild", ["js/full-story-memory-rebuild-core.js?v=2", "js/full-story-memory-rebuild.js?v=6"]),
+    "js/memory-workbench-ai.js?v=7",
+    "js/canon-workbench.js?v=9",
+    () => loadBAOOptionalGroup("chapter-memory", [
+    "js/chapter-memory-core.js?v=1", "js/chapter-memory-workflow.js?v=2",
       "js/chapter-memory-workbench.js?v=2"
+    ]),
+    "js/memory-workbench-simplify.js?v=9",
+    "js/story-tools.js?v=24"
+  ]);
+  storyToolsReady
+    .then(() => loadBAOSequence([
+      () => window.BAOEnsureStoryLibrary(),
+      "js/context-pack-resume.js?v=5",
+      "js/story-backup.js?v=5",
+      () => loadBAOOptionalGroup("google-drive", ["js/google-drive-config.js?v=2", "js/google-drive-sync.js?v=7"]),
+      "js/prompt-cache.js?v=16",
+      "js/prompt-orchestrator.js?v=8",
+      "js/episodic-memory.js?v=6",
+      () => loadBAOOptionalGroup("chapter-recall", ["js/chapter-memory-recall-core.js?v=1", "js/chapter-memory-recall.js?v=1"]),
+      () => worldModulesReady,
+      "js/story-timeline.js?v=2",
+      "js/npc-timeline.js?v=7",
+      "js/three-realms-events.js?v=3",
+      "js/worldbook-library-core.js?v=8",
+      "js/worldbook-library.js?v=17",
+      "js/story-reader.js?v=18",
+      () => loadBAOOptionalGroup("conversation-search", ["js/conversation-search-core.js?v=4", "js/conversation-search.js?v=4"]),
+      () => loadBAOOptionalGroup("inspiration-copy", ["js/inspiration-copy.js?v=2"]),
+      "js/story-revision-state.js?v=14",
+      "js/story-history.js?v=2",
+      "js/story-branches.js?v=8",
+      "js/streaming-ui.js?v=10",
+      "js/request-lifecycle.js?v=11",
+      "js/chat-tool-navigation.js?v=25",
+      "js/chat-experience-repairs.js?v=6",
+      () => loadBAOOptionalGroup("story-quick-commands", ["js/story-quick-commands-core.js?v=4", "js/story-quick-commands.js?v=11"]),
+      () => loadBAOOptionalGroup("mobile-reading-layout", ["js/mobile-reading-layout.js?v=33"]),
+      "js/story-actor-pack-core.js?v=3",
+      "js/story-actors-general-pack.js?v=1",
+      "js/three-realms-story-actor-pack.js?v=1",
+      "js/story-persona-manager.js?v=22",
+      () => loadBAOOptionalGroup("avatar-chat", ["js/avatar-chat.js?v=4"]),
+      "js/context-efficiency-core.js?v=2",
+      () => loadBAOOptionalGroup("context-diagnostics", ["js/context-inspector.js?v=9", "js/context-health-core.js?v=4", "js/context-health.js?v=13"]),
+      "js/commentary-mods-core.js?v=2",
+      "js/commentary-mods-general-pack.js?v=1",
+      "js/commentary-mods.js?v=6",
+      "js/interpretation-mods-core.js?v=1",
+      "js/interpretation-mods-official-pack.js?v=1",
+      "js/interpretation-mods.js?v=5",
+      "js/actor-mode-core.js?v=1",
+      "js/actor-mode.js?v=2",
+      "js/story-extensions-core.js?v=5",
+      "js/story-extension-pack-core.js?v=2",
+      "js/story-extension-pack.js",
+      "js/story-extensions-center.js?v=9",
+      "js/settings-effects-core.js?v=1",
+      "js/settings-effects.js?v=5",
+      "js/story-discussion-core.js?v=1",
+      "js/story-discussion.js?v=3",
+      "js/story-control-center-core.js?v=2",
+      "js/story-control-center.js?v=17",
+      "js/request-ledger.js?v=3",
+      () => providerPolicyReady
     ]))
-    .then(() => loadBAOScript("js/memory-workbench-simplify.js?v=9"))
-    .then(() => loadBAOScript("js/chat-markup.js?v=10"))
-    .then(() => loadBAOScript("js/story-tools.js?v=24"))
-    .then(() => window.BAOEnsureStoryLibrary())
-    .then(() => loadBAOScript("js/context-pack-resume.js?v=5"))
-    .then(() => loadBAOScript("js/story-backup.js?v=5"))
-    .then(() => loadBAOOptionalGroup("google-drive", ["js/google-drive-config.js?v=2", "js/google-drive-sync.js?v=7"]))
-    .then(() => loadBAOScript("js/prompt-cache.js?v=16"))
-    .then(() => loadBAOScript("js/prompt-orchestrator.js?v=8"))
-    .then(() => loadBAOScript("js/episodic-memory.js?v=6"))
-    .then(() => loadBAOOptionalGroup("chapter-recall", ["js/chapter-memory-recall-core.js?v=1", "js/chapter-memory-recall.js?v=1"]))
-    .then(() => worldModulesReady)
-    .then(() => loadBAOScript("js/story-timeline.js?v=2"))
-    .then(() => loadBAOScript("js/npc-timeline.js?v=7"))
-    .then(() => loadBAOScript("js/three-realms-events.js?v=3"))
-    .then(() => loadBAOScript("js/worldbook-library-core.js?v=8"))
-    .then(() => loadBAOScript("js/worldbook-library.js?v=17"))
-    .then(() => loadBAOScript("js/story-reader.js?v=18"))
-    .then(() => loadBAOOptionalGroup("conversation-search", ["js/conversation-search-core.js?v=4", "js/conversation-search.js?v=4"]))
-    .then(() => loadBAOOptionalGroup("inspiration-copy", ["js/inspiration-copy.js?v=2"]))
-    .then(() => loadBAOScript("js/story-revision-state.js?v=14"))
-    .then(() => loadBAOScript("js/story-history.js?v=2"))
-    .then(() => loadBAOScript("js/story-branches.js?v=8"))
-    .then(() => loadBAOScript("js/streaming-ui.js?v=10"))
-    .then(() => loadBAOScript("js/request-lifecycle.js?v=11"))
-    .then(() => loadBAOScript("js/chat-tool-navigation.js?v=25"))
-    .then(() => loadBAOScript("js/chat-experience-repairs.js?v=6"))
-    .then(() => loadBAOOptionalGroup("story-quick-commands", ["js/story-quick-commands-core.js?v=4", "js/story-quick-commands.js?v=11"]))
-    .then(() => loadBAOOptionalGroup("mobile-reading-layout", ["js/mobile-reading-layout.js?v=33"]))
-    .then(() => loadBAOScript("js/story-actor-pack-core.js?v=3"))
-    .then(() => loadBAOScript("js/story-actors-general-pack.js?v=1"))
-    .then(() => loadBAOScript("js/three-realms-story-actor-pack.js?v=1"))
-    .then(() => loadBAOScript("js/story-persona-manager.js?v=22"))
-    .then(() => loadBAOOptionalGroup("avatar-chat", ["js/avatar-chat.js?v=4"]))
-    .then(() => loadBAOScript("js/context-efficiency-core.js?v=2"))
-    .then(() => loadBAOOptionalGroup("context-diagnostics", ["js/context-inspector.js?v=9", "js/context-health-core.js?v=4", "js/context-health.js?v=13"]))
-    .then(() => loadBAOScript("js/commentary-mods-core.js?v=2"))
-    .then(() => loadBAOScript("js/commentary-mods-general-pack.js?v=1"))
-    .then(() => loadBAOScript("js/commentary-mods.js?v=6"))
-    .then(() => loadBAOScript("js/interpretation-mods-core.js?v=1"))
-    .then(() => loadBAOScript("js/interpretation-mods-official-pack.js?v=1"))
-    .then(() => loadBAOScript("js/interpretation-mods.js?v=5"))
-    .then(() => loadBAOScript("js/actor-mode-core.js?v=1"))
-    .then(() => loadBAOScript("js/actor-mode.js?v=2"))
-    .then(() => loadBAOScript("js/story-extensions-core.js?v=5"))
-    .then(() => loadBAOScript("js/story-extension-pack-core.js?v=2"))
-    .then(() => loadBAOScript("js/story-extension-pack.js"))
-    .then(() => loadBAOScript("js/story-extensions-center.js?v=9"))
-    .then(() => loadBAOScript("js/settings-effects-core.js?v=1"))
-    .then(() => loadBAOScript("js/settings-effects.js?v=5"))
-    .then(() => loadBAOScript("js/story-discussion-core.js?v=1"))
-    .then(() => loadBAOScript("js/story-discussion.js?v=3"))
-    .then(() => loadBAOScript("js/story-control-center-core.js?v=2"))
-    .then(() => loadBAOScript("js/story-control-center.js?v=17"))
-    .then(() => loadBAOScript("js/request-ledger.js?v=3"))
-    .then(() => providerPolicyReady)
     .then(() => { baoExtensionHealth.story = "ready"; })
     .catch(reportStoryFailure);
-  loadBAOScript("js/work-package-core.js?v=2")
-    .then(() => loadBAOScript("js/character-library.js?v=7"))
-    .then(() => loadBAOScript("js/private-character-sync-core.js?v=1"))
-    .then(() => loadBAOScript("js/character-readiness.js"))
-    .then(() => loadBAOScript("js/character-import-upgrade.js?v=3"))
-    .then(() => loadBAOScript("js/work-package.js?v=2"))
-    .then(() => loadBAOScript("js/device-transfer.js?v=2"))
-    .then(() => loadBAOScript("js/author-diagnostics.js"))
+  loadBAOSequence([
+    "js/work-package-core.js?v=2",
+    "js/character-library.js?v=7",
+    "js/private-character-sync-core.js?v=1",
+    "js/character-readiness.js",
+    "js/character-import-upgrade.js?v=3",
+    "js/work-package.js?v=2",
+    "js/device-transfer.js?v=2",
+    "js/author-diagnostics.js"
+  ])
     .catch(err => console.warn("BAO/LAB character library, import, device transfer or author diagnostics failed to load:", err));
   // Stage capability and Reader Context are prerequisites of Player Shell.
   // Keep that contract, but do not block player/setup UI on optional guide or mascot.
-  const playerPresentationReady = loadBAOScript("js/bao-character.js?v=1")
-    .then(() => loadBAOScript("js/brand-ui.js?v=13"))
-    .then(() => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]))
-    .then(() => loadBAOScript("js/reader-context.js?v=7"))
-    .then(() => loadBAOScript("js/bao-visual-ui.js?v=23"))
-    .then(() => loadBAOScript("js/player-shell-v2.js?v=40"))
-    .then(() => loadBAOScript("js/player-builder-v2.js?v=13"));
+  const playerPresentationReady = loadBAOSequence([
+    "js/bao-character.js?v=1",
+    "js/brand-ui.js?v=14",
+    () => loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"]),
+    "js/reader-context.js?v=7",
+    "js/bao-visual-ui.js?v=23",
+    "js/player-shell-v2.js?v=41",
+    "js/player-builder-v2.js?v=13"
+  ]);
   playerPresentationReady
-    .then(() => new Promise(resolve => setTimeout(resolve, 100)))
-    .then(() => loadBAOScript("js/bao-guide.js?v=4"))
-    .then(() => loadBAOScript("js/bao-mascot.js?v=6"))
-    .then(() => loadBAOScript("js/quick-start-mode.js?v=7"))
-    .then(() => loadBAOScript("js/story-start-readiness-core.js"))
-    .then(() => loadBAOScript("js/story-start-readiness.js?v=5"))
-    .catch(err => console.warn("BAO/LAB brand, mascot, Player 2.0 UI or story-start readiness failed to load:", err));
+    .then(() => loadBAOSequence([
+      "js/quick-start-mode.js?v=7",
+      "js/story-start-readiness-core.js",
+      "js/story-start-readiness.js?v=5"
+    ]))
+    .catch(err => console.warn("YoruBay setup UI is unavailable:", err));
+  playerPresentationReady
+    .then(() => loadBAOScript("js/bao-mascot.js?v=7"))
+    .catch(err => console.warn("YoruBay mascot is unavailable:", err));
+
+  const libraryEntry = document.querySelector('#bao-mobile-nav [data-player-nav="stories"]');
+  libraryEntry?.addEventListener("click", async () => {
+    if (libraryEntry.hasAttribute("aria-busy")) return;
+    const revision = viewRevision;
+    libraryEntry.setAttribute("aria-busy", "true");
+    try {
+      await Promise.all([playerPresentationReady, storyToolsReady]);
+      if (revision === viewRevision && libraryEntry.getClientRects().length) {
+        window.BAOPlayerShellV2?.openStoryLibrary();
+      }
+    } catch (_) {
+      if (revision === viewRevision) notifyPlayer("故事書庫暫時無法開啟。請重新整理再試。", "error");
+    } finally {
+      libraryEntry.removeAttribute("aria-busy");
+    }
+  });
   setTimeout(async () => {
     await Storage.ready();
     const refresh = () => {

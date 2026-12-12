@@ -151,7 +151,7 @@ test('world-module 404 never silently marks an old restored story as healthy (12
   assertStory(restored);
   expect(injectedFaults).toBeGreaterThanOrEqual(1);
   expect(restored.health.world).toBe('unavailable');
-  await expect(page.locator('#bao-feedback-toast')).toContainText('世界狀態模組載入不完整');
+  await expect(page.locator('#bao-feedback-toast')).toContainText('人物和世界暫時無法更新');
   expect(posts).toEqual([]);
 });
 

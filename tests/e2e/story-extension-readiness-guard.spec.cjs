@@ -30,7 +30,7 @@ test('slow core story hook blocks send until the full extension chain is ready',
     await page.evaluate(async () => { await App.sendMessage(); });
     expect(await page.evaluate(() => document.getElementById('user-input').value)).toBe('READINESS_GUARD_TEST');
     expect(await page.evaluate(() => Chat.messages.length)).toBe(before);
-    await expect(page.locator('#bao-feedback-toast')).toContainText('故事核心功能仍在載入');
+    await expect(page.locator('#bao-feedback-toast')).toContainText('故事還在準備');
     expect(posts).toEqual([]);
   } finally {
     release();
@@ -54,12 +54,12 @@ test('missing core prompt hook fails closed and never sends with a partial promp
     App.showView('chat');
     document.getElementById('user-input').value = 'MUST_NOT_SEND_PARTIAL_PROMPT';
   });
-  await expect(page.locator('#bao-feedback-toast')).toContainText('故事核心模組載入不完整');
+  await expect(page.locator('#bao-feedback-toast')).toContainText('這次沒有送出');
   const before = await page.evaluate(() => Chat.messages.length);
   await page.evaluate(async () => { await App.sendMessage(); });
   expect(await page.evaluate(() => Chat.messages.length)).toBe(before);
   expect(await page.evaluate(() => document.getElementById('user-input').value)).toBe('MUST_NOT_SEND_PARTIAL_PROMPT');
-  await expect(page.locator('#bao-feedback-toast')).toContainText('本次已停止送出');
+  await expect(page.locator('#bao-feedback-toast')).toContainText('這次沒有送出');
   expect(posts).toEqual([]);
 });
 
@@ -89,7 +89,7 @@ test('late story-chain failure also blocks direct auxiliary API sends before tra
   });
   expect(blocked.blocked).toBe(true);
   expect(blocked.code).toBe('BAO_STORY_EXTENSIONS_NOT_READY');
-  expect(blocked.message).toContain('已停止模型請求');
+  expect(blocked.message).toContain('這次沒有送出');
   expect(posts).toEqual([]);
 });
 
@@ -140,5 +140,24 @@ test('normal boot marks the story extension chain ready without creating an erro
   expect(state.health.story).toBe('ready');
   expect(state.ledger).toBe(true);
   expect(state.settings).toBe(true);
-  expect(state.warning).not.toContain('故事核心模組載入不完整');
+  expect(state.warning).not.toContain('這次沒有送出');
+});
+
+test('world dependencies download together and install in order', async ({ page }) => {
+  let release;
+  const first = new Promise(resolve => { release = resolve; });
+  await page.route('**/js/global-bridge.js*', async route => {
+    await first;
+    await route.continue();
+  });
+  const second = page.waitForRequest(request => new URL(request.url()).pathname === '/js/world-state.js');
+  try {
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await second;
+    await expect(page.locator('script[src^="js/world-state.js"]')).toHaveCount(0);
+    expect(await page.evaluate(() => BAOExtensionLoadHealth.snapshot().world)).toBe('loading');
+  } finally {
+    release();
+  }
+  await expect.poll(() => page.evaluate(() => BAOExtensionLoadHealth.snapshot().world)).toBe('ready');
 });

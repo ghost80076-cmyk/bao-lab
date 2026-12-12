@@ -39,9 +39,9 @@
         <span class="bao-mascot-avatar">${window.BAOCharacter.markup()}</span><span class="bao-mascot-launch-label">找包包</span>
       </button>
       <section id="bao-mascot-panel" class="bao-mascot-panel" aria-label="包包小助手" hidden>
-        <header class="bao-mascot-head"><div><strong>包包 · BAO</strong><small>新手帶路 · 使用協助</small></div><button id="bao-mascot-close" type="button" aria-label="關閉包包助手">✕</button></header>
+        <header class="bao-mascot-head"><div><strong>包包</strong></div><button id="bao-mascot-close" type="button" aria-label="關閉包包助手">✕</button></header>
         <div class="bao-mascot-body"><div class="bao-mascot-stage">${window.BAOCharacter.markup()}</div><p id="bao-mascot-line" class="bao-mascot-line" aria-live="polite">嗨，我是包包！今天要聊聊天，還是讓我帶你認識夜灣？</p></div>
-        <section id="bao-guide" class="bao-guide" aria-label="包包帶路"></section>
+        <section id="bao-guide" class="bao-guide" aria-label="包包帶路"></section><a id="bao-guide-fallback" href="quick-start" hidden>看開始指南</a>
         <p id="bao-mascot-count" class="bao-mascot-count"></p>
         <div class="bao-mascot-actions"><button type="button" data-bao-talk="hello">打招呼</button><button type="button" data-bao-talk="pat">摸摸頭</button><button type="button" data-bao-talk="tired">今天好累</button></div>
         <div class="bao-mascot-controls"><button type="button" id="bao-mascot-transform" aria-pressed="false">變成人形</button><button type="button" id="bao-mascot-motion" aria-pressed="true">關閉動畫</button></div>
@@ -89,8 +89,48 @@
     };
     let explicitOpen = false;
     let returnFocus = null;
-    const close = () => { explicitOpen = false; panel.hidden = true; launch.setAttribute('aria-expanded', 'false'); updateVisibility(); (returnFocus?.isConnected ? returnFocus : launch).focus(); };
-    const open = () => { returnFocus = document.activeElement; explicitOpen = true; render(); updateVisibility(); window.BAOGuide?.render?.(); panel.hidden = false; launch.setAttribute('aria-expanded', 'true'); panel.querySelector('#bao-mascot-close').focus(); };
+    let guide;
+    let guideRequest = 0;
+    const guideSection = root.querySelector('#bao-guide');
+    const guideFallback = root.querySelector('#bao-guide-fallback');
+    const showGuide = async topic => {
+      const request = ++guideRequest;
+      guideSection.setAttribute('aria-busy', 'true');
+      try {
+        const loaded = guide || await window.BAOEnsureGuide();
+        if (panel.hidden || request !== guideRequest) return;
+        if (!guide) {
+          loaded.mount(guideSection, { close });
+          guide = loaded;
+        }
+        guideFallback.hidden = true;
+        if (topic) guide.show(topic);
+        else guide.render();
+      } catch (_) {
+        if (!panel.hidden && request === guideRequest) guideFallback.hidden = false;
+      } finally {
+        if (request === guideRequest) guideSection.removeAttribute('aria-busy');
+      }
+    };
+    const close = () => {
+      explicitOpen = false;
+      guideRequest++;
+      guideSection.removeAttribute('aria-busy');
+      panel.hidden = true;
+      launch.setAttribute('aria-expanded', 'false');
+      updateVisibility();
+      (returnFocus?.isConnected ? returnFocus : launch).focus();
+    };
+    const open = topic => {
+      if (panel.hidden) returnFocus = document.activeElement;
+      explicitOpen = true;
+      render();
+      updateVisibility();
+      panel.hidden = false;
+      launch.setAttribute('aria-expanded', 'true');
+      panel.querySelector('#bao-mascot-close').focus();
+      void showGuide(topic);
+    };
     launch.addEventListener('click', () => { animate(); panel.hidden ? open() : close(); });
     root.querySelector('#bao-mascot-close').addEventListener('click', close);
     root.addEventListener('click', e => {
@@ -111,7 +151,7 @@
         window.BAOCharacter.set(root, state.form, kind === 'tired' ? 3 : kind === 'pat' ? 1 : 4);
       }
       const lesson = e.target.closest('[data-bao-help]');
-      if (lesson && Object.hasOwn(help, lesson.dataset.baoHelp)) { window.BAOGuide?.show?.(lesson.dataset.baoHelp); line.textContent = help[lesson.dataset.baoHelp]; window.BAOCharacter.set(root, state.form, 2); }
+      if (lesson && Object.hasOwn(help, lesson.dataset.baoHelp)) { void showGuide(lesson.dataset.baoHelp); line.textContent = help[lesson.dataset.baoHelp]; window.BAOCharacter.set(root, state.form, 2); }
     });
     transform.addEventListener('click', () => {
       state.form = state.form === 'human' ? 'bun' : 'human';
@@ -148,16 +188,19 @@
         if (isActive === wasActive) return;
         wasActive = isActive;
         explicitOpen = false; panel.hidden = true;
+        guideRequest++;
+        guideSection.removeAttribute('aria-busy');
         launch.setAttribute('aria-expanded', 'false');
-        updateVisibility(); window.BAOGuide?.render?.();
+        updateVisibility();
       }).observe(el, { attributes:true, attributeFilter:['class'] });
     });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) close(); });
-    window.BAOGuide?.mount?.(root.querySelector('#bao-guide'), { close });
-    window.BAOMascot = Object.freeze({ openGuide(topic) { open(); window.BAOGuide?.show?.(topic || 'journey'); } });
+    window.BAOMascot = Object.freeze({ openGuide(topic) { open(topic || 'journey'); } });
     document.addEventListener('click', event => {
-      if (!event.target.closest?.('[data-bao-open-guide]')) return;
-      event.preventDefault(); window.BAOMascot.openGuide(event.target.closest('[data-bao-open-guide]').dataset.baoOpenGuide || 'journey');
+      const link = event.target.closest?.('[data-bao-open-guide]');
+      if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      window.BAOMascot.openGuide(link.dataset.baoOpenGuide);
     });
     render(); updateVisibility();
   };
