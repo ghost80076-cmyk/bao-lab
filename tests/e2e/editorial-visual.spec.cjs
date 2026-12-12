@@ -41,7 +41,7 @@ for (const width of [390, 1280]) {
     const homeCaption = await homeCard.locator('span').boundingBox();
     expect(homeCaption.y).toBeGreaterThanOrEqual(homeImage.y + homeImage.height - 1);
     await capture(page, `home-${width}`);
-    await page.locator('#home-view button[data-view="explore"]').click();
+    await page.locator('#home-view').getByRole('link', { name: '開始探索', exact: true }).click();
     const card = page.locator('#character-list .character-card').first();
     await expect(card).toBeVisible();
     const more = page.locator('#explore-view .bao-gallery-more');
@@ -89,7 +89,7 @@ for (const width of [390, 1280]) {
   test(`bookshelf covers and the existing continue action work at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/');
-    await page.locator('#home-view button[data-view="explore"]').click();
+    await page.locator('#home-view').getByRole('link', { name: '開始探索', exact: true }).click();
     await page.locator('article').filter({ hasText: '林沉風 - 見過黑暗的人' }).click();
     await page.getByRole('button', { name: '查看作品', exact: true }).click();
     await page.getByRole('button', { name: '開始故事' }).click();
@@ -186,20 +186,20 @@ for (const width of [390, 1280]) {
 }
 
 
-test('nightly recommendation stays stable for the same local day', async ({ page }) => {
+test('the homepage poster and its destination stay stable while nightly picks load', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await page.waitForFunction(() => Boolean(window.App?.characters?.length && document.querySelector('#home-feature-name')?.textContent?.trim()));
-  const first = await page.locator('#home-feature-name').textContent();
-  await page.reload();
-  await page.waitForFunction(() => Boolean(window.App?.characters?.length && document.querySelector('#home-feature-name')?.textContent?.trim()));
-  await expect(page.locator('#home-feature-name')).toHaveText(first.trim());
-  const visibleMore = await page.locator('#home-character-preview [data-home-character]').count();
-  expect(visibleMore).toBeGreaterThan(0);
+  const stage = page.locator('#home-feature-stage');
+  await expect(stage).toHaveAttribute('href', 'works/linchenfeng');
+  await expect.poll(() => page.locator('#home-feature-image').evaluate(img => img.currentSrc)).toMatch(/home-linchenfeng-480\.webp$/);
+  const cards = page.locator('#home-character-preview [data-home-character]');
+  await expect(cards.first()).toBeVisible();
   const ids = await page.locator('#home-character-preview [data-home-character]').evaluateAll(nodes => nodes.map(node => node.dataset.homeCharacter));
-  const featuredId = await page.locator('#home-feature-stage').getAttribute('data-home-character');
-  expect(featuredId).toBeTruthy();
-  expect(ids).not.toContain(featuredId);
+  expect(ids).not.toContain('linchenfeng');
+  await expect(page.locator('#home-feature-name')).toHaveText('林沉風');
+  await stage.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#detail-view.active h1')).toContainText('林沉風');
 });
 
 for (const viewport of [

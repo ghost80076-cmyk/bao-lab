@@ -116,7 +116,7 @@ test.describe('Player 2.0 shell', () => {
   test('story play surface keeps reading dominant and advanced tools secondary', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/');
-    await page.locator('#home-view button[data-view="explore"]').click();
+    await page.locator('#home-view').getByRole('link', { name: '開始探索', exact: true }).click();
     await page.locator('article').filter({ hasText: '林沉風 - 見過黑暗的人' }).click();
     await page.getByRole('button', { name: '查看作品', exact: true }).click();
     await page.getByRole('button', { name: '開始故事' }).click();
@@ -152,7 +152,7 @@ test.describe('Player 2.0 shell', () => {
   test('quick builder separates account credits from BYOK without raw connection fields first', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
-    await page.locator('#home-view button[data-view="explore"]').click();
+    await page.locator('#home-view').getByRole('link', { name: '開始探索', exact: true }).click();
     await page.locator('#character-list .character-card').first().click();
     await page.getByRole('button', { name: '查看作品', exact: true }).click();
     await page.getByRole('button', { name: '開始故事' }).click();
@@ -188,7 +188,7 @@ test.describe('Player 2.0 shell', () => {
   test('work detail explains capabilities before story setup', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
-    await page.locator('#home-view button[data-view="explore"]').click();
+    await page.locator('#home-view').getByRole('link', { name: '開始探索', exact: true }).click();
     await page.locator('#character-list .character-card').first().click();
     await page.getByRole('button', { name: '查看作品', exact: true }).click();
     await expect(page.locator('#detail-view .bao-work-detail-v2')).toBeVisible();

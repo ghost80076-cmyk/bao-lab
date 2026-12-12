@@ -46,7 +46,7 @@ test.describe('YoruBay official identity and concise community entry', () => {
     expect(adultLeaks).toEqual([]);
     await expect(page.locator('#home-view .brand-intro')).toHaveText('替你留了一盞燈。');
     await expect(page.locator('#home-view a[href="quick-start"]')).toHaveCount(1);
-    await expect(page.locator('#home-view .brand-first-run')).toContainText('第一次來？讓包包帶你開始');
+    await expect(page.locator('#home-view').getByRole('link', { name: '怎麼開始？' })).toBeVisible();
     await expect(page.locator('#bao-contact-footer .brand-footer-line')).toHaveAttribute('href', LINE_INVITE);
     await expect(page.locator('#bao-contact-footer .brand-footer-discord')).toHaveAttribute('href', DISCORD_INVITE);
     await page.getByRole('button', { name: '關於夜灣' }).click();
