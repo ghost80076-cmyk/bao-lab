@@ -16,6 +16,21 @@ test('only valid tagged JSON at the end of an opt-in story turn is interpreted',
   assert.equal(Core.extract(raw+'extra').patch,null);
   assert.equal(Core.extract('普通角色說了訊息，但沒有事件區塊').patch,null);
 });
+test('a declared voice with an omitted sender survives only for an existing unambiguous one-to-one recipient', () => {
+  const display={apps:['kakao'],contactName:'周敘白 · 阿夜',contacts:[{id:'zhou',name:'周敘白'}],threads:[{id:'dm',participants:['zhou']},{id:'group',participants:['zhou','other']}]};
+  const voice={from:'them',kind:'voice',text:'剛把程式碼存好。'};
+  const body=Core.OPEN+JSON.stringify({chat:[voice],threads:[{id:'dm',messages:[voice]},{id:'group',messages:[voice]},{id:'new',participants:['zhou'],messages:[voice]}]})+Core.CLOSE;
+  const parsed=Core.extract(body,display).patch;
+  assert.equal(parsed.chat[0].kind,'voice');assert.equal(parsed.chat[0].senderId,'周敘白 · 阿夜');
+  assert.equal(parsed.threads[0].messages[0].kind,'voice');assert.equal(parsed.threads[0].messages[0].senderId,'zhou');
+  assert.equal(parsed.threads[1].messages[0].kind,undefined);assert.equal(parsed.threads[2].messages[0].kind,undefined);
+  assert.equal(Core.extract(body).patch.chat[0].kind,undefined,'no identity without existing context');
+  const conflict=Core.extract(Core.OPEN+JSON.stringify({threads:[{id:'dm',participants:['other'],messages:[voice]}],chat:[{...voice,senderName:'其他人'}]})+Core.CLOSE,display).patch;
+  assert.equal(conflict.threads[0].messages[0].kind,undefined);assert.equal(conflict.chat[0].kind,undefined);
+  const saved={};Core.apply(saved,parsed,'real-voice-replay');
+  assert.equal(Core.notifications(saved.phoneUI)[0].label,'傳來一則語音訊息');
+});
+
 test('invalid or irrelevant content never mutates a story or removes prose', () => {
   for (const raw of [
     '普通正文'+Core.OPEN+'{"chat":['+Core.CLOSE,
@@ -88,6 +103,21 @@ test('thread updates keep recipients and authorship separate, upsert documents a
   assert.equal(display.photos[0].caption,'收到的照片');
   assert.equal(display.storyTime,'23:17');
   assert.equal(Core.apply(state,{enabled:false,threads:[{id:'x'}]},'bad'),false);
+});
+
+test('chat notices retain actual message type and sender through saves without duplicate deliveries', () => {
+  const state={};
+  const patch={chat:[{from:'them',senderId:'a',kind:'voice',text:'晚點見。'}],threads:[
+    {id:'mixed',messages:[{from:'me',text:'不通知玩家自己'},{from:'them',senderId:'a',text:'文字'},{from:'them',senderId:'b',kind:'voice',text:'語音'}]},
+    {id:'text',messages:[{from:'them',senderId:'b',text:'到了。'}]}
+  ]};
+  assert.equal(Core.apply(state,patch,'typed-reply'),true);
+  const notices=Core.notifications(JSON.parse(JSON.stringify(state.phoneUI)));
+  assert.equal(notices[0].label,'傳來一則語音訊息');assert.equal(notices[0].senderId,'a');
+  assert.equal(notices[1].label,'傳來 2 則訊息（含語音）');assert.equal(notices[1].senderId,undefined);
+  assert.equal(notices[2].label,'傳來一則文字訊息');assert.equal(notices[2].senderId,'b');
+  assert.equal(Core.apply(state,patch,'typed-reply'),false);assert.equal(Core.notifications(state.phoneUI).length,3);
+  assert.equal(Core.notifications({version:1,notifications:[{id:'old',app:'kakao',label:'收到新的手機訊息'}]})[0].label,'收到新的手機訊息');
 });
 
 test('only accepted incoming updates create bounded notifications with stable targets', () => {

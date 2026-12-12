@@ -500,7 +500,7 @@ for(const width of [320,1280])test(`Phone repeated native audio stays chronologi
    await expect(thread.locator('.yoru-story-voice-message')).toHaveCount(i);
    await expect.poll(order).toEqual(Array.from({length:i},()=>['audio','reply']).flat());
  }
- await page.getByRole('button',{name:'關閉手機'}).click();
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
  await expect(page.locator('#user-input')).toHaveValue('正文還沒有送出，先留在這裡。');
  await page.evaluate(async()=>{
    await BAOStorageWriteGuard.whenIdle();
@@ -542,7 +542,7 @@ test('Phone saved audio follows its reply through virtual scrolling and retains 
  await thread.evaluate(n=>n.scrollTop=n.scrollHeight);
  await expect(audio.locator('audio')).toHaveAttribute('src',url);
  await expect(page.locator('.bp-composer textarea')).toHaveValue('保留聊天室草稿');
- await page.getByRole('button',{name:'關閉手機'}).click();
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
  expect(await page.evaluate(()=>[...document.querySelectorAll('.bp-voice-messages audio')].some(n=>n.hasAttribute('src')))).toBe(false);
 });
 
@@ -577,7 +577,7 @@ for(const [width,attachment] of [[320,'audio'],[1280,'image']])test(`Phone nativ
  await expect(page.getByRole('dialog',{name:'作品手機介面'})).not.toContainText('聊天室 ID');
  expect(await page.evaluate(async()=>(await BAOStoryVoiceAssets.list(BAOStoryLibrary.refs())).length)).toBe(1);
  if(attachment==='audio'){
-  await page.getByRole('button',{name:'關閉手機'}).click();
+  await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
   page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('button',{name:'送出音訊與文字'}).click();expect(requests).toHaveLength(1);
   await expect(page.locator('#user-input')).toHaveValue(before.text);expect(await page.evaluate(()=>BAOStoryNativeTurn.hasDraft())).toBe(true);
   page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'送出音訊與文字'}).click();
@@ -598,14 +598,14 @@ for(const cancelled of [false,true])test(`Phone native audio ${cancelled?'cancel
  });
  await nativePhoneFixture(page);await enterNativePhone(page);await prepareNativePhone(page);
  await submitNativePhone(page);await expect.poll(()=>calls).toBe(1);
- if(cancelled){await page.getByRole('button',{name:'關閉手機'}).click();await page.locator('[data-cancel-generation]').click();}
+ if(cancelled){await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();await page.locator('[data-cancel-generation]').click();}
  await expect.poll(()=>page.evaluate(()=>Boolean(App.__requestPending))).toBe(false);release();
  await expect(page.locator('#user-input')).toHaveValue('正文還沒有送出，先留在這裡。');
  expect(await page.evaluate(()=>Chat.messages.filter(m=>m.role==='user').length)).toBe(0);
- if(!cancelled)await page.getByRole('button',{name:'關閉手機'}).click();
+ if(!cancelled)await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
  await enterNativePhone(page,'B 私訊');await page.getByRole('button',{name:'語音訊息',exact:true}).click();
  await expect(nativePhoneRegion(page).getByLabel('語音附註（選填）')).toHaveValue('');expect(calls).toBe(1);
- await page.getByRole('button',{name:'關閉手機'}).click();await enterNativePhone(page);
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();await enterNativePhone(page);
  await page.getByRole('button',{name:'語音訊息',exact:true}).click();
  const region=nativePhoneRegion(page);
  await expect(region.getByLabel('語音附註（選填）')).toHaveValue('給 A 的語音。');
@@ -868,7 +868,7 @@ test('inline Phone voice closes on navigation and releases a late microphone per
  await page.evaluate(()=>window.__resolvePhoneMic());
  await expect.poll(()=>page.evaluate(()=>window.__phoneMicStops)).toBe(1);
  await toggle.click();await expect(panel).toBeVisible();
- await page.getByRole('button',{name:'關閉手機'}).click();
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
  await expect(panel).toHaveCount(0);
  expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before);
  expect(await page.evaluate(async()=> (await BAOStoryVoiceAssets.list(BAOStoryLibrary.refs())).length)).toBe(0);
@@ -913,7 +913,7 @@ test('Phone voice messages stay in the addressed private or group conversation',
    await expect(page.getByRole('button',{name:'語音訊息',exact:true})).toHaveAttribute('aria-expanded','false');
    await expect(messages).toHaveCount(1);
  }
- const closePhone=()=>page.getByRole('button',{name:'關閉手機'}).click();
+ const closePhone=()=>page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
  await enter('A 的私訊');
  await page.getByLabel('手機訊息').fill('尚未送出的文字');
  await send('傳給 A 的私訊');
@@ -1083,7 +1083,7 @@ test('Phone native audio sends to exact private/group recipients and discards un
  const enter=async name=>{
    await page.locator('#bao-phone-launch').click();await page.locator('.bp-home-handle').click();await page.locator('.bp-apps .bp-icon-kakao').click();await page.locator('[data-phone-action^="thread:"]').filter({hasText:name}).click();
  };
- const closePhone=()=>page.getByRole('button',{name:'關閉手機'}).click();
+ const closePhone=()=>page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
  async function send(){
    await page.getByRole('button',{name:'語音訊息',exact:true}).click();
    const d=page.getByRole('region',{name:'語音訊息'});
@@ -1254,7 +1254,7 @@ test('Phone device playback shares the story actor profile and excludes player o
  await page.evaluate(()=>window.__lastUtterance.onend());
  await expect(play).toBeVisible();
  await expect(page.getByRole('button',{name:'停止朗讀',exact:true})).toHaveCount(0);
- await page.getByRole('button',{name:'關閉手機'}).click();
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
 });
 
 async function startDesktopDictation(page) {
@@ -1439,7 +1439,7 @@ for(const cache of [false,true])test('shared BYOK voice is authorized once and u
    await expect.poll(()=>page.evaluate(()=>window.__sharedAudio.length)).toBe(6);expect(calls).toHaveLength(3);
    await page.evaluate(()=>window.__sharedAudio.at(-1).onended());
  }
- await page.getByRole('button',{name:'關閉手機'}).click();
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
  await enter('角色群聊');const plays=page.locator('.bp-thread [data-voice-phone-play]');
  await expect(page.getByRole('button',{name:'朗讀角色訊息（自訂）'})).toHaveCount(0);
  for(const summary of await page.locator('.bp-thread .bp-message-summary').all())await summary.click();
@@ -1451,7 +1451,7 @@ for(const cache of [false,true])test('shared BYOK voice is authorized once and u
  await d.getByRole('button',{name:'使用裝置聲線'}).click();await d.getByRole('button',{name:'關閉',exact:true}).click();
  await expect(page.getByRole('button',{name:'朗讀角色訊息（裝置）'})).toHaveCount(2);
  expect(calls.every(c=>c.voice==='role-voice'&&c.model==='player-tts')).toBe(true);
- await page.getByRole('button',{name:'關閉手機'}).click();
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
  expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before);
  expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('SHARED-PRIVATE');
 });
@@ -1477,12 +1477,12 @@ test('NPC chooses a Phone voice message in the existing story turn and playback 
  expect(await page.evaluate(()=>window.__voiceCalls)).toEqual([]);
  await page.getByRole('button',{name:'播放語音訊息（裝置）'}).click();
  await expect.poll(()=>page.evaluate(()=>window.__voiceCalls)).toEqual([{text:'おやすみ。',lang:'ja-JP',rate:.9,voice:'ja'}]);
- await page.getByRole('button',{name:'關閉手機'}).click();await enter('AB 群聊');
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();await enter('AB 群聊');
  await expect(page.locator('[data-voice-message]')).toHaveCount(1);await expect(page.locator('[data-voice-message]')).not.toContainText('おやすみ。');
  await page.getByRole('button',{name:'播放語音訊息（裝置）'}).click();
  await expect.poll(()=>page.evaluate(()=>window.__voiceCalls.length)).toBe(2);
  expect(await page.evaluate(()=>window.__voiceCalls.at(-1).text)).toBe('また明日。');
- await page.getByRole('button',{name:'關閉手機'}).click();
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
  expect(await page.evaluate(()=>JSON.stringify(Chat.messages))).toBe(before.messages);expect(requests).toEqual([]);
 });
 
@@ -1505,7 +1505,7 @@ test('unconfigured phone call does not request audio, model or credentials and g
  await expect(d.getByRole('button',{name:'即時通話',exact:true})).toHaveCount(0);
  await expect(d.getByRole('button',{name:'按住說話',exact:true})).toBeHidden();
  await d.getByRole('button',{name:'掛斷'}).click();await expect(d).toHaveCount(0);expect(requests).toBe(0);
- await page.getByRole('button',{name:'關閉手機'}).click();await enter('AB 群聊');await expect(page.getByRole('button',{name:'開始角色語音通話'})).toHaveCount(0);
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();await enter('AB 群聊');await expect(page.getByRole('button',{name:'開始角色語音通話'})).toHaveCount(0);
 });
 
 
@@ -1743,7 +1743,7 @@ test('acquired private phone voice plays only the chosen owner locally, stops on
  await page.getByRole('button',{name:'探索角色手機',exact:true}).click();
  await expect(page.locator('.bp-app-page')).not.toContainText('おやすみ。');
  await expect(page.getByRole('button',{name:'播放語音（裝置）'})).toHaveCount(0);
- await page.getByRole('button',{name:'關閉手機'}).click();
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
  const before=await page.evaluate(()=>{
    const P=BAOPhoneStoryCore,a={ownerId:'a',ownerName:'A'};
    const access={...a,kinds:['voice'],quote:'你打開 A 的手機並取得語音留言。'};
@@ -1760,7 +1760,7 @@ test('acquired private phone voice plays only the chosen owner locally, stops on
  expect(await page.evaluate(()=>window.__voiceCalls)).toEqual([]);
  await page.getByRole('button',{name:'播放語音（裝置）',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>window.__voiceCalls)).toEqual([{text:'おやすみ。',lang:'ja-JP',rate:.9,voice:'ja'}]);
- await page.getByRole('button',{name:'關閉手機'}).click();
+ await page.getByRole('button',{name:/^(?:關閉手機|閱讀新正文)$/}).click();
  expect(await page.evaluate(()=>window.__lastUtterance.onend)).toBeNull();
  expect(await page.evaluate(()=>JSON.stringify(GameState.current.phoneUI))).toBe(before);
  await page.evaluate(()=>{Storage.restoreStory(window.__beforePrivateVoice);App.renderChatShell(false);App.showView('chat');});

@@ -17,6 +17,38 @@
   const readingPositions=new Map();
   const textDrafts=new Map();
   let cacheState=null,cacheCharacter=null;
+  let resumeChat=null,storyReadSignature='';
+  const storySignature=()=>{
+    const last=Chat.messages.filter(row=>row.role==='assistant'&&String(row.content||'').trim()).at(-1);
+    return last?JSON.stringify([last.id,last.content]):'';
+  };
+  const sessionScope=(source=config)=>{
+    const refs=window.BAOStoryLibrary?.refs?.()||{};
+    return JSON.stringify([refs.storyId,refs.chapterId,source?.userName]);
+  };
+  function resumableChat(source=config){
+    if(!resumeChat||cacheState!==window.GameState?.current||cacheCharacter!==App.activeCharacter||resumeChat.scope!==sessionScope(source))return null;
+    const target=chatPhotoTarget(source,resumeChat.id,window.GameState?.current);
+    return target&&target.key===resumeChat.key&&target.prefix===resumeChat.prefix?target:null;
+  }
+  function updateStoryLink(){
+    const dismiss=root?.querySelector('.bp-close');
+    if(!dismiss)return;
+    const signature=storySignature();
+    const fresh=!!signature&&signature!==storyReadSignature;
+    root.classList.toggle('bp-story-unread',fresh);
+    dismiss.textContent=fresh?'閱讀新正文':'×';
+    dismiss.setAttribute('aria-label',fresh?'閱讀新正文':'關閉手機');
+    dismiss.title=fresh?'故事有新進展':'關閉手機';
+  }
+  function readStory(){
+    storyReadSignature=storySignature();
+    close();
+    // The existing reader owns rendering (including author HTML and regex).
+    // Jump to the beginning of the accepted reply, without making a copy.
+    const reply=[...document.querySelectorAll('#chat-stream .message.assistant')].at(-1);
+    if(reply){reply.tabIndex=-1;reply.focus({preventScroll:true});reply.scrollIntoView({block:'start',behavior:'instant'});}
+  }
   function rememberDrafts(){
     root?.querySelectorAll('textarea[data-phone-draft-key]').forEach(input=>{
       const key=input.dataset.phoneDraftKey;
@@ -180,7 +212,12 @@
         ?igStoriesFor(config,ownerState).find(row=>row.id===item.targetId&&row.visibility==='public')
         :item.app==='instagram'&&item.label==='有新的 Instagram 貼文'
           ?igPostsFor(config,ownerState).find(row=>'post:'+row.id===item.targetId&&row.visibility==='public'):null;
-      const label=locked?'有一項鎖定內容更新':missed?missed.authorName+' 未接來電':publication?publication.authorName+' '+item.label:item.label;
+      const thread=item.app==='kakao'&&config.threads.find(t=>t.id===item.targetId);
+      const sender=item.senderId&&config.contacts.find(c=>c.id===item.senderId&&(!thread||thread.participants.includes(c.id)))?.name;
+      const chatName=thread?(thread.name||thread.participants.map(id=>config.contacts.find(c=>c.id===id)?.name).filter(Boolean).join('、')||'聊天室'):displayName();
+      const chatLabel=item.app==='kakao'&&item.label.startsWith('傳來')
+        ?(sender||chatName)+item.label:item.label;
+      const label=locked?'有一項鎖定內容更新':missed?missed.authorName+' 未接來電':publication?publication.authorName+' '+item.label:chatLabel;
       add(entry,icon,$('span','bp-notification-copy',label));section.append(entry);
     });
     if(!preview)parent.append(section);
@@ -211,19 +248,20 @@
   };
   function updateLauncher(launch, unread) {
     const count = String(unread);
-    const label = '開啟作品手機介面' + (unread ? '，' + count + ' 則新動態' : '');
+    const resume=resumableChat(phoneSource());
+    const label = (resume?'返回'+resume.name+'的聊天室':'開啟作品手機介面') + (unread ? '，' + count + ' 則新動態' : '');
     launch.dataset.unread = count;
     launch.setAttribute('aria-label', label);
     launch.title = label;
-    if (launch.querySelector('.bp-launch-icon') && launch.dataset.renderedUnread === count) return;
-    launch.dataset.renderedUnread = count;
+    if (launch.querySelector('.bp-launch-icon') && launch.dataset.renderedLabel === label) return;
+    launch.dataset.renderedLabel = label;
     const icon = document.createElement('span');
     icon.className = 'bp-launch-icon';
     icon.setAttribute('aria-hidden', 'true');
     icon.textContent = '📱';
     const text = document.createElement('span');
     text.className = 'bp-launch-label';
-    text.textContent = '手機介面' + (unread ? ' · ' + count + ' 則新動態' : '');
+    text.textContent = (resume?'返回聊天室':'手機介面') + (unread ? ' · ' + count + ' 則新動態' : '');
     const badge = document.createElement('span');
     badge.className = 'bp-launch-unread';
     badge.setAttribute('aria-hidden', 'true');
@@ -306,6 +344,10 @@
     playing = false; position = 0; trackIndex = -1; expanded = false;
   }
   function close() {
+    if(root){
+      const target=page==='kakao'&&subpage==='chat'?chatPhotoTarget(config,activeThread,ownerState):null;
+      resumeChat=target?{id:activeThread,key:target.key,prefix:target.prefix,scope:sessionScope()}:null;
+    }
     rememberDrafts();rememberReading();previousView='';revealedKind='';xAccountReturn='';inspectionReturn='';
     xDraftScope='';
     dmPhotos?.cleanup(); dmPhotos=null;xPhotosCleanup();xPhotosCleanup=()=>{};
@@ -317,6 +359,7 @@
     backgroundInert.clear();
     if (wasOpen) notifyStageVisibility(false);
     if (prevFocus?.isConnected) prevFocus.focus(); prevFocus = null;
+    if(wasOpen)makeLauncher();
   }
   function enterHome() {
     clearTimers(); stopMedia(); page = 'home'; subpage = ''; revealedKind='';xAccountReturn='';inspectionReturn=''; render();
@@ -327,14 +370,16 @@
     close(); config = phoneSource();
     if (!config) return;
     ownerState=window.GameState?.current;ownerCharacter=App.activeCharacter;eventNotice=Puzzles?.validate(config).length?'這份作品的手機機關設定有誤，請作者檢查條件與引用。':'';
-    if(cacheState!==ownerState||cacheCharacter!==ownerCharacter){readingPositions.clear();textDrafts.clear();cacheState=ownerState;cacheCharacter=ownerCharacter;}
+    if(cacheState!==ownerState||cacheCharacter!==ownerCharacter){readingPositions.clear();textDrafts.clear();resumeChat=null;storyReadSignature=storySignature();cacheState=ownerState;cacheCharacter=ownerCharacter;}
     prevFocus = document.activeElement; page = 'lock'; subpage = ''; activeThread = '';
+    if(resumableChat()){page='kakao';subpage='chat';activeThread=resumeChat.id;}
     const overlay = $('div', 'bao-phone-overlay');
     overlay.id = 'bao-phone-stage';
     overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true'); overlay.setAttribute('aria-label', '作品手機介面');
     const frame = $('div', 'bp-frame');
     screen = $('div', 'bp-screen');
     const dismiss=button('×','close','bp-close');dismiss.setAttribute('aria-label','關閉手機');
+    dismiss.setAttribute('aria-live','polite');
     add(frame, screen, dismiss); add(overlay, frame); document.body.append(overlay); root = overlay;
     window.BAOBackNavigation?.track(overlay, () => {
       if (root !== overlay || document.querySelector('[data-image-dialog],.yoru-voice-dialog[open]')) return;
@@ -504,6 +549,7 @@
       anonymous?.addEventListener('change',rememberDrafts);
     });
     restoreReading();
+    updateStoryLink();
     updateClock();
     if (!clock) clock=window.setInterval(updateClock,1000);
   }
@@ -2093,7 +2139,7 @@
     if(action.startsWith('x-like:')&&page==='x')return toggleXReaction(action.slice(7));
     if(action.startsWith('x-repost:')&&page==='x')return toggleXReaction(action.slice(9),true);
     if (action==='launch')return open();
-    if (action==='close')return close();
+    if (action==='close')return root?.classList.contains('bp-story-unread')?readStory():close();
     if (action==='return-story'){close();document.getElementById('user-input')?.focus();return;}
     if (action.startsWith('notice:'))return openNotice(action.slice(7));
     if (action==='dismiss-notice'){eventNotice='';root?.querySelector('.bp-event-notice')?.remove();return;}
@@ -2216,6 +2262,7 @@
     const igChanged=page==='instagram'&&!['video','ringing'].includes(subpage)&&
       JSON.stringify([igStoriesFor(config,ownerState),igPostsFor(config,ownerState)])!==JSON.stringify([igStoriesFor(updated,ownerState),igPostsFor(updated,ownerState)]);
     config = updated;
+    updateStoryLink();
     if(igChanged){render();return;}
     if((dmPhotos && !dmPhotos.x && !dmPhotos.current()) || (voicePanel && !voicePanel.current())){render();return;}
     void voicePanel?.refresh();

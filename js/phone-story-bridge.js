@@ -69,7 +69,7 @@
   Chat.add = function(role, content) {
     if (role !== 'assistant' || !enabled() || !window.GameState?.current ||
         this.messages.at(-1)?.role !== 'user') return originalAdd(role, content);
-    const parsed = Core.extract(content);
+    const parsed = Core.extract(content,inspectionDisplay());
     const user=this.messages.at(-1);
     const source=Core.xPlayerIntent(user) ? Core.mergeDisplay(activePhone(),GameState.current.phoneUI) : null;
     const voiceScope=window.BAOStoryNativeTurn?.phoneReplyScope?.();
@@ -88,8 +88,10 @@
     if (patch) {
       message.phonePatch = patch;
       Core.apply(GameState.current, patch, message.id);
-      window.BAOPhoneUI?.refreshFromState?.();
     }
+    // Prose can advance without a phone patch. Keep the existing reader link
+    // informed of every accepted turn, never infer messages from narration.
+    window.BAOPhoneUI?.refreshFromState?.();
     return message;
   };
   const oldRender = App.renderStoryMessage.bind(App);
@@ -207,7 +209,7 @@
   };
   window.BAOPhoneStoryBridge = Object.freeze({enabled, userDisplayText, inspectionOwners, withRequestContext, coveredPhoneRows, rebuildFromHistory, extractRevision: (content,user,originalPatch) => {
     if(!enabled())return {text:String(content||''),patch:null};
-    const parsed=Core.extract(content);
+    const parsed=Core.extract(content,inspectionDisplay());
     const preceding=user===undefined?Chat.messages.slice().reverse().find(m=>m.role==='user'):user;
     const candidate=Core.retainXPlayerPost(callPatch(parsed.patch,preceding),preceding,originalPatch);
     const voiceScope=window.BAOStoryNativeTurn?.phoneReplyScope?.();

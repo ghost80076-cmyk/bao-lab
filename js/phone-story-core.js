@@ -364,7 +364,7 @@
     const thread=display.threads.find(t=>t.id===intent.id);
     return thread?.participants.length===1&&thread.participants[0]===intent.members[0]&&allowed(intent.id)?intent:null;
   }
-  function extract(text) {
+  function extract(text,display=null) {
     const source = String(text ?? '');
     const start = source.lastIndexOf(OPEN),first=source.indexOf(OPEN);
     // A malformed or oversized private envelope must never become visible
@@ -395,6 +395,23 @@
       const {friendDecisions,...safe}=raw;raw=safe;stripped=true;
     }
     if(object(raw)&&Object.hasOwn(raw,'igComments')){const {igComments,...safe}=raw;raw=safe;stripped=true;}
+    // Text messages already inherit an unambiguous one-to-one recipient.
+    // Preserve a declared voice type before normalization when the model
+    // omits that same known identity. Never guess a group speaker, accept a
+    // model-created recipient, or overwrite an explicit sender/membership.
+    const voiceSenders=(rows,senderId,senderName='')=>!Array.isArray(rows)||!senderId?rows:rows.map(row=>
+      object(row)&&row.kind==='voice'&&row.from==='them'&&!row.senderId&&
+      (!row.senderName||row.senderName===senderName)
+        ?{...row,senderId}:row);
+    if(object(raw)&&display?.apps?.includes('kakao')){
+      raw={...raw,chat:voiceSenders(raw.chat,display.contactName,display.contactName)};
+      if(Array.isArray(raw.threads))raw.threads=raw.threads.map(thread=>{
+        const known=object(thread)&&display.threads?.find(t=>t.id===thread.id&&t.participants?.length===1);
+        if(!known||thread.participants&&JSON.stringify(thread.participants)!==JSON.stringify(known.participants))return thread;
+        const senderId=known.participants[0],senderName=display.contacts?.find(c=>c.id===senderId)?.name||'';
+        return {...thread,messages:voiceSenders(thread.messages,senderId,senderName)};
+      });
+    }
     const patch = normalizePatch(raw);
     if (!patch&&!stripped) return rejected();
     const clean = source.slice(0,start).trimEnd();
@@ -407,7 +424,8 @@
     if (!object(overlay) || overlay.version !== 1) return [];
     return bound(overlay.notifications,40).filter(item => object(item) && noticeApps.includes(item.app) && typeof item.id === 'string').map(item => ({
       id:item.id.slice(0,220), app:item.app, targetId:String(item.targetId || '').slice(0,item.app==='instagram'&&String(item.targetId||'').startsWith('post:')?85:80),
-      label:String(item.label || '新動態').slice(0,100), read:item.read === true
+      label:String(item.label || '新動態').slice(0,100), read:item.read === true,
+      ...(typeof item.senderId==='string'&&item.senderId.trim()?{senderId:item.senderId.trim().slice(0,80)}:{})
     }));
   }
   function scopedIgStories(patch,display,prose,ordinary,prior){
@@ -589,8 +607,18 @@
   function newNotifications(patch, sourceId) {
     const items=[];
     const add=(app,targetId,label)=>items.push({id:sourceId+':'+app+':'+targetId,app,targetId,label:String(label).slice(0,100),read:false});
-    if (patch.chat?.some(item=>item.from !== 'me')) add('kakao','','收到新的手機訊息');
-    for (const thread of patch.threads || []) if (thread.messages.some(item=>item.from !== 'me')) add('kakao',thread.id,'聊天室有新訊息');
+    const chatNotice=(rows,targetId)=>{
+      const incoming=(rows||[]).filter(row=>row.from!=='me');
+      if(!incoming.length)return;
+      const voices=incoming.filter(row=>row.kind==='voice').length;
+      const label=incoming.length===1?'傳來一則'+(voices?'語音':'文字')+'訊息'
+        :'傳來 '+incoming.length+' 則'+(voices===incoming.length?'語音':'')+'訊息'+(voices&&voices<incoming.length?'（含語音）':'');
+      add('kakao',targetId,label);
+      const senders=new Set(incoming.map(row=>row.senderId||''));
+      if(senders.size===1&&incoming[0].senderId)items.at(-1).senderId=incoming[0].senderId;
+    };
+    chatNotice(patch.chat,'');
+    for (const thread of patch.threads || []) chatNotice(thread.messages,thread.id);
     const notifiedPosts=new Set();
     for(const tweet of patch.tweets || []){
       if(tweet.from==='me' || !tweet.id || notifiedPosts.has(tweet.id))continue;
