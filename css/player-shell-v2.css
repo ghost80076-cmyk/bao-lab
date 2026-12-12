@@ -99,7 +99,7 @@
     box-shadow:0 16px 46px rgba(0,0,0,.38);
     -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
   }
-  .bao-mobile-nav[hidden]{display:none!important}
+  body:not(.bao-mobile-nav-visible) .bao-mobile-nav{display:none}
   .bao-mobile-nav :is(button,a){
     display:grid;place-items:center;align-content:center;gap:2px;min-width:0;min-height:46px;padding:4px 8px;
     border:0;border-radius:15px;background:transparent;color:#9897a3;font:inherit;text-decoration:none;cursor:pointer;

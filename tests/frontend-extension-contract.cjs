@@ -14,14 +14,14 @@ assert(memoryWorkbenchSource.includes('data-summary-mode-notice'));
 assert(siteUI.includes('js/world-state-cost.js?v=14'));
 assert(siteUI.includes('js/provider-policy-guard.js?v=1'), 'policy circuit must load before hosted transport');
 assert(siteUI.indexOf('js/provider-policy-guard.js?v=1') < siteUI.indexOf('js/credits-pilot.js?v=14'));
-assert(index.includes('src="js/site-ui.js?v=282"'), 'story lifecycle loader must use refreshed site UI');
+assert(index.includes('src="js/site-ui.js?v=283"'), 'story lifecycle loader must use refreshed site UI');
 assert(siteUI.includes('js/narrative-settings.js?v=22'), 'long instruction restrictions must use the refreshed classifier');
 assert(siteUI.includes('js/google-drive-sync.js?v=7'), 'Drive reconnect identity guard must use refreshed sync script');
 assert(siteUI.includes('js/chat-tool-navigation.js?v=25'), 'tool search must use refreshed navigation');
 assert(siteUI.includes('js/mobile-reading-layout.js?v=33'), 'mobile tools must use refreshed shortcuts');
 assert(siteUI.includes('js/story-control-center.js?v=17'), 'story overview must use refreshed common controls');
-assert(siteUI.includes('loadBAOScript("js/story-branches.js?v=8")'), 'reader positioning must use the refreshed branch script');
-assert(index.includes('src="js/app.js?v=26"'));
+assert(siteUI.includes('"js/story-branches.js?v=8"'), 'reader positioning must use the refreshed branch script');
+assert(index.includes('src="js/app.js?v=27"'));
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-memory"'), 'chapter workbench must not block story sends');
 assert(siteUI.includes('loadBAOOptionalGroup("chapter-recall"'), 'optional recall must not block story sends');
 assert(siteUI.indexOf('js/episodic-memory.js?v=6') < siteUI.indexOf('js/chapter-memory-recall.js?v=1'), 'chapter recall must follow knowledge resolver');
@@ -74,47 +74,47 @@ increasing(index, [
 
 // World-state chain: the bridge must install its guards before world modules.
 increasing(siteUI, [
-  'loadBAOScript("js/global-bridge.js?v=13")',
-  'loadBAOScript("js/world-state.js?v=7")',
-  'loadBAOScript("js/character-status.js?v=5")',
-  'loadBAOScript("js/three-realms-cultivation-core.js?v=1")',
-  'loadBAOScript("js/three-realms-event-profiles.js?v=6")',
-  'loadBAOScript("js/three-realms-events-core.js?v=6")',
-  'loadBAOScript("js/world-modules.js?v=12")',
-  'loadBAOScript("js/character-status-templates.js?v=1")',
-  'loadBAOScript("js/character-status-ui.js?v=14")',
-  'loadBAOScript("js/world-state-hook.js?v=8")'
+  '"js/global-bridge.js?v=13"',
+  '"js/world-state.js?v=7"',
+  '"js/character-status.js?v=5"',
+  '"js/three-realms-cultivation-core.js?v=1"',
+  '"js/three-realms-event-profiles.js?v=6"',
+  '"js/three-realms-events-core.js?v=6"',
+  '"js/world-modules.js?v=12"',
+  '"js/character-status-templates.js?v=1"',
+  '"js/character-status-ui.js?v=14"',
+  '"js/world-state-hook.js?v=8"'
 ], "world-state extension");
 
 // Story chain: story-tools is installed before prompt/cache orchestration and request lifecycle.
 increasing(siteUI, [
-  'loadBAOScript("js/storage-write-guard.js?v=5")',
-  'loadBAOScript("js/story-tools.js?v=24")',
+  '"js/storage-write-guard.js?v=5"',
+  '"js/story-tools.js?v=24"',
   'window.BAOEnsureStoryLibrary()',
-  'loadBAOScript("js/context-pack-resume.js',
-  'loadBAOScript("js/prompt-cache.js',
-  'loadBAOScript("js/prompt-orchestrator.js',
-  'loadBAOScript("js/episodic-memory.js',
-  'then(() => worldModulesReady)',
-  'loadBAOScript("js/three-realms-events.js?v=3")',
-  'loadBAOScript("js/streaming-ui.js',
-  'loadBAOScript("js/request-lifecycle.js?v=11")'
+  '"js/context-pack-resume.js',
+  '"js/prompt-cache.js',
+  '"js/prompt-orchestrator.js',
+  '"js/episodic-memory.js',
+  '() => worldModulesReady',
+  '"js/three-realms-events.js?v=3"',
+  '"js/streaming-ui.js',
+  '"js/request-lifecycle.js?v=11"'
 ], "story extension");
 
 // Stage capability must resolve before Reader Context / Player Shell consume it.
 increasing(siteUI, [
   'loadBAOOptionalGroup("stage-capabilities", ["js/stage-capability-core.js?v=3", "js/stage-capability.js?v=3"])',
-  'loadBAOScript("js/reader-context.js?v=7")',
-  'loadBAOScript("js/bao-visual-ui.js?v=23")',
-  'loadBAOScript("js/player-shell-v2.js?v=40")'
+  '"js/reader-context.js?v=7"',
+  '"js/bao-visual-ui.js?v=23"',
+  '"js/player-shell-v2.js?v=41"'
 ], "stage capability extension");
 
 // Builder progressive disclosure must be active before readiness decorates the same surface.
 increasing(siteUI, [
-  'loadBAOScript("js/player-builder-v2.js?v=13")',
-  'loadBAOScript("js/quick-start-mode.js?v=7")',
-  'loadBAOScript("js/story-start-readiness-core.js")',
-  'loadBAOScript("js/story-start-readiness.js?v=5")'
+  '"js/player-builder-v2.js?v=13"',
+  '"js/quick-start-mode.js?v=7"',
+  '"js/story-start-readiness-core.js"',
+  '"js/story-start-readiness.js?v=5"'
 ], "builder progressive disclosure");
 
 assert.match(quickStartMode, /window\.BAOQuickSetup/);
@@ -128,12 +128,12 @@ assert.match(siteUI, /window\.BAOEnsureStoryLibrary = \(\) =>/);
 // Modules without their own global idempotency guard currently rely on the loader;
 // protect against accidentally adding a second loader while the wrapper design is unchanged.
 assert.equal(
-  siteUI.split('loadBAOScript("js/world-modules.js?v=12")').length - 1,
+  siteUI.split('"js/world-modules.js?v=12"').length - 1,
   1,
   "world-modules must be loaded exactly once by site-ui"
 );
 assert.equal(
-  siteUI.split('loadBAOScript("js/story-tools.js?v=24")').length - 1,
+  siteUI.split('"js/story-tools.js?v=24"').length - 1,
   1,
   "story-tools must be loaded exactly once by site-ui"
 );

@@ -101,7 +101,7 @@
     init();
     const previous = activeView(), oldId = current;
     const old = views.get(oldId);
-    if (old && old.view === previous) old.scroll = window.scrollY || 0;
+    if (old && old.view === previous && view !== previous) old.scroll = window.scrollY || 0;
     const result = next(view, ...args);
     const after = activeView();
     if (!replaying && after && previous !== after) {

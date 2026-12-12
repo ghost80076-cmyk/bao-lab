@@ -57,7 +57,7 @@ for (const width of [390, 1280]) {
     await ready(page);
     expect(await page.evaluate(() => window.BAOExtensionLoadHealth.snapshot().world)).toBe('unavailable');
     await page.evaluate(() => App.showView('chat'));
-    await expect(page.locator('#bao-feedback-toast')).toContainText('世界狀態模組載入不完整');
+    await expect(page.locator('#bao-feedback-toast')).toContainText('人物和世界暫時無法更新');
     expect(posts).toEqual([]);
   });
 }
@@ -72,7 +72,7 @@ test('successful load does not display a world failure warning', async ({ page }
   }
   await page.evaluate(() => App.showView('chat'));
   const unexpectedWarning = await page.evaluate(() =>
-    document.getElementById('bao-feedback-toast')?.textContent?.includes('世界狀態模組載入不完整') || false
+    document.getElementById('bao-feedback-toast')?.textContent?.includes('人物和世界暫時無法更新') || false
   );
   expect(unexpectedWarning).toBe(false);
 });

@@ -254,11 +254,8 @@
   };
 
   const wireSupportEntries = () => {
-    document.querySelectorAll("a").forEach(a => {
-      const legacyMeatbun = a.textContent.includes("投餵肉包") && a.href.includes("ko-fi.com/");
-      if (!legacyMeatbun && a.dataset.yorubaySupport !== "project") return;
+    document.querySelectorAll('a[data-yorubay-support="project"]').forEach(a => {
       if (a.dataset.yorubaySupportBound === "1") return;
-      a.dataset.yorubaySupport = "project";
       a.dataset.yorubaySupportBound = "1";
       a.href = "#yorubay-support";
       a.removeAttribute("target");

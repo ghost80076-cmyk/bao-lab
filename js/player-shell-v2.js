@@ -4,7 +4,6 @@
   "use strict";
   if (window.BAOPlayerShellV2 || !window.App) return;
 
-  const MOBILE_BREAKPOINT = 820;
   const LEGACY_ACCOUNT_SESSION_KEY = "yorubay:session";
   const ACCOUNT_SESSION_HINT_KEY = "yorubay:session:active";
   const $ = id => document.getElementById(id);
@@ -27,7 +26,7 @@
     if (document.querySelector('link[href^="css/player-shell-v2.css"]')) return;
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "css/player-shell-v2.css?v=15";
+    link.href = "css/player-shell-v2.css?v=16";
     document.head.appendChild(link);
   };
 
@@ -133,7 +132,7 @@
         if(raw.length > 250000) throw Error("notice feed too large");
         const items = normalizeNotices(JSON.parse(raw));
         if (!active()) return;
-        status.textContent = items.length ? "夜灣官方 · 公開公告（已讀僅保存在本裝置）" : "目前沒有公開公告。";
+        status.textContent = items.length ? "已讀狀態只留在這台裝置。" : "目前沒有公告。";
         for (const item of items) {
           const row = document.createElement("div");
           const title = document.createElement("dt"); title.textContent = item.title;
@@ -168,155 +167,9 @@
     modal.addEventListener("close",()=>{if(!modal.open){cancel();list.replaceChildren();focusPersonal(launcher);}});
   };
 
-  const renderMeView = () => {
-    if ($("me-view")) return $("me-view");
-    const main = document.querySelector(".app-shell > main");
-    if (!main) return null;
-    const section = document.createElement("section");
-    section.id = "me-view";
-    section.className = "view";
-    section.innerHTML = `
-      <div class="bao-player-hub">
-        <div class="bao-personal-desktop">
-        <header class="bao-player-hub-head">
-          <div>
-            <h1>我的</h1>
-            <time class="bao-personal-clock" data-bao-personal-clock aria-label="目前時間"></time>
-            <p class="bao-personal-date" data-bao-personal-date></p>
-            <div id="bao-player-membership" class="bao-member-summary" role="status" hidden>
-              <span data-bao-member-name></span>
-              <span data-bao-member-founder hidden></span>
-              <span data-bao-member-status></span>
-            </div>
-            <p>你的故事、人物與生活，都在這裡。</p>
-          </div>
-          <img src="assets/bao-bun.svg" width="72" height="72" alt="包包">
-        </header>
-
-        <section class="bao-player-panel bao-personal-recent" aria-labelledby="bao-personal-recent-title">
-          <h2 id="bao-personal-recent-title">最近的故事</h2>
-          <p id="bao-player-story-state" data-i18n-skip>故事優先保存在目前裝置。</p>
-          <div class="bao-player-actions">
-            <button class="primary" type="button" data-bao-player-action="resume">繼續最近故事</button>
-          </div>
-        </section>
-
-        <section class="bao-personal-launcher" aria-labelledby="bao-personal-launcher-title">
-          <h2 id="bao-personal-launcher-title">我的 App</h2>
-          <div class="bao-personal-app-grid">
-            <button type="button" data-bao-player-action="stories" class="bao-personal-app" aria-label="打開故事書庫">
-              <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14"/></svg></span>
-              <b>故事書庫</b><small>存檔與續玩</small>
-            </button>
-            <button type="button" data-bao-player-action="people" class="bao-personal-app" aria-label="打開我的人物庫">
-              <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg></span>
-              <b>我的人物</b><small>扮演身分與角色</small>
-            </button>
-            <a class="bao-personal-app" href="account.html">
-              <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h14a2 2 0 0 1 2 2v10H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2l12-2v4M20 11h-6a2 2 0 0 0 0 4h6"/><path d="M14 13h.01"/></svg></span>
-              <b>帳號與燈火</b><small data-bao-wallet-summary>會員與燈火</small>
-            </a>
-            <button type="button" data-bao-player-action="drive" class="bao-personal-app" aria-label="雲端故事">
-              <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18H6a4 4 0 0 1-1-8 6 6 0 0 1 11-2 5 5 0 0 1 2 10h-1M12 20v-9m-4 4 4-4 4 4"/></svg></span>
-              <b>雲端故事</b><small>選用 Google Drive</small>
-            </button>
-            <button type="button" data-bao-player-action="services" class="bao-personal-app" aria-haspopup="dialog" aria-controls="bao-personal-services">
-              <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9 2 2-3 3 1 1-2 2-1-1-4 4"/></svg></span>
-              <b>服務設定</b><small>模型、圖片與語音</small>
-            </button>
-            <button type="button" data-bao-player-action="notices" class="bao-personal-app" aria-haspopup="dialog" aria-controls="bao-public-notices">
-              <span class="bao-personal-app-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v12H9l-5 4V5zM8 9h8M8 13h6"/></svg></span>
-              <b>官方公告</b><small>平台公開消息</small>
-            </button>
-          </div>
-          <dialog id="bao-public-notices" class="bao-personal-services" aria-labelledby="bao-public-notices-title">
-            <h2 id="bao-public-notices-title">夜灣官方公告</h2>
-            <p>平台公開消息，與故事手機及 NPC 通知分開。不需登入。</p>
-            <p role="status" data-notice-status></p><dl data-notice-list></dl>
-            <section data-official-inbox aria-label="我的通知" hidden></section>
-            <div class="bao-player-actions"><a class="secondary" href="https://discord.gg/VcQVf5qdS5" target="_blank" rel="noopener noreferrer">官方 Discord</a><a class="secondary" href="https://line.me/ti/g2/MUhrfagH6_jr76izNfBK7FBUdYZY30Jh9ml24Q?utm_source=invitation&amp;utm_medium=link_copy&amp;utm_campaign=default" target="_blank" rel="noopener noreferrer">LINE 玩家社群</a></div>
-            <div class="bao-player-actions"><button class="secondary" type="button" data-notice-reload>重新整理公告</button><button class="secondary" type="button" data-notice-close>返回我的桌面</button></div>
-          </dialog>
-          <dialog id="bao-personal-services" class="bao-personal-services" aria-labelledby="bao-personal-services-title">
-            <h2 id="bao-personal-services-title">服務設定</h2>
-            <p>依照自己的習慣選擇服務，設定不會自動產生費用。</p>
-            <p class="bao-personal-services-note">尚未在此驗證連線</p>
-            <dl>
-              <div><dt>故事與圖片理解</dt><dd>自備 API 或相容故事模型；在開始故事或故事設定中選擇。</dd><button type="button" class="secondary" data-bao-personal-api>設定我的模型</button><details data-bao-media-vision><summary>讓角色看懂圖片</summary><p data-bao-vision-status></p><p>使用故事所選模型理解玩家送出的圖片，不是生圖。自訂接口須依供應商規格確認；圖片可能增加 Token 費用。</p></details></div>
-              <div><dt>記憶與狀態</dt><dd>可沿用主模型或在故事內設定獨立模型。</dd></div>
-              <div><dt>故事照片</dt><dd>在故事或小手機中查看、生成照片。</dd><p data-bao-image-status></p><button type="button" class="secondary" data-bao-personal-image>圖片服務設定</button></div>
-              <div><dt>語音與通話</dt><dd>聽見角色的聲音，或用自己的聲音與角色互動。通話能力依所選服務而定。</dd><p data-bao-stt-status></p><button type="button" class="secondary" data-bao-personal-stt>設定我的語音輸入</button><p data-bao-tts-status></p><button type="button" class="secondary" data-bao-personal-tts>設定我的角色配音</button><details data-bao-media-audio><summary>通話與音訊進階設定</summary><p data-bao-audio-status></p><p>原生音訊理解使用相容故事 BYOK 模型；需在故事內確認音檔、接收範圍及可能費用。本機錄音不等於角色已聽見。</p><p data-bao-ptt-status></p><p>輪流通話使用裝置語音辨識或可編輯逐字稿，沿用原故事模型與已授權聲線；瀏覽器辨識可能連網。</p><p data-bao-realtime-status></p><p data-bao-personal-realtime-status></p><button type="button" class="secondary" data-bao-personal-realtime>設定我的即時通話</button><p>自備即時服務需相容的 OpenAI Realtime 授權。完成通話服務設定後，可直接在小手機撥打；單次通話最長 5 分鐘，並非費用上限。會員通話由夜灣接通，依實際用量扣除燈火，至少需要 1,000 燈火。服務可用時直接撥打；角色必要資料及語音會傳送至語音供應商，失敗或中斷仍可能產生費用。</p><p>使用方式：開啟故事 → Phone 單人私訊 → 語音通話。沒有有效故事與對象時，不能直接通話。</p><button type="button" class="secondary" data-bao-media-library>前往故事書庫</button></details></div>
-              <div><dt>本地模型</dt><dd>使用自己的本地服務；在開始故事或故事設定中連線。</dd></div>
-              <div><dt>燈火與備份</dt><dd>回到我的桌面管理帳號、燈火與選用的 Google Drive 備份；不共用 API Key。</dd></div>
-            </dl>
-            <div class="bao-player-actions">
-              <a class="secondary" href="api-guide.html">AI 連線說明</a>
-              <a class="secondary" href="lm-studio-guide.html">本地模型教學</a>
-              <button class="secondary" type="button" data-bao-services-close autofocus>返回我的桌面</button>
-            </div>
-          </dialog>
-          <section class="bao-player-account-card" aria-labelledby="bao-player-account-title">
-            <div>
-              <h2 id="bao-player-account-title">帳號狀態</h2>
-              <p id="bao-player-account-state">正在確認帳號狀態…</p>
-            </div>
-          </section>
-        </section>
-
-        </div>
-        <div class="bao-player-grid bao-player-primary-grid">
-
-          <section class="bao-player-panel" data-bao-content-visibility>
-            <h2>內容顯示</h2>
-            <div class="bao-player-experience-setting">
-              <div><strong>外觀與操作</strong><small data-bao-experience-state>夜港 · 輕鬆</small></div>
-              <button type="button" class="secondary" data-bao-player-action="experience">調整外觀</button>
-            </div>
-            <p>成人作品與成人 MOD 預設不會出現在夜灣介面；需要時由你在這台裝置主動開啟。</p>
-            <label class="bao-content-visibility-toggle">
-              <input type="checkbox" data-bao-adult-content-toggle>
-              <span><b>顯示成人內容</b><small>僅供已滿 18 歲使用者。這個選擇只保存在這台裝置，不綁夜灣帳號。</small></span>
-            </label>
-            <small class="bao-content-visibility-state" data-bao-adult-content-state></small>
-          </section>
-
-        </div>
-
-        <details class="bao-player-more" data-bao-player-more>
-          <summary><span>更多設定與工具</span><small>角色卡創作室、探索與支援</small></summary>
-          <div class="bao-player-grid bao-player-secondary-grid">
-          <section class="bao-player-panel">
-            <h2>角色卡創作室</h2>
-            <p>匯入、修改、測試自己的角色卡；草稿仍留在這台裝置。</p>
-            <a class="secondary" href="character-studio.html">打開角色卡創作室</a>
-          </section>
-
-          <section class="bao-player-panel">
-            <h2>作品與說明</h2>
-            <p>回到作品區找新的故事，或查看夜灣的使用方式與理念。</p>
-            <div class="bao-player-actions">
-              <button class="secondary" type="button" data-bao-player-action="explore">探索作品</button>
-              <button class="secondary" type="button" data-bao-player-action="about">關於夜灣</button>
-              <button class="secondary" type="button" data-bao-player-action="install">安裝／加入主畫面</button>
-              <a class="secondary" href="https://ko-fi.com/roger2486" target="_blank" rel="noopener">投餵肉包</a>
-            </div>
-          </section>
-          </div>
-        </details>
-
-        <section class="bao-player-panel" aria-labelledby="bao-privacy-title">
-          <h2 id="bao-privacy-title">隱私與資料控制</h2>
-          <p>登入與本機存檔依功能使用必要的瀏覽器儲存；遊玩統計由你選擇，不影響遊玩。</p>
-          <label><input type="checkbox" data-usage-signals> 協助改善遊玩體驗（不傳送對話）</label>
-          <p>預設關閉；僅回報遊玩節點，不含作品、模型、帳號或聊天內容。</p>
-          <a class="secondary" href="privacy#browser-storage">隱私權政策與瀏覽器儲存</a>
-        </section>
-        <aside class="bao-player-privacy-note">
-          <b>故事預設留在這台裝置。</b>
-          <span>不登入也能使用自己的模型連線、本機角色與本機故事；選用 Google Drive 備份也不會同步 API Key。</span>
-        </aside>
-      </div>`;
-    main.appendChild(section);
+  const bindMeView = () => {
+    const section = $("me-view");
+    if (!section) return;
     window.BAOUsageSignals?.syncControls?.();
 
     section.querySelector('[data-bao-player-action="stories"]')?.addEventListener("click", openStoryLibrary);
@@ -506,7 +359,6 @@
     if(date)date.textContent=new Intl.DateTimeFormat('zh-TW',{month:'long',day:'numeric',weekday:'long'}).format(now);
   };
   const refreshMeView = () => {
-    renderMeView();
     refreshPersonalClock();
     void refreshMembership();
     syncAppearanceSummary();
@@ -523,8 +375,8 @@
     const account = $("bao-player-account-state");
     if (account) {
       account.textContent = validAccountSession()
-        ? "已登入。你仍可以使用自己的模型服務。"
-        : "目前未登入。不影響本機故事；需要夜灣線上服務時再登入即可。";
+        ? "已登入，也可使用自己的模型。"
+        : "目前未登入。你仍可遊玩本機故事。";
     }
 
     const storyState = $("bao-player-story-state");
@@ -556,46 +408,6 @@
       '#bao-drive-button'
     ].forEach(selector => nav.querySelector(selector)?.setAttribute("hidden", ""));
   };
-
-  const installDesktopEntry = () => {
-    const nav = document.querySelector(".topbar nav");
-    if (!nav) return;
-    // Player 2.0 keeps the top navigation about destinations, not services.
-    // Account, cloud sync, formatting tools and support remain available from "我的" or contextual tools.
-    declutterDesktopServices();
-    let button = $("bao-me-nav");
-    if (!button) {
-      button = document.createElement("button");
-      button.id = "bao-me-nav";
-      button.type = "button";
-      button.textContent = "我的";
-      const about = nav.querySelector('[data-view="about"]');
-      if (about) nav.insertBefore(button, about);
-      else nav.appendChild(button);
-    }
-    if (button.dataset.baoPlayerBound !== "yes") {
-      button.dataset.baoPlayerBound = "yes";
-      button.addEventListener("click", () => App.showView("me"));
-    }
-  };
-
-  const installMobileNav = () => {
-    if ($("bao-mobile-nav")) return;
-    const nav = document.createElement("nav");
-    nav.id = "bao-mobile-nav";
-    nav.className = "bao-mobile-nav";
-    nav.setAttribute("aria-label", "主要導覽");
-    nav.innerHTML = `
-      <button type="button" data-player-nav="home" aria-label="首頁"><span aria-hidden="true">⌂</span><b>首頁</b></button>
-      <button type="button" data-player-nav="stories" aria-label="我的故事"><span aria-hidden="true">▤</span><b>故事</b></button>
-      <a data-player-nav="authors" href="author" aria-label="作者"><span aria-hidden="true">✦</span><b>作者</b></a>
-      <button type="button" data-player-nav="me" aria-label="我的"><span aria-hidden="true">◎</span><b>我的</b></button>`;
-    document.body.appendChild(nav);
-    nav.querySelector('[data-player-nav="home"]')?.addEventListener("click", () => App.showView("home"));
-    nav.querySelector('[data-player-nav="stories"]')?.addEventListener("click", openStoryLibrary);
-    nav.querySelector('[data-player-nav="me"]')?.addEventListener("click", () => App.showView("me"));
-  };
-
 
   const compactLocalTools = () => {
     const tools = document.querySelector("#explore-view .character-tools");
@@ -879,10 +691,6 @@
   const syncNavigation = view => {
     const current = String(view || activeView());
     const nav = $("bao-mobile-nav");
-    const mobile = window.matchMedia(`(max-width:${MOBILE_BREAKPOINT}px)`).matches;
-    const hiddenForFlow = ["builder", "chat"].includes(current);
-    if (nav) nav.hidden = !mobile || hiddenForFlow;
-    document.body.classList.toggle("bao-mobile-nav-visible", Boolean(mobile && !hiddenForFlow));
 
     const key = current === "me" ? "me"
       : current === "chat" ? "stories"
@@ -923,9 +731,7 @@
 
   const init = () => {
     ensureStyles();
-    renderMeView();
-    installDesktopEntry();
-    installMobileNav();
+    bindMeView();
     installExploreDiscovery();
     const topNav = document.querySelector(".topbar nav");
     if (topNav && !topNav.dataset.baoPlayerObserved) {
@@ -943,7 +749,6 @@
       compactLocalTools();
       decorateExploreCards();
     }, 360);
-    window.addEventListener("resize", () => syncNavigation());
     window.addEventListener("storage", event => {
       if ([LEGACY_ACCOUNT_SESSION_KEY, ACCOUNT_SESSION_HINT_KEY].includes(event.key)) refreshMeView();
     });

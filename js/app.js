@@ -90,7 +90,7 @@ const App = {
     return true;
   },
   async init(){ this.bindNavigation(); this.bindBuilder(); await Promise.all([this.loadCharacters(),this.loadPrompts(),this.loadModels()]); this.populateAPIControls(); const activeView=document.querySelector(".view.active"); if(!activeView||activeView.id==="home-view")this.showView("home"); setTimeout(()=>window.BAORefreshSaveUI?.(),0); },
-  bindNavigation(){ document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",event=>{if(b.matches("a"))event.preventDefault();this.showView(b.dataset.view)})); document.querySelectorAll(".filter").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".filter").forEach(x=>x.classList.remove("active"));b.classList.add("active");this.renderCharacters(b.dataset.filter)})); },
+  bindNavigation(){ document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",event=>{if(b.matches("a")){if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault()}this.showView(b.dataset.view)})); document.querySelectorAll(".filter").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".filter").forEach(x=>x.classList.remove("active"));b.classList.add("active");this.renderCharacters(b.dataset.filter)})); },
   bindBuilder(){ document.querySelectorAll('input[name="narrative-mode"],input[name="display-mode"]').forEach(r=>r.addEventListener("change",()=>{document.querySelectorAll(`input[name="${r.name}"]`).forEach(x=>x.closest(".choice-card").classList.remove("selected"));r.closest(".choice-card").classList.add("selected")})); document.querySelectorAll(".step").forEach(s=>s.addEventListener("click",()=>this.setStep(Number(s.dataset.step)))); document.querySelectorAll(".ui-tab").forEach(t=>t.addEventListener("click",()=>{document.querySelectorAll(".ui-tab").forEach(x=>x.classList.remove("active"));t.classList.add("active");this.renderUIPanel(t.dataset.panel)})); document.getElementById("api-type").addEventListener("change",()=>this.populateModelOptions()); document.getElementById("model-select").addEventListener("change",()=>this.syncSelectedPreset()); document.getElementById("user-input").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();this.sendMessage()}}); },
   catalogCharacter(item={}){const raw={...item,source:"built-in"},c=typeof CharacterEngine!=="undefined"?CharacterEngine.normalize(raw):raw;c.source="built-in";c.catalog_only=true;c.catalog_file=String(item.file||"");return c},
   // Catalog pages contain reviewed discovery metadata, never full cards/worldbooks.
@@ -330,5 +330,13 @@ const App = {
     }
     if(GameState.current!==owner || this.config!==config)return false;
     this.showView("detail");return true;
-  },showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));document.getElementById(`${name}-view`)?.classList.add("active");window.scrollTo({top:0,behavior:"instant"})},formatMessage(s=""){return this.escapeHTML(s).replace(/\n/g,"<br>")},displayStatusValue(s=""){const mod=window.BAOPlayerTextReplace;return mod?.applyStatus?mod.applyStatus(String(s??""),mod.get?.()):String(s??"")},escapeHTML(s=""){return String(s).replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[x]))},escapeAttr(s=""){return this.escapeHTML(s)}
+  },showView(name){
+    const destination = document.getElementById(name + "-view");
+    document.querySelectorAll(".view.active").forEach(view => {
+      if (view !== destination) view.classList.remove("active");
+    });
+    if (destination && !destination.classList.contains("active")) destination.classList.add("active");
+    document.body.classList.toggle("bao-mobile-nav-visible", name !== "builder" && name !== "chat");
+    window.scrollTo({ top:0, behavior:"instant" });
+  },formatMessage(s=""){return this.escapeHTML(s).replace(/\n/g,"<br>")},displayStatusValue(s=""){const mod=window.BAOPlayerTextReplace;return mod?.applyStatus?mod.applyStatus(String(s??""),mod.get?.()):String(s??"")},escapeHTML(s=""){return String(s).replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[x]))},escapeAttr(s=""){return this.escapeHTML(s)}
 }; window.addEventListener("DOMContentLoaded",()=>App.init());

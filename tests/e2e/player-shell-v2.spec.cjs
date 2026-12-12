@@ -222,13 +222,16 @@ test.describe('Player 2.0 shell', () => {
         }
         if (width === 390) await expect(page.locator('#bao-mobile-nav')).toBeVisible();
         else await expect(page.locator('.topbar nav')).toBeVisible();
+        expect(guideRequested).toBe(false);
+        await expect(page.locator('#bao-mascot-launch')).toBeVisible();
+        await page.locator('#home-view .brand-start-help').click();
         await expect.poll(() => guideRequested).toBe(true);
         expect(await page.evaluate(() => Boolean(window.BAOGuide))).toBe(false);
       } finally {
         // Always unblock the request, even after an assertion fails.
         releaseGuide();
       }
-      await expect.poll(() => page.evaluate(() => Boolean(window.BAOGuide))).toBe(true);
+      await expect(page.locator('#bao-guide')).toContainText('今天想從哪裡開始');
     });
   }
 
@@ -241,6 +244,11 @@ test.describe('Player 2.0 shell', () => {
     await page.goto('/');
     await expect(page.locator('link[href^="css/player-shell-v2.css"]')).toHaveCount(1);
     await expect(page.locator('.topbar nav')).toBeHidden();
+    const nav = page.getByRole('navigation', { name: '主要導覽' });
+    await expect(nav).toBeVisible();
+    await expect(nav.getByRole('link', { name: '首頁' })).toHaveAttribute('aria-current', 'page');
+    await expect(nav.getByRole('link', { name: '作者' })).toHaveAttribute('href', 'author');
+    await expect(page.locator('#me-view')).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
     await context.close();
   });
@@ -386,8 +394,8 @@ test.describe('YoruOS service directory', () => {
       await expect(dialog).toBeVisible();
       await expect(dialog.locator('dl>div')).toHaveCount(6);
       await expect(dialog.locator('input,textarea')).toHaveCount(0);
-      await expect(dialog.locator('a[href="api-guide.html"]')).toBeVisible();
-      await expect(dialog.locator('a[href="lm-studio-guide.html"]')).toBeVisible();
+      await expect(dialog.locator('a[href="api-guide"]')).toBeVisible();
+      await expect(dialog.locator('a[href="lm-studio-guide"]')).toBeVisible();
       await expect(dialog.locator('[data-bao-services-close]')).toBeFocused();
       const bounds = await dialog.boundingBox();
       expect(bounds.x).toBeGreaterThanOrEqual(0);
