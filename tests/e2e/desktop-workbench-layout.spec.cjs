@@ -3,6 +3,7 @@ const { test, expect } = require('@playwright/test');
 async function prepareStory(page, id) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('./');
+  await page.evaluate(() => window.BAOEnsureWorldEditor());
   await page.waitForFunction(() => Boolean(
     window.BAOCharacterStatusUI &&
     window.BAOWorldModuleManager &&

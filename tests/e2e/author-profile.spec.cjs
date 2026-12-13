@@ -88,9 +88,11 @@ test('explore preview links stable author IDs to author pages', async ({ page })
     const item = App.characterManifest.find(entry => entry.id === 'night-sky-magic-academy');
     item.author = '白桃';
     item.author_id = 'baitao';
-    BAOExploreDiscovery.apply();
-    BAOExploreDiscovery.openPreview('night-sky-magic-academy');
   });
+  await page.locator('#home-view [data-view="explore"]').first().click();
+  const card = page.locator('#character-list [data-character-id="night-sky-magic-academy"]');
+  await card.focus();
+  await page.keyboard.press('Enter');
 
   const preview = page.locator('#explore-work-preview');
   await expect(preview).toBeVisible();
@@ -98,7 +100,7 @@ test('explore preview links stable author IDs to author pages', async ({ page })
   await expect(author).toHaveAttribute('href', 'author?id=baitao');
 
   await preview.locator('[data-explore-preview-close]').first().click();
-  const card = page.locator('#character-list [data-character-id="night-sky-magic-academy"]');
+  await expect(card).toBeFocused();
   await expect(card.locator('.explore-author-link')).toHaveCount(0);
   await expect(card).toContainText('夜穹魔法學院');
 });

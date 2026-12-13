@@ -98,7 +98,7 @@
 
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const editors = new Map();
-  let currentModal = null;
+  const initialized = new WeakSet();
   const getDefaults = () => window.GameState?.current?.modPackDefaults || {};
   const active = () => window.GameState?.current && window.BAOWorldModules && window.App?.activeCharacter;
   const initialRows = id => {
@@ -286,17 +286,17 @@
       }, 0);
     }, { capture: true });
   };
-  const enhance = () => {
-    const modal = document.querySelector('.world-manager-backdrop');
-    if (!modal) { currentModal = null; return; }
-    if (modal !== currentModal) { currentModal = modal; editors.clear(); }
+  core.enhance = modal => {
+    if (!initialized.has(modal)) {
+      initialized.add(modal);
+      editors.clear();
+    }
     attachTools(modal);
     modal.querySelectorAll('.world-custom-card').forEach(attachFields);
   };
   const style = document.createElement('style');
   style.textContent = '.bao-mod-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px;border-top:1px solid #8884}.bao-mod-fields{margin-top:14px;border-top:1px solid #8885;padding-top:12px}.bao-mod-title{display:flex;align-items:center;justify-content:space-between;gap:8px}.bao-mod-field{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;padding:10px 0;border-top:1px dashed #8885}.bao-mod-field label{min-width:0}.bao-mod-field input,.bao-mod-field select{width:100%;box-sizing:border-box}.bao-mod-field button{align-self:end}@media(max-width:600px){.bao-mod-tools>*{max-width:100%}.bao-mod-field{grid-template-columns:repeat(2,minmax(0,1fr))}}';
   document.head.appendChild(style);
-  const observer = new MutationObserver(enhance);
-  observer.observe(document.body, { childList: true, subtree: true });
-  enhance();
+  const modal = document.querySelector('.world-manager-backdrop');
+  if (modal) core.enhance(modal);
 })();

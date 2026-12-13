@@ -66,7 +66,6 @@
       event.preventDefault();
       App.openCharacter(id);
     });
-    document.getElementById("home-resume-story")?.addEventListener("click", () => App.resumeSavedStory?.());
     document.getElementById("home-my-stories")?.addEventListener("click", () => {
       if (window.BAOStoryTools?.openLibrary) window.BAOStoryTools.openLibrary();
       else window.alert("我的故事正在載入，請稍後再試。");
@@ -80,7 +79,6 @@
       if (trigger) trigger.click();
       else window.alert("同步功能正在載入，請稍後再試。");
     });
-    document.getElementById("home-continue")?.addEventListener("click", () => App.resumeSavedStory?.());
     window.BAORefreshHomeCharacterPreview?.();
     window.BAORefreshHomeLocalStory?.();
     window.BAORefreshSaveUI?.();

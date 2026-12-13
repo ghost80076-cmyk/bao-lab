@@ -614,6 +614,14 @@
     };
   };
 
+  root.addEventListener("click", event => {
+    const button = event.target.closest("[data-explore-favorite]");
+    if (!button) return;
+    event.preventDefault();
+    writeLibrary(core.toggleFavorite(library, button.dataset.exploreFavorite));
+    scheduleApply();
+  });
+
   const decorateCards = () => {
     document.querySelectorAll("#character-list [data-character-id]").forEach(card => {
       const character = (App.characters || []).find(item => String(item?.id || "") === String(card.dataset.characterId || ""));
@@ -623,21 +631,7 @@
       const content = card.querySelector(".character-content");
       if (!content) return;
 
-      let badgeRow = imageWrap?.querySelector(".explore-card-badge-row");
-      const staticBadges = imageWrap
-        ? [...imageWrap.querySelectorAll(":scope > .category-badge, :scope > .rating-badge")]
-        : [];
-      if (imageWrap && staticBadges.length && !badgeRow) {
-        badgeRow = document.createElement("div");
-        badgeRow.className = "explore-card-badge-row";
-        imageWrap.appendChild(badgeRow);
-      }
-      if (badgeRow) {
-        staticBadges.forEach(badge => {
-          if (badge.parentElement !== badgeRow) badgeRow.appendChild(badge);
-        });
-      }
-
+      const badgeRow = imageWrap?.querySelector(".explore-card-badge-row");
       const libraryInfo = core.libraryMeta(library, character.id);
       const item = manifestEntry(character);
       const updateInfo = core.workUpdateState(item, libraryInfo);
@@ -648,12 +642,6 @@
         favoriteButton.className = "explore-favorite-button";
         favoriteButton.dataset.exploreFavorite = character.id;
         imageWrap.appendChild(favoriteButton);
-        favoriteButton.addEventListener("click", event => {
-          event.preventDefault();
-          event.stopPropagation();
-          writeLibrary(core.toggleFavorite(library, character.id));
-          scheduleApply();
-        });
       }
       if (favoriteButton) {
         favoriteButton.classList.toggle("active", libraryInfo.favorite);
@@ -665,11 +653,6 @@
 
       let updateBadge = imageWrap?.querySelector(".explore-update-badge");
       if (updateInfo.badge) {
-        if (!badgeRow && imageWrap) {
-          badgeRow = document.createElement("div");
-          badgeRow.className = "explore-card-badge-row";
-          imageWrap.appendChild(badgeRow);
-        }
         if (!updateBadge && badgeRow) {
           updateBadge = document.createElement("span");
           updateBadge.className = "explore-update-badge";
@@ -703,8 +686,7 @@
           if (title) title.insertAdjacentElement("afterend", context);
           else content.prepend(context);
         }
-        context.replaceChildren();
-        context.textContent = contextText;
+        if (context.textContent !== contextText) context.textContent = contextText;
       }
 
       const tags = content.querySelector(".tags");
@@ -804,6 +786,7 @@
   };
 
   const apply = () => {
+    if (!root.classList.contains("active")) return;
     const host = ensureTools();
     if (!adultEnabled() && state.rating !== "general") {
       state.rating = "general";
@@ -996,14 +979,30 @@
   };
 
   const originalRender = App.renderCharacters.bind(App);
+  // Catalog updates may finish while another view owns the screen. Keep the
+  // data current, but do not construct or decorate an invisible card grid.
+  let catalogDirty = true;
+  const renderCatalog = (entering = false) => {
+    catalogDirty = !entering && !root.classList.contains("active");
+    if (catalogDirty) return;
+    const result = originalRender("all");
+    scheduleApply();
+    return result;
+  };
+  App.wrapShowView("explore-discovery:catalog", (next, view, ...args) => {
+    if (view === "explore") {
+      // Build before navigation measures and focuses the newly visible view.
+      if (catalogDirty) renderCatalog(true);
+      else scheduleApply();
+    }
+    return next(view, ...args);
+  });
   App.renderCharacters = function(filter = "all") {
     if (filter === "r18") {
       if (!adultEnabled()) {
         state.rating = "general";
         state.category = "all";
-        const blocked = originalRender("all");
-        scheduleApply();
-        return blocked;
+        return renderCatalog();
       }
       state.rating = "mature";
       state.category = "all";
@@ -1013,9 +1012,7 @@
       // "all" refreshes the rendered catalog, but keeps the independent
       // orientation/rating filters selected by the player.
     }
-    const result = originalRender("all");
-    scheduleApply();
-    return result;
+    return renderCatalog();
   };
 
   const originalOpenCharacter = App.openCharacter.bind(App);

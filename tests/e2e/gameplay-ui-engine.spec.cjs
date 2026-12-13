@@ -427,6 +427,7 @@ test('atomic one-time gift claim drafts the selected route only after success', 
 
 test('internal NPC world module remains tracked but hidden from player UI', async ({ page }) => {
   await ready(page);
+  await page.evaluate(() => window.BAOEnsureWorldEditor());
   await page.waitForFunction(() => Boolean(window.BAOWorldModules && window.BAOWorldModuleUI && window.BAOWorldModuleManager));
   const result = await page.evaluate(() => {
     App.activeCharacter = CharacterEngine.normalize({

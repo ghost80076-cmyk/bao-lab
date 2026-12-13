@@ -178,6 +178,7 @@ test('phone browser back returns thread to app to desktop to story', async ({ pa
 
 test('world module closes back to extensions and then control center', async ({ page }) => {
   await startMockStory(page,390);
+  await page.evaluate(() => window.BAOEnsureWorldEditor());
   await page.waitForFunction(()=>window.BAOStoryExtensionsCenter && window.BAOWorldModuleManager);
   await page.evaluate(()=>BAOStoryControlCenter.open());
   const drawer=page.locator('#bao-chat-tool-drawer');

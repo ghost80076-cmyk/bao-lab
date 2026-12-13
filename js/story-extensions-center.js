@@ -366,7 +366,16 @@
     });
     wrap.addEventListener("click", event => { if (event.target === wrap) close(); });
     wrap.querySelectorAll("[data-extension-action]").forEach(button => {
-      button.addEventListener("click", () => {
+      button.addEventListener("click", async () => {
+        if (button.dataset.extensionAction === 'world' && !window.BAOWorldModuleManager) {
+          if (button.hasAttribute('aria-busy')) return;
+          const owner = GameState.current;
+          button.setAttribute('aria-busy', 'true');
+          const ready = await window.BAOEnsureWorldEditor?.();
+          button.removeAttribute('aria-busy');
+          if (!wrap.isConnected || owner !== GameState.current) return;
+          if (!ready || !window.BAOWorldModuleManager) return notify("暫時打不開世界設定，請再試一次。", "error");
+        }
         const action = ACTIONS[button.dataset.extensionAction];
         if (!action) return;
         if (button.dataset.extensionAction === 'world' && window.BAOWorldModuleManager?.open) {

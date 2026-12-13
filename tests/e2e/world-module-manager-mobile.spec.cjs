@@ -3,6 +3,7 @@ const { test, expect } = require('@playwright/test');
 test('Three Realms cultivation can be enabled, viewed and restored per story on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./');
+  await page.evaluate(() => window.BAOEnsureWorldEditor());
   await page.waitForFunction(() => Boolean(window.BAOWorldModuleManager && window.BAOThreeRealmsCultivation && App.characters?.length));
   await page.evaluate(() => {
     App.activeCharacter = { ...App.characters[0], id: 'three-realms-state-test', world_modules: [] };
@@ -51,6 +52,7 @@ test('Three Realms cultivation can be enabled, viewed and restored per story on 
 test('mobile world module manager puts active story modules before presets and guides', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./');
+  await page.evaluate(() => window.BAOEnsureWorldEditor());
   await page.waitForFunction(() => Boolean(window.BAOWorldModuleManager && window.BAOWorldModules && App.characters?.length));
 
   await page.evaluate(() => {
@@ -131,6 +133,7 @@ test('mobile world module manager puts active story modules before presets and g
 test('Three Realms events are opt-in, fill without sending, and guide only the requested turn', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./');
+  await page.evaluate(() => window.BAOEnsureWorldEditor());
   await page.waitForFunction(() => Boolean(window.BAOWorldModuleManager && window.BAOThreeRealmsEvents && window.BAOStoryQuickCommands && App.characters?.length));
   await page.evaluate(() => {
     App.activeCharacter = { ...App.characters[0], id: 'three-realms-events-mobile-test', world_modules: [] };
@@ -238,6 +241,7 @@ test('Three Realms events are opt-in, fill without sending, and guide only the r
 test('Three Realms descriptive status template is optional, unknown by default and story-local', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./');
+  await page.evaluate(() => window.BAOEnsureWorldEditor());
   await page.waitForFunction(() => Boolean(window.BAOCharacterStatusUI?.TEMPLATES?.three_realms && App.characters?.length));
   await page.evaluate(() => {
     App.activeCharacter = { ...App.characters[0], id: 'three-realms-status-mobile', character_status: { enabled: true, allow_player_customize: true, fields: [] } };
@@ -284,6 +288,7 @@ for (const width of [390, 1280]) {
   test('world module preset search is display-only and saved only on apply (' + width + 'px)', async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto('./');
+    await page.evaluate(() => window.BAOEnsureWorldEditor());
     await page.waitForFunction(() => Boolean(window.BAOWorldModuleManager && window.YoruExperience && App.characters?.length));
     await page.evaluate(() => {
       App.activeCharacter = { ...App.characters[0], id: 'world-preset-discovery-test', world_modules: [] };
@@ -343,6 +348,7 @@ for (const width of [390, 1280]) {
   test('worldbook belongs to character and world tools, not support ('+width+'px)', async ({page}) => {
     await page.setViewportSize({width,height:844});
     await page.goto('./');
+    await page.evaluate(() => window.BAOEnsureWorldEditor());
     await page.waitForFunction(() => Boolean(window.YoruWorldbookLibrary &&
       window.BAOChatToolNavigation && App.characters?.length && window.BAOMobileReadingLayout));
     await page.evaluate(() => {

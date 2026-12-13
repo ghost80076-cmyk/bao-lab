@@ -12,13 +12,6 @@
   });
   let adultPackPromise = null;
 
-  const ensureStyles = () => {
-    if (document.querySelector('link[href^="css/commentary-mods.css"]')) return;
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = "css/commentary-mods.css?v=2";
-    document.head.appendChild(link);
-  };
 
   const adultEnabled = () => Boolean(window.BAOContentPreferences?.isAdultContentEnabled?.());
   const notify = (message, tone = "success") => {
@@ -368,7 +361,6 @@
     renderAll();
   });
 
-  ensureStyles();
   if (adultEnabled()) loadAdultPack().catch(error => console.warn("YoruBay adult commentary pack preload failed:", error));
 
   window.BAOCommentaryMods = Object.freeze({

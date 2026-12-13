@@ -261,6 +261,8 @@
 #explore-view #character-list .character-card .explore-card-author,
 #explore-view #character-list .character-card .explore-card-capabilities{display:none!important}
 #character-list .character-content h3{
+  /* Keep both title lines at the current font size, even offscreen after rotation. */
+  block-size:2lh;content-visibility:auto;
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
   margin-bottom:0;line-height:1.35
 }
