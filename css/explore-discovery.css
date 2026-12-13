@@ -252,6 +252,12 @@
 
 /* Poster-first explore cards: discovery stays visual; details move into the lightweight preview. */
 #character-list .character-card{cursor:pointer}
+/* Leave posters and focus targets in normal layout. Only skip offscreen
+   captions, reserving the two-line title and badges until measured. */
+#character-list .character-content{
+  content-visibility:auto;
+  contain-intrinsic-block-size:auto 109px;
+}
 #character-list .character-card:focus-visible{
   outline:2px solid rgba(190,174,255,.78);outline-offset:3px
 }
@@ -271,8 +277,11 @@
   flex-wrap:nowrap;max-height:21px;margin-top:6px;overflow:hidden
 }
 #character-list .explore-card-capabilities span:nth-child(n+3){display:none}
+@media(max-width:820px){
+  #character-list .character-content{contain-intrinsic-block-size:auto 96px}
+}
 @media(max-width:700px){
-  #character-list .character-content{padding-top:8px}
+  #character-list .character-content{padding-top:8px;contain-intrinsic-block-size:auto 84.5px}
   #character-list .explore-card-capabilities{max-height:19px;margin-top:4px}
 }
 
