@@ -27,7 +27,20 @@ for(const [text,scope,config] of [
 assert.equal(Core.capability({...cloud,model:'another-model'}),'unknown');
 assert.equal(Core.capability({...cloud,baseUrl:'https://other.test'}),'unknown');
 for (const config of [{...cloud,type:'bao-credits'},{...cloud,model:'deepseek-chat'},{...cloud,model:'gpt-3.5-turbo'},{...cloud,route:'bao-credits'},{...cloud,protocol:'anthropic'}]) assert.throws(()=>Core.assertCapability(config));
-assert.equal(Core.capability({model:'gpt-4o',baseUrl:'https://api.openai.com/v1/chat/completions'}),'supported');
+const officialURL = 'https://api.openai.com/v1/chat/completions';
+for (const model of ['gpt-4o','gpt-4o-2024-08-06','gpt-4.1','gpt-4.1-mini','gpt-5.1','gpt-5.2']) {
+  assert.equal(Core.capability({model,baseUrl:officialURL}), 'supported', model);
+}
+for (const model of ['gpt-5','gpt-5-mini-2025-08-07','gpt-5-nano','gpt-5-pro','o3','o3-pro','o3-mini',
+  'o3-deep-research-2025-06-26','gpt-4o-2024-05-13','gpt-4.1-nano','gpt-4.1-nano-2025-04-14']) {
+  const cfg = {model,baseUrl:officialURL};
+  cfg.visionConfirmedRoute = Core.routeKey(cfg);
+  assert.equal(Core.capability(Object.freeze(cfg)), 'unsupported', model);
+  assert.throws(() => Core.assertCapability(cfg));
+}
+const customVision = {model:'gpt-5',baseUrl:'https://example.invalid/v1/chat/completions'};
+assert.equal(Core.capability(customVision),'unknown');
+assert.equal(Core.capability({...customVision,visionConfirmedRoute:Core.routeKey(customVision)}),'confirmed');
 // Reject oversized encoded dimensions before any browser pixel allocation.
 const png = Buffer.from(image.data.split(',')[1], 'base64');
 assert.deepEqual(Core.dimensions(png.buffer.slice(png.byteOffset, png.byteOffset+png.length),'image/png'),{width:1,height:1});
