@@ -83,6 +83,14 @@
        binding.route!==routeKey(config))
       throw failure('手機照片的原訊息、章節或 Vision 路徑已改變。請移除照片，回到原手機對話重新選圖。');
   }
+  // https://developers.openai.com/api/docs/deprecations
+  const retiredOpenAI = new Set([
+    'gpt-4o-2024-05-13', 'gpt-4.1-nano', 'gpt-4.1-nano-2025-04-14',
+    'gpt-5', 'gpt-5-2025-08-07', 'gpt-5-mini', 'gpt-5-mini-2025-08-07',
+    'gpt-5-nano', 'gpt-5-nano-2025-08-07', 'gpt-5-pro', 'gpt-5-pro-2025-10-06',
+    'o3', 'o3-2025-04-16', 'o3-pro', 'o3-pro-2025-06-10',
+    'o3-deep-research', 'o3-deep-research-2025-06-26'
+  ]);
   function capability(config = {}) {
     const model = String(config.model || '').toLowerCase();
     const protocol = config.protocol || (config.type === 'gemini' ? 'gemini' : config.type === 'anthropic' ? 'anthropic' : 'openai');
@@ -93,7 +101,9 @@
         || /^gpt-3\.5(?:-|$)/.test(leaf)) return 'unsupported';
     let host = '';
     try { host = new URL(config.baseUrl).hostname; } catch {}
-    if (host === 'api.openai.com' && /^(gpt-4o(?:-mini)?|gpt-4\.1(?:-mini|-nano)?|gpt-5(?:\.\d+)?(?:-mini|-nano)?|gpt-6\.2-astra)(?:$|-\d{4}-\d{2}-\d{2}$)/.test(model)) return 'supported';
+    // A saved confirmation cannot re-enable retired IDs on the official endpoint.
+    if (host === 'api.openai.com' && retiredOpenAI.has(model)) return 'unsupported';
+    if (host === 'api.openai.com' && /^(gpt-4o(?:-mini)?|gpt-4\.1(?:-mini)?|gpt-5\.\d+(?:-mini|-nano)?|gpt-6\.2-astra)(?:$|-\d{4}-\d{2}-\d{2}$)/.test(model)) return 'supported';
     if (host === 'generativelanguage.googleapis.com' && /^gemini-(?:2\.5-(?:pro|flash|flash-lite)|3\.1-(?:pro-preview|flash-lite(?:-preview)?)|3-flash-preview)$/.test(model)) return 'supported';
     return config.visionConfirmedRoute === routeKey(config) ? 'confirmed' : 'unknown';
   }

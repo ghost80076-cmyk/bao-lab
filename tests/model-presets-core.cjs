@@ -158,6 +158,12 @@ for(const [logical,route,upstream,router] of [
  assert.equal(requireRoute(logical,route).model,upstream,logical+' official route');
  assert.equal(requireRoute(logical,'openrouter').model,router,logical+' router route');
 }
+const argonOfficial = requireRoute('gemini-4-argon','google-official');
+const argonRouter = requireRoute('gemini-4-argon','openrouter');
+assert.match(argonOfficial.label, /2026\/12\/15.*Carbon/);
+assert.doesNotMatch(argonRouter.label, /Carbon/);
+assert.match(argonRouter.use_case, /供應商/);
+for (const route of [argonOfficial,argonRouter]) assert.notEqual(route.badge,'新版');
 for(const id of ['gemini-4-carbon','gemini-4-argon','claude-haiku-5.5','claude-fable-5.2','gpt-6.1-terra','gpt-6.2-astra']){
  assert.ok(!requireModel(id).hosted,id+' must not enter hosted billing before validation');
 }

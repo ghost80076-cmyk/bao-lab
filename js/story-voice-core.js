@@ -282,7 +282,7 @@
      if(!/^gemini-[a-z0-9][a-z0-9.-]{0,150}$/i.test(model)||/(?:^|[-.])(?:tts|live|embedding|image|robotics|veo)(?:[-.]|$)/i.test(model))throw Error('請選擇可接收音訊及輸出文字的 Gemini 模型。');
      provider='gemini';
    }else if(['openai','custom'].includes(raw.type)&&protocol==='openai'&&endpoint==='https://api.openai.com/v1/chat/completions'){
-     if(!/^(?:gpt-audio(?:-1\.5|-mini)?|gpt-4o(?:-mini)?-audio-preview)(?:-\d{4}-\d{2}-\d{2})?$/.test(model))throw Error('OpenAI 原始音訊請使用 GPT Audio 系列或相容 audio-preview 模型。');
+     if(!/^gpt-audio(?:-1\.5|-mini)?(?:-\d{4}-\d{2}-\d{2})?$/.test(model))throw Error('OpenAI 原始音訊請使用 GPT Audio 系列模型。');
      provider='openai';
    }else if(['openrouter','custom'].includes(raw.type)&&protocol==='openai'&&endpoint==='https://openrouter.ai/api/v1/chat/completions'){
      // Explicit, single model slug, not a router/auto alias, preset or fallback list.

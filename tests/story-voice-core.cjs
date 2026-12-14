@@ -217,6 +217,9 @@ async function testNativeChatAudio(){
    await assert.rejects(C.understandAudio(cfg,blob,.1,{fetcher,confirmed:false}));
    await assert.rejects(C.nativeAudioPart(new Blob(['OggS123456789'],{type:'audio/ogg'}),.1,route));
  }
+ for(const model of ['gpt-4o-audio-preview','gpt-4o-mini-audio-preview','gpt-4o-audio-preview-2024-10-01']){
+   assert.throws(()=>C.nativeAudioRoute(Object.freeze({...oa,model})),/GPT Audio/);
+ }
  for(const bad of [{...oa,model:'gpt-5'},{...oa,baseUrl:'https://api.openai.com.evil.invalid/v1/chat/completions'},{...or,model:'openrouter/auto'},{...or,model:'google/gemini-3.8-flash:free'},{...or,type:'bao-credits'}])assert.throws(()=>C.nativeAudioRoute(bad));
 }
 testNativeChatAudio().catch(e=>{console.error(e);process.exitCode=1;});
