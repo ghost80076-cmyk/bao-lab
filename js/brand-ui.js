@@ -31,7 +31,7 @@
   };
 
   const ensureStyles = () => {
-    ["css/brand-home.css", "css/brand-community.css", "css/first-run-desktop.css", "css/bao-cinematic-home.css?v=7"].forEach(href => {
+    ["css/brand-home.css", "css/brand-community.css", "css/first-run-desktop.css", "css/bao-cinematic-home.css?v=8"].forEach(href => {
       // The HTML preload can use a cache-busting version; never append an
       // older copy of the same stylesheet after first paint.
       if (document.querySelector(`link[rel="stylesheet"][href^="${href.split("?")[0]}"]`)) return;
