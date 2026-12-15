@@ -67,7 +67,7 @@
 #home-view .brand-library-sample-head small{color:#a99cad;font-size:10px}
 #home-view .brand-library-book{display:flex;align-items:center;gap:23px;margin-bottom:32px}
 #home-view .brand-library-cover{flex:0 0 98px;overflow:hidden;border-radius:2px 6px 6px 2px;box-shadow:5px 7px 18px rgba(0,0,0,.35);border-left:3px solid rgba(223,180,110,.28)}
-#home-view .brand-library-cover img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;object-position:center 18%}
+#home-view .brand-library-cover img{display:block;width:100%;height:auto;aspect-ratio:2/3;object-fit:cover;object-position:center 18%}
 #home-view .brand-library-book-copy{min-width:0}
 #home-view .brand-library-book-copy>span{color:var(--bao-lamplight);font-size:10px;letter-spacing:.09em}
 #home-view .brand-library-book h3{margin:10px 0 12px;color:var(--bao-paper);font-family:'Noto Serif TC','Songti TC','PMingLiU',Georgia,serif;font-size:23px;font-weight:500;line-height:1.5;overflow-wrap:anywhere}
