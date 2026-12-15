@@ -85,6 +85,42 @@ test.describe('YoruBay official identity and concise community entry', () => {
   });
 });
 
+// The sample uses intrinsic image dimensions to reserve space, but the
+// displayed book cover must retain the existing 2:3 ratio at every breakpoint.
+for (const width of [320, 390, 768, 1280]) {
+  test(`homepage library sample keeps a compact book cover at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    const sample = page.locator('#home-view .brand-library-sample');
+    const image = sample.locator('.brand-library-cover img');
+    await image.scrollIntoViewIfNeeded();
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate(node => node.complete && node.naturalWidth > 0)).toBe(true);
+    const layout = await sample.evaluate(node => {
+      const rect = selector => node.querySelector(selector).getBoundingClientRect();
+      const image = rect('.brand-library-cover img');
+      const book = rect('.brand-library-book');
+      const copy = rect('.brand-library-book-copy');
+      const chapters = rect('.brand-library-chapters');
+      const sample = node.getBoundingClientRect();
+      return {
+        imageWidth: image.width,
+        imageHeight: image.height,
+        bookHeight: book.height,
+        copyRight: copy.right,
+        sampleRight: sample.right,
+        bookBottom: book.bottom,
+        chaptersTop: chapters.top
+      };
+    });
+    expect(layout.imageWidth).toBeGreaterThan(0);
+    expect(Math.abs(layout.imageHeight - layout.imageWidth * 1.5)).toBeLessThanOrEqual(1);
+    expect(layout.bookHeight).toBeLessThan(240);
+    expect(layout.copyRight).toBeLessThanOrEqual(layout.sampleRight + 1);
+    expect(layout.chaptersTop).toBeGreaterThanOrEqual(layout.bookBottom - 1);
+  });
+}
+
 for (const width of [320, 390, 1280]) {
   test(`home reading page and continuation actions work at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
